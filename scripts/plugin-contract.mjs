@@ -1073,7 +1073,11 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 
   if (expected && expected.inventory) {
     try {
-      const { diffInventory } = await import('./page-inventory-diff.mjs');
+      const { diffInventory, pageName, safeSlug } = await import('./page-inventory-diff.mjs');
+      // 頁名 / 安全名：只含 a-z0-9 與 -；路徑分隔、查詢字串不同不撞名；結尾 / 等於 /index
+      const names = ['/', '/index', '/products/list.html', '/products_list.html', '/search?cat=a', '/search?cat=b'].map((u) => pageName(u));
+      if (!names.every((n) => /^[a-z0-9-]+$/.test(n)) || !/^[a-z0-9-]+$/.test(safeSlug('登入 / 錯誤 100%'))) bad.push(`頁名 / 安全名含 a-z0-9- 以外的字元：${names.join(' ')}`);
+      if (names[0] !== names[1] || names[2] === names[3] || names[4] === names[5]) bad.push(`pageName 正規化不對：/ 要等於 /index、/products/list.html ≠ /products_list.html、?cat=a ≠ ?cat=b（得到 ${names.join(' ')}）`);
       const r = diffInventory(JSON.parse(rd(FX + 'inventory-before.json')), JSON.parse(rd(FX + 'inventory-after.json')));
       for (const lvl of ['fail', 'warn', 'info']) {
         const got = r[lvl].map((x) => `${x.kind} ${x.key}`).sort().join(' / '), want = [...expected.inventory[lvl]].sort().join(' / ');
@@ -1114,8 +1118,11 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   }
   if (/同 scenario、同視口的 base/.test(runnerInv)) bad.push('runner §功能清單 仍用 scenario 找 base；base 是依 <頁名>-<WxH> 存的');
   // runner 自己的輸出放在共用的 output_dir：檔名要帶 scenario，同一頁同視口的兩個 scenario 才不會互相蓋掉證據
-  for (const out of ['inventory-<scenario>-<頁名>-<WxH>.json', 'inventory-diff-<scenario>-<頁名>-<WxH>.txt']) if (!runnerInv.includes(out)) bad.push(`runner §功能清單 輸出檔名要是 ${out}（帶 scenario，避免互相覆蓋）`);
-  if (!/encodeURIComponent/.test(section2(ftMd, /^## §頁面量測與功能比對[^\n]*\n/m))) bad.push('frontend-test 頁名規則要跳脫分隔字元（encodeURIComponent），否則 /a/b 與 /a_b、不同查詢字串會撞名');
+  for (const out of ['inventory-<scenario 安全名>-<頁名>-<WxH>.json', 'inventory-diff-<scenario 安全名>-<頁名>-<WxH>.txt']) if (!runnerInv.includes(out)) bad.push(`runner §功能清單 輸出檔名要是 ${out}（帶 scenario 安全名，避免互相覆蓋、檔名不含 / % 空白）`);
+  const baseLine = runnerInv.split(/\r?\n/).find((l) => l.includes('<inventory_base_dir>/')) || '';
+  if (!baseLine) bad.push('runner §功能清單 找不到寫 base 路徑（<inventory_base_dir>/…）的那一步');
+  else if (/<scenario/.test(baseLine.slice(0, baseLine.indexOf('Bash') > 0 ? baseLine.indexOf('Bash') : undefined))) bad.push('runner 找 base 的路徑不可含 <scenario>：base 是依 <頁名>-<WxH> 記的，跟 scenario 無關');
+  if (!/--page-name/.test(section2(ftMd, /^## §頁面量測與功能比對[^\n]*\n/m))) bad.push('frontend-test 頁名要用 page-inventory-diff.mjs --page-name 算（安全字元＋雜湊，不同網址不撞名）');
   const notices2 = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   let cited2 = 0;
   for (const f of ['scripts/page-audit.js', 'scripts/page-inventory.js', 'scripts/page-inventory-diff.mjs']) {

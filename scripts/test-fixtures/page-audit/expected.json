@@ -1,5 +1,5 @@
 {
-  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）；broken_skipped 是必須照實列進 skipped 的 id（量不到不能當及格）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。",
+  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）；broken_skipped 是必須照實列進 skipped 的 id（量不到不能當及格）；clean_skipped_forbid 是 clean.html 的 skipped 理由裡不該出現的字（理由要寫對、該量的不能列為沒量）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。",
   "broken": [
     "overflow-x",
     "text-clipped",
@@ -362,5 +362,22 @@
   ],
   "broken_skipped": [
     "contrast-nontext"
+  ],
+  "clean_skipped_forbid": [
+    {
+      "id": "contrast-nontext",
+      "contains": "pointer-events",
+      "why": "輪播其他張裡的欄位是被容器裁掉或在視窗外，不是 pointer-events 打不到"
+    },
+    {
+      "id": "contrast-nontext",
+      "contains": "late-field",
+      "why": "被固定底部列蓋住的欄位仍拿得到、要量，不能列為沒量"
+    },
+    {
+      "id": "contrast-text",
+      "contains": "pointer-events",
+      "why": "輪播其他張的字是被容器裁掉，不是 pointer-events 打不到"
+    }
   ]
 }

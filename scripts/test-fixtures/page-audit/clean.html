@@ -36,6 +36,9 @@
   .pulse { display: inline-block; width: 44px; height: 44px; border-radius: 50%; background: #1a4fd6; animation: pulse 2s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
   footer { padding: 24px 16px; font-size: 14px; color: #595959; }
+  body { padding-bottom: 80px; }   /* 讓出固定底部列的高度，頁尾捲到底時不被蓋住 */
+  .bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; height: 80px; padding: 12px 16px; background: #102a43; color: #fff; }
+  details summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
   img { display: block; }
 </style>
 </head>
@@ -66,7 +69,7 @@
       <table><tr><td>欄一</td><td>欄二</td><td>欄三</td><td>欄四</td><td>欄五</td><td>欄六</td></tr></table>
     </div>
     <h2>輪播</h2>
-    <div class="carousel"><div class="track"><div class="slide">第一張投影片</div><div class="slide">第二張投影片在框外</div></div></div>
+    <div class="carousel"><div class="track"><div class="slide">第一張投影片</div><div class="slide">第二張投影片在框外<br><input aria-label="輪播裡的搜尋框"></div></div></div>
     <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%23cbd5e1'/%3E%3C/svg%3E" alt="示意圖" width="120" height="60">
   </section>
 
@@ -82,8 +85,28 @@
   <!-- 只在手機顯示的標頭，這裡整塊藏起來：裡面的 h1 與沒名稱的圖示按鈕不在無障礙樹裡，不算第二個 h1、也不算缺名稱 -->
   <div class="mobile-only" style="display: none"><h1>手機版標頭</h1><button class="icon-only"></button></div>
 
+  <!-- 收合的 details 與 hidden="until-found"：裡面的 h1 與沒名稱的圖示按鈕都不在無障礙樹裡，不算第二個 h1、也不算缺名稱 -->
+  <section><details><summary>常見問題</summary><div><h1>收合裡的標題</h1><button class="icon-only"></button></div></details></section>
+  <div hidden="until-found"><h1>搜尋才展開的標題</h1><button class="icon-only"></button></div>
+
   <section style="height: 1200px"><p>撐出捲動長度，讓固定標頭在捲動時蓋到內容。</p></section>
 </main>
+<!-- 晚出現的欄位：腳本把它放在「量測捲到第 k 段時中心剛好落在固定底部列下、第 k+1 段時露出來」的位置。
+     被固定列蓋住時 elementsFromPoint 仍拿得到欄位，要被量到、不能列進 skipped。
+     page-audit 的捲動步距是 max(200, floor(innerHeight × 0.8))，改了步距這裡要跟著改。 -->
+<div id="late-spacer"></div>
+<section id="late" style="padding: 0 16px"><label for="late-field">晚出現的欄位</label><input id="late-field" name="late"></section>
+<div style="height: 900px"></div>
 <footer>頁尾文字 14px。</footer>
+<div class="bottom-bar">本站使用 cookie 記住偏好設定。</div>
+<script>
+  (() => {
+    const sp = document.getElementById('late-spacer'), f = document.getElementById('late-field');
+    const step = Math.max(200, Math.floor(innerHeight * 0.8));
+    const r = f.getBoundingClientRect(), now = r.top + scrollY + r.height / 2;
+    let k = 1; while (k * step + innerHeight - 40 < now) k++;
+    sp.style.height = (k * step + innerHeight - 40 - now) + 'px';
+  })();
+</script>
 </body>
 </html>

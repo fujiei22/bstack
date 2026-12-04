@@ -1,6 +1,8 @@
 /**
  * 改版前後功能清單比對（零依賴）。輸入是 scripts/page-inventory.js 在同一頁、同一視口擷取的兩份 JSON。
  *   node scripts/page-inventory-diff.mjs <before.json> <after.json> [--json]
+ *   node scripts/page-inventory-diff.mjs --page-name <網址>    # 印出 base / 輸出檔名用的頁名
+ *   node scripts/page-inventory-diff.mjs --slug <文字>         # 印出 scenario 這類任意文字的安全名
  * exit 0 = 沒有少東西；1 = 有 FAIL（原有的連結 / 欄位 / 按鈕 / 測試掛勾 / 標題 / 區塊不見了）；2 = 用法或檔案錯誤。
  *
  * 判定（少了就 FAIL、多了列為資訊；以下是例外，降為 WARN 要人確認）：
@@ -14,6 +16,7 @@
  * 參考來源（自己寫，沒有複製任何程式碼；授權見 THIRD_PARTY_NOTICES.md）：Nutlope/hallmark @04977e1（sloplint --before / --kept）。
  */
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -93,8 +96,35 @@ export function diffInventory(before, after) {
   return out;
 }
 
-/** CLI：印人看的報告或 JSON，exit code 見檔頭。 */
+/** 可讀部分：小寫後只留 a-z0-9，其他連續字元換成 -，最多 40 字；全被濾掉時用 x。 */
+const readable = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 40).replace(/-+$/, '') || 'x';
+/** 原字串的 sha1 前 8 碼：可讀部分相同（/a/b 與 /a_b）時靠它分開。 */
+const hash8 = (t) => createHash('sha1').update(t).digest('hex').slice(0, 8);
+
+/**
+ * 任意文字（scenario id 等）→ 檔名與網址都安全的名字：只有 a-z0-9 與 -，可讀 slug ＋ - ＋ sha1 前 8 碼。
+ * 不用 encodeURIComponent：%2F 這類字放進檔名，在 report.md / GitHub 當相對連結會被解碼成路徑而失效。
+ */
+export function safeSlug(text) { const t = String(text); return `${readable(t)}-${hash8(t)}`; }
+
+/**
+ * 網址 → 頁名（base 與輸出檔名共用）。正規化：只取路徑＋查詢字串（不看網域與 # 之後），路徑結尾 / 補 index。
+ * 例：/ 與 /index 同名；/products/list.html 與 /products_list.html 可讀部分相同，但 8 碼不同。
+ */
+export function pageName(url) {
+  const u = new URL(url, 'http://localhost/');
+  let path = u.pathname; if (path.endsWith('/')) path += 'index';
+  const key = path + u.search;
+  return `${readable(key)}-${hash8(key)}`;
+}
+
+/** CLI：比對兩份清單，或算頁名 / 安全名；exit code 見檔頭。 */
 function main(argv) {
+  if (argv[0] === '--page-name' || argv[0] === '--slug') {
+    if (argv.length !== 2) { console.error(`用法：node scripts/page-inventory-diff.mjs ${argv[0]} <${argv[0] === '--slug' ? '文字' : '網址'}>`); return 2; }
+    console.log(argv[0] === '--slug' ? safeSlug(argv[1]) : pageName(argv[1]));
+    return 0;
+  }
   const files = argv.filter((a) => !a.startsWith('--'));
   if (files.length !== 2) { console.error('用法：node scripts/page-inventory-diff.mjs <before.json> <after.json> [--json]'); return 2; }
   let before, after;

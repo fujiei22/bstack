@@ -116,11 +116,16 @@ async () => {
     /**
      * 在無障礙樹裡：自己與祖先都沒有 display:none / visibility:hidden。
      * 不看尺寸與 opacity——sr-only 標題、opacity 0 的自訂勾選框仍會被螢幕閱讀器讀到。
-     * 不直接用 checkVisibility：display:contents 的元素沒有框，它會回 false，但元素仍在無障礙樹裡。
+     * 用 checkVisibility（也會排除 content-visibility:hidden，例 hidden="until-found"）；
+     * 只有 display:contents 例外：它沒有框，checkVisibility 會回 false，但元素仍在無障礙樹裡，改用最近有框的祖先判斷。
      */
     function rendered(el) {
       if (cs(el).visibility !== 'visible') return false;
-      for (let e = el; e && e !== docEl; e = e.parentElement) if (cs(e).display === 'none') return false;
+      let box = el;
+      while (box && box !== docEl && cs(box).display === 'contents') box = box.parentElement;
+      if (!box || box === docEl) return true;
+      if (box.checkVisibility) return box.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: false });
+      for (let e = box; e && e !== docEl; e = e.parentElement) if (cs(e).display === 'none') return false;
       return true;
     }
     /** sr-only：刻意只給螢幕閱讀器的文字（1px 方塊、clip、clip-path inset 50%）。 */
@@ -329,7 +334,8 @@ async () => {
         // 「多選一」：藏起來的那層有同類兄弟正在顯示（輪播的其他張、分頁籤的其他頁）→ 刻意的，不算卡住
         let hider = null;
         for (let e = el; e && e !== document.body; e = e.parentElement) { const s = cs(e); if (Number(s.opacity) === 0 || s.visibility !== 'visible') hider = e; }
-        if (hider && hider.parentElement && [...hider.parentElement.children].some((sib) => sib !== hider && sib.tagName === hider.tagName &&
+        if (!hider) continue;   // 不是 opacity / visibility 藏的（content-visibility、hidden="until-found"）：刻意收起，不是動畫卡住
+        if (hider.parentElement && [...hider.parentElement.children].some((sib) => sib !== hider && sib.tagName === hider.tagName &&
           (sib.classList[0] || '') === (hider.classList[0] || '') && painted(sib))) continue;
         add('hidden-content', 'WARN', el, '捲過整頁、等完載入後仍是 opacity:0 / visibility:hidden，但佔著版面', '載入後內容可見', '進場動畫要有終點；JS 沒跑或減少動態時直接顯示完成狀態');
       }
@@ -372,8 +378,16 @@ async () => {
       const pendingText = new Set(shownTexts);
       const controls = on('contrast-nontext') ? new Set([...document.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea')].filter((el) => shown(el) && !inertish(el))) : new Set();
       const unmeasuredBg = [];
-      let noHit = 0;   // 量測點打不到文字本身（pointer-events:none、被別的層完全蓋住）
-      const ctrlNoHit = [];   // 同上，欄位版
+      let noHit = 0, clipText = 0;   // 量測點打不到文字本身（pointer-events:none、被別的層完全蓋住）／量測點在裁切容器外
+      const ctrlNoHit = [], ctrlClip = [], ctrlOffX = [];   // 欄位版：打不到／被容器裁掉／橫向在視窗外
+      /** 量測點落在某個會裁切的祖先框外：元素被容器裁掉（輪播的其他張、收合區、橫捲區塊的視窗外部分），不是打不到。 */
+      const clippedAt = (el, x, y) => {
+        for (let e = el.parentElement; e && e !== docEl; e = e.parentElement) {
+          const st = cs(e); if (st.overflowX === 'visible' && st.overflowY === 'visible') continue;
+          const b = e.getBoundingClientRect(); if (x < b.left || x > b.right || y < b.top || y > b.bottom) return true;
+        }
+        return false;
+      };
       const step = Math.max(200, Math.floor(innerHeight * 0.8));
       for (let y = 0, i = 0; i < 80 && (pendingText.size || controls.size); y += step, i++) {
         scrollTo(0, y); await frame();
@@ -389,7 +403,7 @@ async () => {
           const coveredBySticky = top && idx > 0 && stickyish(top) && !stickyish(el);
           if (coveredBySticky) continue;   // 被固定標頭擋住：換下一個捲動位置再量
           pendingText.delete(item);
-          if (idx < 0) { noHit++; continue; }
+          if (idx < 0) { if (clippedAt(el, x, yy)) clipText++; else noHit++; continue; }
           if (on('text-overlap') && idx > 0) {
             const cover = stack.slice(0, idx).find((e) => !el.contains(e) && !e.contains(el) && painted(e) && paints(e) && !(cfg.builtin.decorative && e.closest('[aria-hidden="true"], [role="presentation"]')) && !stickyish(e));
             if (cover) {
@@ -419,8 +433,11 @@ async () => {
           const b = el.getBoundingClientRect(); const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
           if (cy < 0 || cy >= innerHeight) continue;
           controls.delete(el);
-          const stack = document.elementsFromPoint(Math.max(0, Math.min(cx, innerWidth - 1)), cy);
-          const idx = stack.indexOf(el); if (idx < 0) { ctrlNoHit.push(el); continue; }
+          if (b.right <= 0 || b.left >= innerWidth) { ctrlOffX.push(el); continue; }   // 橫向在視窗外：垂直捲動永遠量不到
+          // 被固定 / 黏性元素蓋住不必重試：elementsFromPoint 會回傳該點所有元素，被蓋住的欄位仍在 stack 裡、照常量
+          const px = Math.max(0, Math.min(cx, innerWidth - 1));
+          const stack = document.elementsFromPoint(px, cy);
+          const idx = stack.indexOf(el); if (idx < 0) { (clippedAt(el, px, cy) ? ctrlClip : ctrlNoHit).push(el); continue; }
           // 欄位的邊界可能畫在自己身上，也可能畫在緊包著它的外框（label / wrapper）上：往上看兩層、只看高度不超過欄位 2.5 倍的外框
           let best = 0, desc = '', shadow = false;
           for (let e = el, k = 0; e && k < 3; e = e.parentElement, k++) {
@@ -441,16 +458,19 @@ async () => {
       if (unmeasuredBg.length) skipped.push({ id: 'contrast-text', reason: `${unmeasuredBg.length} 處文字疊在圖片背景上，腳本量不到，要目視（例 ${unmeasuredBg.slice(0, 3).join('、')}）` });
       // 沒量到的文字照實列出：橫向在視窗外（輪播的其他張）、量測點打不到字、頁面太長超過 80 段捲動
       const left = [...pendingText];
-      if (left.length || noHit) {
+      if (left.length || noHit || clipText) {
         const ids = ['contrast-text', 'text-overlap'].filter(on);
-        const why = [left.length && `${left.length} 段文字一直不在視窗內（橫向在畫面外、被固定標頭擋住、或頁面超過 80 段捲動），例 ${left.slice(0, 3).map((t) => sel(t.el)).join('、')}`,
+        const why = [left.length && `${left.length} 段文字一直不在視窗內（橫向在畫面外、一直被固定 / 黏性元素擋住、或頁面超過 80 段捲動），例 ${left.slice(0, 3).map((t) => sel(t.el)).join('、')}`,
+          clipText && `${clipText} 段文字被容器裁掉（輪播的其他張、橫捲區塊的視窗外部分）`,
           noHit && `${noHit} 段文字的量測點打不到字本身（pointer-events:none 或被別的層完全蓋住）`].filter(Boolean).join('；');
         for (const id of ids) skipped.push({ id, reason: `${why}；這些沒量到對比與重疊` });
       }
       // 沒量到的欄位同樣照實列出，不能當成邊界對比及格
       const ctrlLeft = [...controls];
-      if (on('contrast-nontext') && (ctrlLeft.length || ctrlNoHit.length)) {
-        skipped.push({ id: 'contrast-nontext', reason: [ctrlLeft.length && `${ctrlLeft.length} 個欄位一直不在視窗內，例 ${ctrlLeft.slice(0, 3).map(sel).join('、')}`,
+      if (on('contrast-nontext') && (ctrlLeft.length || ctrlNoHit.length || ctrlClip.length || ctrlOffX.length)) {
+        skipped.push({ id: 'contrast-nontext', reason: [ctrlLeft.length && `${ctrlLeft.length} 個欄位一直不在視窗內（頁面超過 80 段捲動），例 ${ctrlLeft.slice(0, 3).map(sel).join('、')}`,
+          ctrlOffX.length && `${ctrlOffX.length} 個欄位橫向在視窗外，例 ${ctrlOffX.slice(0, 3).map(sel).join('、')}`,
+          ctrlClip.length && `${ctrlClip.length} 個欄位被容器裁掉（輪播的其他張、收合區），例 ${ctrlClip.slice(0, 3).map(sel).join('、')}`,
           ctrlNoHit.length && `${ctrlNoHit.length} 個欄位的中心點打不到欄位本身（pointer-events:none 或被別的層蓋住），例 ${ctrlNoHit.slice(0, 3).map(sel).join('、')}`].filter(Boolean).join('；') + '；這些沒量到邊界對比' });
       }
     }

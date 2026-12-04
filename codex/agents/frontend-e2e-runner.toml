@@ -79,7 +79,7 @@ steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可�
 1. 有 `audit_config` → 先 `browser_evaluate` `() => { window.__PAGE_AUDIT__ = <audit_config 的 JSON> }`
 2. `Read` `audit_script` 全文，**原封不動**當 `browser_evaluate` 的 `function` 參數（整檔就是一個沒有參數的 async 函式）。不准刪行、改門檻、改判斷——那是 frontend-test §證據分級 說的「改檢查器」
 3. 同一頁換視口：`browser_resize` 後 `browser_evaluate` `() => window.__pageAudit()`，不必重貼全文；換頁（navigate）後要重貼
-4. 回傳的 JSON 用 `Write` 存成 `output_dir/audit-<scenario>-<WxH>.json`
+4. 回傳的 JSON 用 `Write` 存成 `output_dir/audit-<scenario 安全名>-<WxH>.json`（安全名見 §功能清單 第 1 步）
 5. 腳本跑完時頁面已捲到底再回頂端、等過 `document.fonts.ready` 與圖片——要拍全頁截圖就在這之後拍（`fullPage: true`），不必另外等固定秒數
 
 **判定**：`results` 有任何 `FAIL` → 該 scenario FAIL，Failure detail 列前 5 筆的 `target` / `measured` / `threshold`；`WARN` 寫進 Flaws，不改判定。`waived` 每筆照抄進 Waivers（`{check, target, reason}`，筆數算進 frontend-test 的 5 筆上限）；`config_errors` 非空代表豁免寫錯、那幾筆沒生效，照列。`skipped` 是**沒量到**、不是通過，逐條寫進 report.md 與 Flaws（例「圖片背景上的字要目視」）。`summary.truncated` 為 true 時明細只列了前 `maxPerCheck` 筆，數量以 `summary.by_check` 為準。
@@ -114,8 +114,8 @@ steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可�
 
 steps 出現 `inventory` 時跑，用來證明「改版後原本的連結、欄位、按鈕都還在」：
 
-1. `Read` `inventory_script` 全文，原封不動當 `browser_evaluate` 的 `function` 參數；結果用 `Write` 存成 `output_dir/inventory-<scenario>-<頁名>-<WxH>.json`（頁名取該列的 `page`；檔名帶 scenario，同一頁同視口的兩個 scenario 才不會互相蓋掉）
-2. 有 `inventory_base_dir` → base 檔是 `<inventory_base_dir>/<頁名>-<WxH>.json`（與 frontend-test 記 base 時同一個名字），`Bash` 跑 `node <diff_script> <base.json> <剛存的.json>`，輸出存 `output_dir/inventory-diff-<scenario>-<頁名>-<WxH>.txt`
+1. `Read` `inventory_script` 全文，原封不動當 `browser_evaluate` 的 `function` 參數；結果用 `Write` 存成 `output_dir/inventory-<scenario 安全名>-<頁名>-<WxH>.json`。頁名取該列的 `page`；scenario 安全名用 `node <diff_script> --slug <scenario>` 算（只有 `a-z0-9` 與 `-`，scenario 有空白、中文、`/` 也能安全當檔名與相對連結）；檔名帶 scenario，同一頁同視口的兩個 scenario 才不會互相蓋掉
+2. 有 `inventory_base_dir` → base 檔是 `<inventory_base_dir>/<頁名>-<WxH>.json`（與 frontend-test 記 base 時同一個名字），`Bash` 跑 `node <diff_script> <base.json> <剛存的.json>`，輸出存 `output_dir/inventory-diff-<scenario 安全名>-<頁名>-<WxH>.txt`
 3. exit 1（少了東西）→ 該 scenario FAIL，Failure detail 列 FAIL 行；WARN（改名、層級變、數字變、變成看不到）寫進 Flaws；INFO（新增）寫進 report.md。exit 2（檔案錯）→ INCONCLUSIVE
 4. 給了 `inventory_base_dir` 卻找不到該檔、或該列沒有 `page` → **該 scenario FAIL**，Failure detail 寫「缺 base：<預期的完整路徑>」——有給目錄就是預期要比，悄悄跳過等於沒驗卻像驗過。不准拿別的視口或別頁的 base 代替。沒給 `inventory_base_dir` → 不比，寫「無 base」
 
@@ -143,7 +143,7 @@ steps 出現 `inventory` 時跑，用來證明「改版後原本的連結、欄�
 - Steps run: <count>
 - Console errors: <count>
 - Network errors（>=400）: <count>
-- Page audit: <FAIL <n> / WARN <n> / skipped <n> 項 → audit-<scenario>-<WxH>.json | 未跑>
+- Page audit: <FAIL <n> / WARN <n> / skipped <n> 項 → audit-<scenario 安全名>-<WxH>.json | 未跑>
 - Inventory diff: <少 <n> / 確認 <n> / 新增 <n> | 缺 base <路徑>（FAIL） | 無 base | 未跑>
 - Visual review: <passed | failed | skipped（原因）>
 - Flaws: <看截圖找毛病的結果：每張至少一個毛病，或逐項說明為何沒有>

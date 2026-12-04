@@ -15,7 +15,7 @@
  *   - broken_skipped：指定的 id 有列進 skipped（量不到不能當及格）；skipped 每個 id 只出現一次
  */
 import { createServer } from 'node:http';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, extname, normalize, resolve, sep } from 'node:path';
@@ -43,16 +43,22 @@ function npxCandidates() {
 /**
  * 依序試每個 Playwright 來源，回傳第一個瀏覽器起得來的 { browser, from }；都不行回 { browser: null, tried }。
  * 逐一試到能啟動為止：npx 快取裡常有版本對不上已下載瀏覽器的套件。
+ * 明確設了 PLAYWRIGHT_MODULE 就只用它：載入或啟動失敗回 { error }，不偷偷換別份（使用者指定的版本沒被測到卻顯示通過）。
  */
 async function launchBrowser() {
+  if (process.env.PLAYWRIGHT_MODULE) {
+    const dir = resolve(process.env.PLAYWRIGHT_MODULE);
+    let pw; try { pw = createRequire(join(process.cwd(), 'x.js'))(dir); } catch (e) { return { error: `PLAYWRIGHT_MODULE=${dir} 載入失敗：${e.message.split('\n')[0]}` }; }
+    if (!pw || !pw.chromium) return { error: `PLAYWRIGHT_MODULE=${dir} 不是 playwright / playwright-core 套件（沒有 chromium）` };
+    try { return { browser: await pw.chromium.launch(), from: dir }; } catch (e) { return { error: `PLAYWRIGHT_MODULE=${dir} 的 Chromium 起不來：${e.message.split('\n')[0]}（在該目錄執行 npx playwright install chromium）` }; }
+  }
   const loaders = [];
-  if (process.env.PLAYWRIGHT_MODULE) loaders.push([process.env.PLAYWRIGHT_MODULE, () => createRequire(join(process.cwd(), 'x.js'))(resolve(process.env.PLAYWRIGHT_MODULE))]);
   for (const base of [process.cwd(), HERE]) for (const name of ['playwright', 'playwright-core']) loaders.push([`${name}（從 ${base} 解析）`, () => createRequire(join(base, 'x.js'))(name)]);
   for (const dir of npxCandidates()) loaders.push([dir, () => createRequire(join(dir, 'x.js'))(dir)]);
   const tried = [];
   for (const [from, load] of loaders) {
-    let pw; try { pw = load(); } catch { continue; }
-    if (!pw || !pw.chromium) continue;
+    let pw; try { pw = load(); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND' || !/^(playwright|playwright-core)（/.test(from)) tried.push(`${from}：載入失敗 ${e.message.split('\n')[0]}`); continue; }
+    if (!pw || !pw.chromium) { tried.push(`${from}：不是 Playwright 套件`); continue; }
     try { return { browser: await pw.chromium.launch(), from }; } catch (e) { tried.push(`${from}：${e.message.split('\n')[0]}`); }
   }
   return { browser: null, tried };
@@ -87,7 +93,8 @@ async function auditPage(browser, url, [width, height], src) {
 
 /** 主流程：回傳 exit code。 */
 async function main() {
-  const { browser, from, tried } = await launchBrowser();
+  const { browser, from, tried, error } = await launchBrowser();
+  if (error) { console.log(`FAIL  ${error}`); return 1; }
   if (!browser) {
     console.log('SKIP  找不到能啟動瀏覽器的 Playwright。');
     for (const t of tried) console.log(`      試過 ${t}`);
@@ -120,6 +127,10 @@ async function main() {
         const ids = r.skipped.map((k) => k.id), dup = ids.filter((id, i) => ids.indexOf(id) !== i);
         if (dup.length) bad.push(`${tag} ${name}.html 的 skipped 有重複 id：${[...new Set(dup)].join(', ')}`);
       }
+      for (const f of expected.clean_skipped_forbid || []) {
+        const hit = clean.skipped.find((k) => k.id === f.id && k.reason.includes(f.contains));
+        if (hit) bad.push(`${tag} clean.html 的 skipped.${f.id} 不該出現「${f.contains}」（${f.why}）：${hit.reason}`);
+      }
       if (clean.config_errors.length + broken.config_errors.length) bad.push(`${tag} 出現 config_errors：${[...clean.config_errors, ...broken.config_errors].join('；')}`);
       console.log(`${tag}  clean FAIL ${clean.summary.fail} / WARN ${clean.summary.warn}；broken FAIL ${broken.summary.fail} / WARN ${broken.summary.warn}、命中 ${got.length} 項`);
     }
@@ -130,5 +141,13 @@ async function main() {
   return 0;
 }
 
-// 被 import 時（測伺服器）不跑主流程；Windows 上磁碟代號大小寫可能不同，比對前轉小寫
-if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) main().then((code) => { process.exitCode = code; }, (e) => { console.error(e); process.exitCode = 1; });
+/** 兩個路徑是否指向同一個檔（解開符號連結；Windows 磁碟代號大小寫可能不同，比對前轉小寫）。 */
+function samePath(a, b) {
+  const real = (x) => { try { return realpathSync(x); } catch { return resolve(x); } };
+  return real(a).toLowerCase() === real(b).toLowerCase();
+}
+
+// 直接執行才跑主流程；被 import（測伺服器）時不跑。看起來是要執行本檔卻對不上路徑時，警告並以非 0 結束，不能沒跑就回 0
+const SELF = fileURLToPath(import.meta.url);
+if (process.argv[1] && samePath(process.argv[1], SELF)) main().then((code) => { process.exitCode = code; }, (e) => { console.error(e); process.exitCode = 1; });
+else if (process.argv[1] && /page-audit-selftest/i.test(process.argv[1])) { console.log(`WARN  ${process.argv[1]} 與本檔 ${SELF} 不是同一個檔，自測沒有執行`); process.exitCode = 2; }
