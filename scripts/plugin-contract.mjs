@@ -1075,7 +1075,13 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
     try {
       const { diffInventory, pageName, safeSlug } = await import('./page-inventory-diff.mjs');
       // 頁名 / 安全名：只含 a-z0-9 與 -；路徑分隔、查詢字串不同不撞名；結尾 / 等於 /index
-      const names = ['/', '/index', '/products/list.html', '/products_list.html', '/search?cat=a', '/search?cat=b'].map((u) => pageName(u));
+      const names = ['/', '/index', '/products/list.html', '/products_list.html', '/search?cat=a', '/search?cat=b'].map((u) => pageName(`http://localhost:5173${u}`));
+      // CLI 只收完整網址：Git Bash 改寫過的 Windows 路徑、只給路徑、不合法網址都要 exit 2（用法錯），不能算出錯的名字或變成代表「少了東西」的 1
+      const { spawnSync: run25 } = await import('node:child_process');
+      for (const [arg, want] of [['http://localhost:5173/products/list.html', 0], ['C:/Program Files/Git/products/list.html', 2], ['/products/list.html', 2], ['http://[bad', 2]]) {
+        const rr = run25(process.execPath, [join(REPO, 'scripts/page-inventory-diff.mjs'), '--page-name', arg], { encoding: 'utf8' });
+        if (rr.status !== want) bad.push(`page-inventory-diff.mjs --page-name ${arg} 應 exit ${want}，得到 ${rr.status}（${(rr.stdout + rr.stderr).trim().slice(0, 80)}）`);
+      }
       if (!names.every((n) => /^[a-z0-9-]+$/.test(n)) || !/^[a-z0-9-]+$/.test(safeSlug('登入 / 錯誤 100%'))) bad.push(`頁名 / 安全名含 a-z0-9- 以外的字元：${names.join(' ')}`);
       if (names[0] !== names[1] || names[2] === names[3] || names[4] === names[5]) bad.push(`pageName 正規化不對：/ 要等於 /index、/products/list.html ≠ /products_list.html、?cat=a ≠ ?cat=b（得到 ${names.join(' ')}）`);
       const r = diffInventory(JSON.parse(rd(FX + 'inventory-before.json')), JSON.parse(rd(FX + 'inventory-after.json')));

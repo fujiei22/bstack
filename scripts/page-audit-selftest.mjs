@@ -13,6 +13,7 @@
  *   - broken.html：出現的檢查 id 恰為 expected.broken（不多不少）
  *   - broken_targets：指定的缺陷都有被抓到（id 相同，target 或 measured 含指定字串）
  *   - broken_skipped：指定的 id 有列進 skipped（量不到不能當及格）；skipped 每個 id 只出現一次
+ *   - extra_pages：另外的小頁（例 broken-blank.html 整頁空白）必須命中 must_ids
  */
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -126,6 +127,10 @@ async function main() {
       for (const [name, r] of [['clean', clean], ['broken', broken]]) {
         const ids = r.skipped.map((k) => k.id), dup = ids.filter((id, i) => ids.indexOf(id) !== i);
         if (dup.length) bad.push(`${tag} ${name}.html 的 skipped 有重複 id：${[...new Set(dup)].join(', ')}`);
+      }
+      for (const x of expected.extra_pages || []) {
+        const r = await auditPage(browser, base + x.page, vp, src);
+        for (const id of x.must_ids) if (!r.summary.by_check[id]) bad.push(`${tag} ${x.page} 沒報 ${id}（${x.why}）`);
       }
       for (const f of expected.clean_skipped_forbid || []) {
         const hit = clean.skipped.find((k) => k.id === f.id && k.reason.includes(f.contains));

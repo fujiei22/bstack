@@ -124,7 +124,8 @@ async () => {
       let box = el;
       while (box && box !== docEl && cs(box).display === 'contents') box = box.parentElement;
       if (!box || box === docEl) return true;
-      if (box.checkVisibility) return box.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: false });
+      // 祖先只看有沒有框、有沒有被 content-visibility 收起；visibility 不看——子元素可用 visibility:visible 蓋掉祖先的 hidden，自己的已在上面檢查
+      if (box.checkVisibility) return box.checkVisibility({ contentVisibilityAuto: false });
       for (let e = box; e && e !== docEl; e = e.parentElement) if (cs(e).display === 'none') return false;
       return true;
     }
@@ -333,9 +334,15 @@ async () => {
         if (el.textContent.trim().length < 2) continue;
         // 「多選一」：藏起來的那層有同類兄弟正在顯示（輪播的其他張、分頁籤的其他頁）→ 刻意的，不算卡住
         let hider = null;
-        for (let e = el; e && e !== document.body; e = e.parentElement) { const s = cs(e); if (Number(s.opacity) === 0 || s.visibility !== 'visible') hider = e; }
-        if (!hider) continue;   // 不是 opacity / visibility 藏的（content-visibility、hidden="until-found"）：刻意收起，不是動畫卡住
-        if (hider.parentElement && [...hider.parentElement.children].some((sib) => sib !== hider && sib.tagName === hider.tagName &&
+        // 一路看到 body 與 html：body{opacity:0} 等 JS 淡入、JS 沒跑就整頁空白，這正是要抓的
+        for (let e = el; e; e = e.parentElement) { const s = cs(e); if (Number(s.opacity) === 0 || s.visibility !== 'visible') hider = e; }
+        if (!hider) {
+          // 只有確認是 content-visibility:hidden（hidden="until-found"）收起來的才放過：刻意收起，不是動畫卡住
+          let collapsed = false;
+          for (let e = el.parentElement; e; e = e.parentElement) if (cs(e).contentVisibility === 'hidden') { collapsed = true; break; }
+          if (collapsed) continue;
+        }
+        if (hider && hider.parentElement && [...hider.parentElement.children].some((sib) => sib !== hider && sib.tagName === hider.tagName &&
           (sib.classList[0] || '') === (hider.classList[0] || '') && painted(sib))) continue;
         add('hidden-content', 'WARN', el, '捲過整頁、等完載入後仍是 opacity:0 / visibility:hidden，但佔著版面', '載入後內容可見', '進場動畫要有終點；JS 沒跑或減少動態時直接顯示完成狀態');
       }

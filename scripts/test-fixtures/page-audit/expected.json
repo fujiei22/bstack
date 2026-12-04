@@ -1,5 +1,5 @@
 {
-  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）；broken_skipped 是必須照實列進 skipped 的 id（量不到不能當及格）；clean_skipped_forbid 是 clean.html 的 skipped 理由裡不該出現的字（理由要寫對、該量的不能列為沒量）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。",
+  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）；broken_skipped 是必須照實列進 skipped 的 id（量不到不能當及格）；extra_pages 是另外的小頁，must_ids 必須命中；clean_skipped_forbid 是 clean.html 的 skipped 理由裡不該出現的字（理由要寫對、該量的不能列為沒量）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。",
   "broken": [
     "overflow-x",
     "text-clipped",
@@ -49,6 +49,11 @@
       "id": "name-missing",
       "contains": "button.contents-btn",
       "why": "display:contents 的圖示按鈕沒有框但在無障礙樹裡，照報缺名稱"
+    },
+    {
+      "id": "name-missing",
+      "contains": "button.contents-vis",
+      "why": "display:contents 按鈕在 visibility:hidden 祖先下自己設回 visible，仍要量"
     }
   ],
   "inventory": {
@@ -378,6 +383,15 @@
       "id": "contrast-text",
       "contains": "pointer-events",
       "why": "輪播其他張的字是被容器裁掉，不是 pointer-events 打不到"
+    }
+  ],
+  "extra_pages": [
+    {
+      "page": "broken-blank.html",
+      "must_ids": [
+        "hidden-content"
+      ],
+      "why": "body 起始 opacity:0 等 JS 淡入，JS 沒跑整頁空白"
     }
   ]
 }

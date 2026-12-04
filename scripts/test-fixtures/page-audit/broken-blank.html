@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<!-- page-audit 反例：整頁靠 JS 淡入（body 起始 opacity:0），JS 沒跑就整頁空白。hidden-content 必須報出來。 -->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>page-audit 反例：整頁空白</title>
+<style>
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; color: #222; background: #fff; opacity: 0; }
+  body.ready { opacity: 1; transition: opacity .3s; }
+</style>
+</head>
+<body>
+<main>
+  <h1>淡入的頁面</h1>
+  <p>這段內容要等 JS 幫 body 加上 ready 才看得到；JS 沒跑，使用者看到的是一整頁空白。</p>
+</main>
+</body>
+</html>

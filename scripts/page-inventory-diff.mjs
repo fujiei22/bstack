@@ -1,7 +1,7 @@
 /**
  * 改版前後功能清單比對（零依賴）。輸入是 scripts/page-inventory.js 在同一頁、同一視口擷取的兩份 JSON。
  *   node scripts/page-inventory-diff.mjs <before.json> <after.json> [--json]
- *   node scripts/page-inventory-diff.mjs --page-name <網址>    # 印出 base / 輸出檔名用的頁名
+ *   node scripts/page-inventory-diff.mjs --page-name <完整網址>  # 印出 base / 輸出檔名用的頁名；只收 http(s)://，錯誤輸入 exit 2
  *   node scripts/page-inventory-diff.mjs --slug <文字>         # 印出 scenario 這類任意文字的安全名
  * exit 0 = 沒有少東西；1 = 有 FAIL（原有的連結 / 欄位 / 按鈕 / 測試掛勾 / 標題 / 區塊不見了）；2 = 用法或檔案錯誤。
  *
@@ -109,10 +109,15 @@ export function safeSlug(text) { const t = String(text); return `${readable(t)}-
 
 /**
  * 網址 → 頁名（base 與輸出檔名共用）。正規化：只取路徑＋查詢字串（不看網域與 # 之後），路徑結尾 / 補 index。
- * 例：/ 與 /index 同名；/products/list.html 與 /products_list.html 可讀部分相同，但 8 碼不同。
+ * 例：http://h/ 與 http://h/index 同名；/products/list.html 與 /products_list.html 可讀部分相同，但 8 碼不同。
+ * 只收完整的 http(s):// 網址：Windows Git Bash 會把開頭是 / 的參數改寫成 C:/Program Files/Git/…，只給路徑會算出錯的名字。
+ * 不合法時丟 Error（訊息給人看）。
  */
 export function pageName(url) {
-  const u = new URL(url, 'http://localhost/');
+  const t = String(url);
+  if (/^[A-Za-z]:[\\/]/.test(t)) throw new Error(`「${t}」看起來是 Windows 路徑（Git Bash 會把 / 開頭的參數改寫成這樣）：請給完整網址，例 http://localhost:5173/products/list.html`);
+  if (!/^https?:\/\//i.test(t)) throw new Error(`「${t}」不是完整網址：請給 http(s):// 開頭的網址，例 http://localhost:5173/products/list.html`);
+  let u; try { u = new URL(t); } catch { throw new Error(`「${t}」不是合法網址`); }
   let path = u.pathname; if (path.endsWith('/')) path += 'index';
   const key = path + u.search;
   return `${readable(key)}-${hash8(key)}`;
@@ -122,8 +127,8 @@ export function pageName(url) {
 function main(argv) {
   if (argv[0] === '--page-name' || argv[0] === '--slug') {
     if (argv.length !== 2) { console.error(`用法：node scripts/page-inventory-diff.mjs ${argv[0]} <${argv[0] === '--slug' ? '文字' : '網址'}>`); return 2; }
-    console.log(argv[0] === '--slug' ? safeSlug(argv[1]) : pageName(argv[1]));
-    return 0;
+    if (argv[0] === '--slug') { console.log(safeSlug(argv[1])); return 0; }
+    try { console.log(pageName(argv[1])); return 0; } catch (e) { console.error(e.message); return 2; }   // 輸入錯是用法錯誤（2），不能變成代表「少了東西」的 1
   }
   const files = argv.filter((a) => !a.startsWith('--'));
   if (files.length !== 2) { console.error('用法：node scripts/page-inventory-diff.mjs <before.json> <after.json> [--json]'); return 2; }
