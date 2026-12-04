@@ -16,7 +16,7 @@
   .overlap-cover { position: absolute; top: 0; left: 0; width: 140px; height: 28px; background: #c0392b; }  /* text-overlap */
   .faint { color: #bbbbbb; }                                                       /* contrast-text */
   .ghost-input { border: 1px solid #eeeeee; background: #fff; padding: 12px; }    /* contrast-nontext */
-  .tiny { width: 16px; height: 16px; padding: 0; margin: 0; font-size: 12px; line-height: 1; } /* target-size */
+  .tiny { display: inline-block; width: 16px; height: 16px; padding: 0; margin: 0; font-size: 12px; line-height: 1; } /* target-size */
   .nofocus:focus, .nofocus:focus-visible { outline: none; }                        /* focus-visible */
   .fake-btn { display: inline-block; padding: 12px 20px; background: #def; cursor: pointer; } /* focus-unreachable */
   .micro { font-size: 10px; }                                                      /* font-size */
@@ -43,6 +43,8 @@
   <section><label for="ghost">姓名</label> <input id="ghost" class="ghost-input" type="text"></section>
 
   <section><button class="tiny" aria-label="上一頁">‹</button><button class="tiny" aria-label="下一頁">›</button></section>
+  <!-- 自訂小控制項：只有 tabindex、或可捲動但有互動 role，都不能被「捲動區」豁免放過 -->
+  <section><span class="tiny" tabindex="0" aria-label="收合">−</span><div class="tiny" tabindex="0" role="button" aria-label="展開" style="overflow: auto"><span style="display: block; height: 40px">+</span></div></section>
 
   <section><button class="nofocus icon-btn">沒有焦點框</button></section>
 

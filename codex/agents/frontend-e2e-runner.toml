@@ -91,7 +91,7 @@ steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可�
 | `text-overlap` | 文字被別的、有畫東西的元素蓋住（固定 / 黏性元素、`aria-hidden` 裝飾不算） | — | 有 |
 | `contrast-text` | 字與實際疊在底下的底色（半透明先疊色、卡片上的字對卡片）；正文 4.5、大字 3 | 實色底未達 | 不透明漸層底未達；圖片 / 半透明漸層底列 skipped |
 | `contrast-nontext` | 輸入欄位邊界（本身或緊包的外框）對外面 | — | < 3:1 |
-| `target-size` | 點擊目標尺寸；句中行內連結、有 label 的原生勾選框例外 | < 24px 且 24px 圈內有別的目標 | 觸控條件（pointer: coarse 或視口 ≤ 820px）下 < 44px |
+| `target-size` | 點擊目標尺寸；句中行內連結、有 label 的原生勾選框、只為鍵盤捲動加 tabindex 的捲動區（無互動 role、無 onclick）例外 | < 24px 且 24px 圈內有別的目標 | 觸控條件（pointer: coarse 或視口 ≤ 820px）下 < 44px |
 | `focus-visible` | 逐一 `focus()` 比對樣式；焦點框對比 | 沒有可見差異 | 焦點框對比 < 3:1 |
 | `focus-unreachable` | 帶 `onclick` 或互動 role、卻不能 Tab 到 | 有 | — |
 | `font-size` | 可見文字字級 | — | < 12px |

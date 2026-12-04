@@ -411,7 +411,16 @@ async () => {
         }
         return false;
       };
-      const targets = [...document.querySelectorAll(CONTROL_SEL + ', [tabindex]:not([tabindex="-1"]), [onclick]')].filter((el) => shown(el) && !inertish(el) && !srOnly(el) && !clippedAway(el));
+      // 只為了讓鍵盤能捲動而加 tabindex 的捲動區（寬表格外框、role="region"）不是點擊目標；
+      // 保守：原生控制項、有互動 role、有 onclick、可編輯、或內容沒有溢出要捲的，都照樣量
+      const scrollOnly = (el) => {
+        if (el.matches(CONTROL_SEL) || el.hasAttribute('onclick') || el.isContentEditable) return false;
+        const role = (el.getAttribute('role') || '').trim().toLowerCase();
+        if (role && !/^(region|group|none|presentation|document)$/.test(role)) return false;
+        const s = cs(el);
+        return (/^(auto|scroll)$/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1) || (/^(auto|scroll)$/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1);
+      };
+      const targets = [...document.querySelectorAll(CONTROL_SEL + ', [tabindex]:not([tabindex="-1"]), [onclick]')].filter((el) => shown(el) && !inertish(el) && !srOnly(el) && !clippedAway(el) && !scrollOnly(el));
       // 欄位被 <label> 包著時，點 label 任何地方都會作用到欄位：點擊區以 label 的框為準
       const hitBox = (el) => { const lb = el.labels && [...el.labels].find((l) => l.contains(el)); const a = el.getBoundingClientRect(); if (!lb) return a; const b = lb.getBoundingClientRect(); return b.width * b.height > a.width * a.height ? b : a; };
       const boxes = targets.map((el) => [el, hitBox(el)]);
@@ -423,7 +432,9 @@ async () => {
         if (el.closest('a, button') !== el && el.closest('a, button')) continue;   // 包在連結 / 按鈕內的子元素以外層為準
         const w = r.width, h = r.height, m = Math.min(w, h);
         if (m >= cfg.targetWarnPx || (!touch && m >= cfg.targetFailPx)) continue;
-        const dims = `${Math.round(w)}×${Math.round(h)}px`;
+        // 無條件捨去到小數一位：43.6px 不會顯示成 44 而看起來像已達標
+        const fl = (v) => Math.floor(v * 10) / 10;
+        const dims = `${fl(w)}×${fl(h)}px`;
         if (m < cfg.targetFailPx) {
           const cx = r.left + w / 2, cy = r.top + h / 2, hf = cfg.targetFailPx / 2;
           // 固定 / 黏性元素（cookie 列、浮動按鈕）的位置隨捲動變，與一般流元素比距離沒有意義
