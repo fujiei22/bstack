@@ -1,18 +1,19 @@
 ---
 name: request-review
 description: |
-  code review 派發（繁中）：依副檔名分流（純文件跳）；T1 self、T2 內建 code-review medium + spec 自檢、T3 high + 1 個對齊 subagent。
+  code review 派發（繁中）：依副檔名分流（純文件跳）；T1 self、T2 內建 code-review medium + spec 自檢、T3 high + 1 個對齊 subagent；畫面改動另派 1 個 UI 審查 subagent。
   載入：dev-workflow Phase 5，verify-done 之後。
 ---
 # request-review
 寫完 + verify 過 → 進 review。抓 bug / 可簡化處交給 Claude Code **內建的 `code-review` skill**（8 個 finder 視角 + 逐條驗證，自寫 prompt 做不到同樣覆蓋）；Codex 沒有可由模型呼叫的內建 code-review，改派一個唯讀 reviewer subagent 帶 §Codex reviewer prompt（對照表：hosts.md §程式碼審查）。「符合 spec / 規則書」兩個 host 都不內建，這題自己派。
 ## 使用契約（強制）
 1. **讀 hand-off state** 取 `tier`、`commits`、`codebase_impact.files`、`spec_path`、`plan_path`。
-2. **§副檔名分流**：對 `git diff <base>...HEAD --name-only` 的檔名比對下表，得 `code_review_applicable`。
+2. **§副檔名分流**：對 `git diff <base>...HEAD --name-only` 的檔名比對下表，得 `code_review_applicable`。同一份清單再判 `ui_review_applicable`：`state.design.involved=true`，或有任一檔照 `design-language` §畫面檔判斷 算畫面檔（先剔除 skill 定義目錄，規則同該 skill §使用契約 第 1 步）→ `true`。兩個判定互不影響：`.html` / `.css` 照舊不進 code-review，但會進 §畫面審查。
 3. **依 tier × 分流結果 dispatch**（**T0 不進本 skill**：rules.md §Tier 表 T0 的 review 欄是「跳」）：
    - T1 → §T1 self review（不看副檔名，本來就不派 agent）
    - T2 → 程式碼：`Skill("code-review", args="medium")`（Codex：§Codex reviewer prompt 的 reviewer 一個）+ §spec coverage 自檢；純文件：只做 §spec coverage 自檢
    - T3 → 程式碼：`Skill("code-review", args="high")`（Codex：同上 reviewer 一個）+ §T3 對齊 subagent；純文件：只派 §T3 對齊 subagent
+   - T2 / T3 且 `ui_review_applicable=true` → 另外**並行**派 §畫面審查 的 subagent 一個（不論 `code_review_applicable`）；T1 不派，§T1 self review 多答該節的兩題必問
 4. **收集 finding** → §結果整合 → 交棒 receive-review。
 
 **不帶的旗標（硬規則）**：
@@ -30,7 +31,7 @@ description: |
 
 **邊界**：`.html` / `.css` 歸純文件（沒有可執行邏輯；樣式歸 design-language、畫面歸 frontend-test），含 `<script>` 的 `.html` 判 `true`。判不出來就當 `true`（多跑一次的代價是 token，漏跑的代價是 bug）。混合 diff 裡純文件佔大宗時可給 path target 只送程式碼檔：`Skill("code-review", args="medium scripts/")`。**stacked branch**（base 不是 main）給 PR 號當 target：`Skill("code-review", args="medium <PR 號>")`，否則預設的 `main...HEAD` 會把上游 branch 的 diff 一起餵給 finder（2026-09-04 #68 實測）。跳過時 `code_review_skipped_reason` 寫「純文件 diff：<副檔名列表>」，進 hand-off state。
 ## §T1 self review
-主 agent 自己跑，不另開 subagent、不叫 code-review：看完整 `git diff <base>...HEAD`、對 spec 看 coverage、對 rules.md「§程式註解」看註解完整、列「值得 user 注意」清單。回報範本見 §結果整合 的 T1 段。
+主 agent 自己跑，不另開 subagent、不叫 code-review：看完整 `git diff <base>...HEAD`、對 spec 看 coverage、對 rules.md「§程式註解」看註解完整、列「值得 user 注意」清單。`ui_review_applicable=true` 時多答 §畫面審查 的兩題必問（有沒有做到宣稱的想法、舊版哪裡比較好），並逐行看畫面檔 diff 的刪除行。回報範本見 §結果整合 的 T1 段。
 ## §T2：內建 code-review + spec 自檢
 **Claude Code**：呼叫 `Skill("code-review", args="medium")`。**Codex**（hosts.md §程式碼審查）：`spawn_agent` 內建的 `explorer`（唯讀；Codex 沒有叫 `reviewer` 的內建 agent、本 repo 也不產它）帶 §Codex reviewer prompt，`wait_agent` 收；輸出同 code-review 的 JSON 陣列 `{file, line, summary, failure_scenario}`，走 §結果整合 同一張表。
 
@@ -108,6 +109,56 @@ PII / File-type：<無命中 / 命中什麼>
 | 其他 | 不附語言段 |
 
 `lang-reviewer` agent 保留給 user 顯式要求，本 skill 不自動 spawn。SQL 涉 DB schema / migration 時，`security-audit` phase 另派 `db-reviewer`。
+## §畫面審查
+
+> 來源：繁中改寫，非逐字翻譯——jakubkrehel/skills @672ae44（interface-review、better-interface §Escalation triggers）、Nutlope/hallmark @04977e1（review-hero、review-finish）、nextlevelbuilder/ui-ux-pro-max-skill @b37ebc7a（stack/.claude/agents/design-review.md）。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
+**補的缺口**：`.html` / `.css` 依 §副檔名分流 不進 code-review；`.tsx` / `.vue` 進了，finder 看的也是邏輯會不會壞，沒人看「使用者看到的樣子」。design-direction 的評審是作者自己評自己。這一關派一個**沒有作者 context** 的 subagent，只看截圖和畫面檔 diff。
+
+**和其他 reviewer 的分工**（不重複）：程式邏輯、會不會壞、命名 → code-review；符不符合 spec 範圍 → 自檢 / 對齊 subagent；量得出來的底線（溢出、對比、點擊區…）→ frontend-test 的 page-audit 已量，整合時去重。本關只看**版面、層級、文字、狀態、互動與無障礙**這些要看圖或讀樣式才知道的事。
+
+**輸入**（主 agent 準備；不給 spec 全文、不給施工過程）：
+
+- **宣稱**：一句話，取 spec 的目標或 `direction_decided`——審查者要判斷有沒有做到，但不需要知道作者為什麼這樣做
+- **改後截圖**：`state.frontend_test.report_dir` 裡拍在最後一次畫面檔改動之後的截圖（`frontend-test` §證據分級：改過頁面，舊截圖作廢），附 viewport
+- **改前截圖**：`docs/work/<branch-name>/inventory/base/` 的同條件截圖（`frontend-test` §頁面量測與功能比對）；沒有就寫「無」
+- **畫面檔 diff**：`git diff <base>...HEAD -- <畫面檔清單>`，保留刪除行
+
+沒有任何改後截圖（frontend-test 沒跑、或截圖過期）→ 照樣派，審查者只能看 diff，看圖才知道的項目全列 Not verified，結論必是 `recapture` 或 `fix` / `rebuild`，不會是 `ship`。
+
+**派法**：與 code-review / 對齊 subagent **並行** spawn 一個 `general-purpose` agent（依 hosts.md §派 subagent），prompt 如下，結尾附 `headless-mode` §子 agent 約束 那句：
+
+```
+你是畫面審查者。你只拿到截圖和畫面檔 diff，不知道作者怎麼想；照你看到的判斷，沒看到的不准寫成發現。
+宣稱：<一句話>
+改後截圖：<路徑（viewport）清單>
+改前截圖：<路徑（viewport）清單 | 無>
+diff：<畫面檔 diff>
+
+1. 先把每張截圖讀進來看，再讀 diff。刪除行（- 開頭）逐行讀：拿掉的 focus 樣式、aria、斷點、狀態樣式最常在這裡消失
+2. 每條發現標來源：這次造成 / 退化（舊版有、這次弄壞）/ 原本就有
+3. 每條附證據：`檔案:行號`（新增行用新行號；刪除行用舊行號並標「已刪」）或截圖檔名＋位置；寫成「觀察 → 違反什麼 → 怎麼修」
+4. 分級：Blocker（看不到內容、用不了、破版）/ High（無可存取名稱、看不到焦點、320px 或放大 200% 破版、顏色是唯一提示、截斷內容看不全、對比不足、點擊區 < 24px、任何退化）/ Medium / Nit。只有 Blocker 與 High 擋
+5. 最多 15 條，其中「原本就有」最多 3 條；看不到、驗不了的寫進 Not verified
+6. 不看 JS 邏輯、不找程式 bug、不評命名（另有 reviewer）；不提個人偏好的重新設計，除非宣稱沒做到
+7. 必答兩題：有沒有做到宣稱的想法？舊版哪裡比較好？（沒有改前截圖就從刪除行判斷，判斷不了就寫判斷不了）
+8. 列 1–3 條做得好的地方
+
+回覆第一個字必須是下列之一，之後才是內容：
+ship（沒有 Blocker / High）、fix（有，局部修得好）、rebuild（宣稱沒做到或骨架有問題，局部修不好）、recapture（截圖缺、過期、條件不對，看不出來）
+
+<結論字>
+## 宣稱有沒有做到
+## 舊版哪裡比較好
+## 發現
+| # | 級別 | 來源 | 證據 | 觀察 → 違反什麼 → 怎麼修 |
+## 做得好的地方
+## Not verified
+```
+
+**輪數**：初評一輪；receive-review 修完 Blocker / High 後**只再評一輪**（同一個 prompt，換成新截圖、只給修正 commit 的 diff、附上一輪的發現表），第二輪的結果就是定案，剩下的 Blocker / High 走 receive-review §危險處置 交 user 決定。`recapture` 不算輪數：主 agent 重拍（重跑 frontend-test 或同矩陣的截圖）後重派，最多一次；第二次仍 `recapture` → 視覺項目整批記 Not verified 進 PR body。
+> 為什麼限一輪：審查者每輪都會找到新的 Nit，不設限就會變成無止盡的調整；擋的只有 Blocker / High。
+
 ## §Codex reviewer prompt
 Codex 沒有可由模型呼叫的內建 code-review（hosts.md §程式碼審查），T2 / T3 的「抓 bug」那一半改派**一個唯讀 reviewer subagent** 帶下面這段；T2 / T3 共用，差別只在 T3 另派對齊 subagent（prompt 不變）。純文件 diff（`code_review_applicable=false`）一樣跳過、不派。
 
@@ -131,6 +182,7 @@ code-review 的輸出**格式不歸我們管**（Claude Code 升版可能改）�
 | JSON 陣列每筆（`summary` + `failure_scenario`） | 有具體觸發情境且會壞 → **Critical / Major**（看爆炸半徑）；重複 / 可簡化 / 效率 / 慣例類 → **Minor**；已 merge 或前置既有、本 PR 只是暴露 → **Minor 附註「pre-existing」** |
 | 純文字 `path:line — 問題` 行 | 同上 |
 | `[]` / `(none)` | code-review 側 0 finding；**自檢 / 對齊 subagent 的 finding 仍算**，全部為零才讓 receive-review 短路 |
+| §畫面審查 的結果 | Blocker → **Critical**、High → **Major**、Medium → **Minor**、Nit → **Nit**；來源「原本就有」不論級別 → **Minor 附註「pre-existing」**（不擋）；與 page-audit 同一個 target 同一件事的合成一條；結論 `rebuild` → 整體附註「路線級候選」，receive-review 依 §特殊狀況 判是否為路線級 |
 | §spec coverage 自檢 / 對齊 subagent 的結果 | 清單外改動、PII 命中、File-type 硬規則命中 → **Critical**；施工清單某列「做了=no」或「有測=no」、範圍與 spec 不一致 → **Major**；註解缺 → **Minor**。一律計入 `critical_count` / `major_count` |
 
 主 agent 整合（T1 用最後那四行、header 的 Reviewers 填 self）：
@@ -138,9 +190,10 @@ code-review 的輸出**格式不歸我們管**（Claude Code 升版可能改）�
 # Review 整合結果
 > Tier: <T1-T3>
 > code-review: <medium | high | 跳（純文件：.md .json）>
-> Reviewers: <self | code-review + spec 自檢 | code-review + 對齊 subagent；Codex 把 code-review 換成 codex-reviewer>
+> Reviewers: <self | code-review + spec 自檢 | code-review + 對齊 subagent；Codex 把 code-review 換成 codex-reviewer；畫面改動再加「+ 畫面審查」>
+> 畫面審查: <ship | fix | rebuild | recapture | 未派（原因）>
 ## Critical
-- <來源標 [code-review] / [對齊] / [自檢]>
+- <來源標 [code-review] / [對齊] / [自檢] / [畫面]>
 ## Major / Minor / Nit
 （去重合併；同一行兩邊都提的合成一條）
 ## 主 agent 建議
@@ -163,6 +216,12 @@ state:
   code_review_skipped_reason: <純文件 diff：.md .json | null>
   critical_count: <N>
   major_count: <N>
+  ui_review:                            # §畫面審查
+    applicable: <bool>                  # ui_review_applicable
+    verdict: ship | fix | rebuild | recapture | null   # null = 沒派（T1 或 applicable=false）
+    rounds: <n>                         # 初評 1、修完再評 2；上限 2，recapture 不算
+    screenshots: [<path>]               # 審查者實際看的截圖
+    skipped_reason: <T1 self 代答 | 非畫面改動 | null>
   current_phase: request-review-done
 ```
 **下一 phase**：→ `receive-review`（處置 finding、執行 auto-fix / 問 user）
@@ -173,4 +232,6 @@ state:
 | 「有 `.mjs` 但只是契約腳本，算純文件」 | 有程式碼副檔名就跑；判不出來當 `true` |
 | 「帶 `--fix` 省一步」 | 危險類 finding 會被直接套進 working tree；一律交 receive-review 分類 |
 | 「TaskOutput 回 completed 了，結果應該有了」 | fork 在等 finder 期間也回 completed；等 task-notification 的 `<result>` |
+| 「`.html` / `.css` 不進 code-review，所以畫面改動不用審」 | 不進的是找 bug 的 code-review；畫面改動走 §畫面審查 |
+| 「畫面審查 Nit 還有，再評一輪」「審查者要看 spec 才公平」 | 修完只再評一輪，擋的只有 Blocker / High；審查者只拿一句宣稱，看不到作者理由才是它的價值 |
 | 「Codex 沒有 code-review，抓 bug 那段就跳過」 | 只有純文件 diff 才跳；程式碼 diff 在 Codex 派 §Codex reviewer prompt 的唯讀 reviewer，finding 一樣交 receive-review |

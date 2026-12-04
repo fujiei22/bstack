@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<!-- page-audit 的反例 fixture：每個檢查項各埋一個已知缺陷（對照 expected.json 的 broken 清單）。
+     刻意缺 <meta name="viewport"> 與 <html lang>；其餘缺陷在下面各區塊，註解標明對應的檢查 id。 -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>page-audit 反例</title>
+<style>
+  @font-face { font-family: "Missing Brand"; src: url("/no-such-font.woff2") format("woff2"); }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #222; background: #fff; }
+  main { padding: 24px; }
+  section { margin: 0 0 32px; }
+  .wide { width: 1800px; height: 20px; background: #eef; }                       /* overflow-x */
+  .clip { width: 220px; height: 24px; overflow: hidden; }                          /* text-clipped */
+  .overlap-wrap { position: relative; }
+  .overlap-cover { position: absolute; top: 0; left: 0; width: 140px; height: 28px; background: #c0392b; }  /* text-overlap */
+  .faint { color: #bbbbbb; }                                                       /* contrast-text */
+  .ghost-input { border: 1px solid #eeeeee; background: #fff; padding: 12px; }    /* contrast-nontext */
+  .tiny { display: inline-block; width: 16px; height: 16px; padding: 0; margin: 0; font-size: 12px; line-height: 1; } /* target-size */
+  .nofocus:focus, .nofocus:focus-visible { outline: none; }                        /* focus-visible */
+  .fake-btn { display: inline-block; padding: 12px 20px; background: #def; cursor: pointer; } /* focus-unreachable */
+  .micro { font-size: 10px; }                                                      /* font-size */
+  .brand { font-family: "Missing Brand", sans-serif; }                             /* font-loaded */
+  .stuck { opacity: 0; }                                                           /* hidden-content */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner { display: inline-block; width: 32px; height: 32px; border: 4px solid #333; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; } /* motion-reduce */
+  .icon-btn { width: 48px; height: 48px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>反例頁面</h1>
+  <h1>第二個 h1</h1>                                                               <!-- h1-count -->
+
+  <section><div class="wide">太寬的區塊</div></section>
+
+  <section><div class="clip"><p style="margin:0">這段文字很長很長，會換成好幾行，但容器只有一行高又設了 overflow hidden，所以下面幾行被裁掉看不到。</p></div></section>
+
+  <section class="overlap-wrap"><p style="margin:0">這行文字的開頭被一個紅色方塊蓋住了。</p><div class="overlap-cover"></div></section>
+
+  <section><p class="faint">淺灰字在白底上，對比不到 4.5。</p></section>
+
+  <section><label for="ghost">姓名</label> <input id="ghost" class="ghost-input" type="text"></section>
+
+  <section><button class="tiny" aria-label="上一頁">‹</button><button class="tiny" aria-label="下一頁">›</button></section>
+  <!-- 自訂小控制項：只有 tabindex、或可捲動但有互動 role，都不能被「捲動區」豁免放過 -->
+  <section><span class="tiny" tabindex="0" aria-label="收合">−</span><div class="tiny" tabindex="0" role="button" aria-label="展開" style="overflow: auto"><span style="display: block; height: 40px">+</span></div></section>
+
+  <section><button class="nofocus icon-btn">沒有焦點框</button></section>
+
+  <section><div class="fake-btn" onclick="void 0">假按鈕</div></section>
+
+  <section><p class="micro">10px 的極小字。</p></section>
+
+  <section><p class="brand">這段指定了沒載到的品牌字型。</p></section>
+
+  <section class="stuck"><p>進場動畫卡住、永遠透明的段落。</p></section>
+
+  <section><span class="spinner" role="img" aria-label="載入中"></span></section>
+
+  <section>
+    <img src="/missing-image.png" alt="壞掉的圖" width="40" height="40">           <!-- img-broken -->
+    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23888'/%3E%3C/svg%3E" width="40" height="40"> <!-- img-alt -->
+    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23aaa'/%3E%3C/svg%3E" alt="沒寬高的圖"> <!-- img-size -->
+  </section>
+
+  <section><button class="icon-btn"><svg aria-hidden="true" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg></button></section> <!-- name-missing -->
+
+  <section><p>跳到 <a href="#nowhere">不存在的段落</a> 看看。</p></section>        <!-- anchor-broken -->
+  <!-- 錨點編碼不合法（% 後面不是兩位十六進位）：decodeURIComponent 會丟錯，整支量測不能因此停掉 -->
+  <section><p>年增率 <a href="#100%">100%</a> 的說明。</p></section>
+  <!-- display:contents 的圖示按鈕：沒有框，但仍在無障礙樹裡，缺名稱要照報 -->
+  <section><button class="contents-btn" style="display: contents"><svg aria-hidden="true" width="20" height="20"><circle cx="10" cy="10" r="8"></circle></svg></button></section>
+  <!-- display:contents 的按鈕在 visibility:hidden 祖先底下、自己設回 visible：仍看得到、仍在無障礙樹裡，缺名稱要照報 -->
+  <div style="visibility: hidden"><button class="contents-vis" style="display: contents; visibility: visible"><svg aria-hidden="true" width="20" height="20"><circle cx="10" cy="10" r="8"></circle></svg></button></div>
+  <!-- pointer-events:none 的欄位：中心點打不到它，邊界對比量不到，要列進 skipped 而不是當及格 -->
+  <section><input class="no-hit" aria-label="唯讀代碼" style="pointer-events: none; width: 240px; height: 48px; border: 1px solid #555"></section>
+  <!-- 半透明淺字疊黑底：rgba(180,180,180,.5) 實際是 #5a5a5a，對比約 3.0（不及格）；若把半透明色錯算成亮一倍會變成 5.3 而漏抓 -->
+  <section><p id="fade-text" style="background: #000; color: rgba(180, 180, 180, 0.5); padding: 8px">半透明淺字疊在黑底上</p></section>
+
+  <section><p id="dup">第一個 dup</p><p id="dup">第二個 dup</p></section>        <!-- id-duplicate -->
+</main>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Third-party notices
 
-bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**（重新組織、取交集、刪去不適用的部分），沒有逐字翻譯，也沒有複製任何程式碼。每份借用的檔案在檔頭註明來源 repo 與 commit；本檔列出出處與授權，供追溯。
+bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**（重新組織、取交集、刪去不適用的部分），沒有逐字翻譯，也沒有複製任何程式碼。`scripts/page-audit.js`、`scripts/page-inventory.js`、`scripts/page-inventory-diff.mjs` 三支量測腳本是參考這些專案的**檢查項目與門檻**自行撰寫，沒有移植原始碼。每份借用的檔案在檔頭註明來源 repo 與 commit；本檔列出出處與授權，供追溯。
 
 各專案的著作權屬原作者。下表的「commit」是改寫時讀取的版本。
 
@@ -8,16 +8,16 @@ bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**
 
 | 專案 | commit | 授權 | 著作權 | bstack 裡用在哪 |
 |---|---|---|---|---|
-| [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | `04977e1` | MIT | © 2026 Hallmark contributors | `skills/design-direction/references/app-screens.md`、`content-guidelines.md`（文案陷阱）、`skills/design-direction/SKILL.md` §可變維度 |
-| [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | `952435f`；app-screens 取自 tag `v2.1.5` | MIT | © 2026 Leonxlnx | `motion.md`、`app-screens.md`、`skills/frontend-test/SKILL.md` §證據分級（只借規則，不借其結束時自動執行的 hook） |
-| [jakubkrehel/skills](https://github.com/jakubkrehel/skills) | `672ae44` | MIT | © 2026 Jakub Krehel | `motion.md`、`app-screens.md`、`interaction-floor.md`、`skills/design-direction/SKILL.md` §可變維度 |
-| [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | `b37ebc7a` | MIT | © 2024 Next Level Builder | `interaction-floor.md` |
+| [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | `04977e1` | MIT | © 2026 Hallmark contributors | `skills/design-direction/references/app-screens.md`、`content-guidelines.md`（文案陷阱）、`skills/design-direction/SKILL.md` §可變維度、`scripts/page-audit.js`（多寬度溢出、字級）、`scripts/page-inventory.js` 與 `page-inventory-diff.mjs`（改版前後清單）、`skills/frontend-test/SKILL.md` §頁面量測與功能比對、`skills/request-review/SKILL.md` §畫面審查 |
+| [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | `952435f`；app-screens 取自 tag `v2.1.5` | MIT | © 2026 Leonxlnx | `motion.md`、`app-screens.md`、`skills/frontend-test/SKILL.md` §證據分級（只借規則，不借其結束時自動執行的 hook）、`scripts/page-audit.js`（點擊目標門檻） |
+| [jakubkrehel/skills](https://github.com/jakubkrehel/skills) | `672ae44` | MIT | © 2026 Jakub Krehel | `motion.md`、`app-screens.md`、`interaction-floor.md`、`skills/design-direction/SKILL.md` §可變維度、`skills/request-review/SKILL.md` §畫面審查 |
+| [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | `b37ebc7a` | MIT | © 2024 Next Level Builder | `interaction-floor.md`、`scripts/page-audit.js`（圖片、名稱、h1、viewport / lang、捲到底再截圖）、`skills/request-review/SKILL.md` §畫面審查 |
 | [zarazhangrui/frontend-slides](https://github.com/zarazhangrui/frontend-slides) | `9906a34` | MIT | © 2025 Zara Zhang | `motion.md`、`content-guidelines.md`（文案陷阱、預覽流程字樣、`-clamp()`）、`skills/design-direction/SKILL.md` §可變維度 |
-| [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) | `8a6398c` | MIT | © 2025 Cathryn Lavery | `motion.md`、`app-screens.md`（圖表誠實）、`content-guidelines.md`、`skills/frontend-test/SKILL.md` §證據分級 |
+| [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) | `8a6398c` | MIT | © 2025 Cathryn Lavery | `motion.md`、`app-screens.md`（圖表誠實）、`content-guidelines.md`、`skills/frontend-test/SKILL.md` §證據分級、`scripts/page-audit.js`（重疊、對比契約、字型載入） |
 | [oso95/scroll-world](https://github.com/oso95/scroll-world) | `71cc36d` | MIT | © 2026 cyw | `motion.md` §6 |
-| [JCodesMore/ai-website-cloner-template](https://github.com/JCodesMore/ai-website-cloner-template) | `14085f8` | MIT | © 2025 JCodesMore | `motion.md` §1（只借驗證動畫的方法，不借任何複製他站的用途） |
+| [JCodesMore/ai-website-cloner-template](https://github.com/JCodesMore/ai-website-cloner-template) | `14085f8` | MIT | © 2025 JCodesMore | `motion.md` §1、`skills/frontend-test/SKILL.md` §頁面量測與功能比對（前後截圖對照）（只借驗證方法，不借任何複製他站的用途） |
 | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | `74b8bcf` | Apache-2.0 | LICENSE 未列著作權人（repo 屬 google-labs-code 組織） | `skills/design-direction/SKILL.md` §可變維度（Density / Variance / Motion 刻度的概念） |
-| [tt-a1i/archify](https://github.com/tt-a1i/archify) | `3dccf81` | Apache-2.0 | © 2026 tt-a1i (Archify)、© 2025 Cocoon AI | `skills/frontend-test/SKILL.md` §證據分級（四種宣稱分開寫、`visual_review` 四值、修正輪數上限） |
+| [tt-a1i/archify](https://github.com/tt-a1i/archify) | `3dccf81` | Apache-2.0 | © 2026 tt-a1i (Archify)、© 2025 Cocoon AI | `skills/frontend-test/SKILL.md` §證據分級（四種宣稱分開寫、`visual_review` 四值、修正輪數上限）、`scripts/page-audit.js`（溢出、焦點、錨點、字級）、§頁面量測與功能比對（前後截圖對照） |
 
 ## Apache-2.0 專案的修改說明
 

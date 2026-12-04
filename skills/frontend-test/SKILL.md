@@ -27,7 +27,7 @@ verify-done 的「UI / browser e2e」子流程，**Mode A 架構**：規劃 / us
 2. **抽測試範圍**：依改動檔對 §測試矩陣。
 3. **確認 preview URL**：state 有 → 用；沒有 → `AskUserQuestion` 問 user；headless 時沒有 → B 類 `frontend-test/preview-url`（留言：1. 第二行給 URL 2. 跳過 e2e、PR body 標未驗證；`headless-mode`）。
 4. **解析 `<branch-name>`**（§branch-name fallback 鏈）、建 `docs/work/<branch-name>/test-reports/<YYYYMMDD-HHmm>/screenshots/`。
-5. **規劃測試矩陣 table**（含 scenario / viewport / steps / expected 4 欄）。
+5. **規劃測試矩陣 table**（含 scenario / viewport / steps / expected 4 欄）；矩陣命中 page-audit 或功能清單的列，在 steps 放 `audit` / `inventory`（見 §頁面量測與功能比對）。
 6. **Spawn `frontend-e2e-runner` agent**（見 §Dispatch）。
 7. **收 agent summary**（M PASS / F FAIL / I INCONCLUSIVE + report.md path + 每個 scenario 的 Visual review 與找毛病結果），照 §證據分級 整理成 `evidence` 欄位；`visual_review` 的合併規則見該節。
 8. **Path 展開**：agent 回的相對路徑（如 `screenshots/login-step3.png`）→ repo-relative（如 `docs/work/<branch-name>/test-reports/<ts>/screenshots/login-step3.png`），寫進 hand-off state。
@@ -46,9 +46,17 @@ Agent:
     你不是 headless 主流程：禁 gh issue comment / git push / 寫 snapshot / 印 [bstack headless] 行；要問 user 的問題回報給派工你的 agent，由它決定。
     tier: <T1/T2/T3>
 
+    page_checks:                      # 矩陣有 audit / inventory 步驟才給；路徑用 plugin 根的絕對路徑
+      audit_script: <plugin 根>/scripts/page-audit.js
+      inventory_script: <plugin 根>/scripts/page-inventory.js
+      diff_script: <plugin 根>/scripts/page-inventory-diff.mjs
+      audit_config: <{allow: [{check, selector, reason}]}，沒有豁免就省略>
+      inventory_base_dir: <docs/work/<branch-name>/inventory/base/，沒有 base 就省略>
+
     test_matrix:
       - scenario: <id>
         viewport: <WxH>
+        page: <頁名>                  # 有 inventory 步驟才給；與 base 檔名同一個（§頁面量測與功能比對）
         steps:
           - navigate <path>
           - <action>
@@ -66,10 +74,11 @@ Agent:
 
 | 改動類型 | 必跑 case |
 |---|---|
-| 新 page / route | navigate → snapshot（a11y）→ 主互動 click → 跨 viewport 排版 |
-| 改既有 page | 改動區互動 + 既有 flow regression smoke |
+| 新 page / route | navigate → snapshot（a11y）→ 主互動 click → 跨 viewport 排版 → 每個 viewport `audit` |
+| 改既有 page | 改動區互動 + 既有 flow regression smoke；有 base 清單 → `inventory` 比對 |
+| 改版 / 重做既有頁（版面、區塊重排、換元件） | 每個 viewport `audit` ＋ `inventory` 比對 ＋ 前後截圖對照（§頁面量測與功能比對） |
 | 改 shared component | grep 引用該 component 的 page → 每 page snapshot + 主互動 |
-| 改 CSS / 樣式 / Tailwind class | 多 viewport screenshot（desktop / tablet / mobile） |
+| 改 CSS / 樣式 / Tailwind class | 多 viewport screenshot（desktop / tablet / mobile）＋ 每個 viewport `audit` |
 | 改 form / input | fill_form → 送出 → 驗錯誤訊息 + 成功訊息；送出失敗時焦點移到錯誤、已填的值還在；有自訂 Enter 送出 → 報告列「中文輸入法手動驗證」待辦（自動化測不到選字，步驟見 design-direction `references/interaction-floor.md` §3） |
 | 改 routing / navigation | 跨 page navigate + navigate_back + URL 正確 + state 保留 |
 | 改 API 串接（fetch / axios / SWR / React Query）| navigate → 觸發 fetch → 檢查 status / payload / 4xx-5xx |
@@ -79,7 +88,7 @@ Agent:
 | 改列表 / 表格 / 卡片 / 文字容器 | 只挑這次碰到的壓力軸（長字串、0 筆、10 倍數量、320 寬…；判準見 `references/interaction-floor.md` §5）各一個 case |
 | 改動畫 / 過場 / 捲動效果 | 起點、中途、終點各一張截圖；減少動態 runner 模擬不了（工具白名單沒有切換 media 的工具），報告列「減少動態手動驗證」待辦（步驟見 `references/motion.md` §7）；捲動驅動或大型媒體才加 mobile 快速捲動（判準見 `references/motion.md` §6） |
 
-上表 `references/` 指 design-direction 的 references 目錄：`<plugin 根>/skills/design-direction/references/`（plugin 根 = 本 skill 的 Base directory 往上兩層）。只在命中那一列時讀對應段。
+上表的 `audit` / `inventory` 是 runner 的兩種步驟，做法與判定見 §頁面量測與功能比對。上表 `references/` 指 design-direction 的 references 目錄：`<plugin 根>/skills/design-direction/references/`（plugin 根 = 本 skill 的 Base directory 往上兩層）。只在命中那一列時讀對應段。
 
 **Viewport 規格**（排版類跑三組；功能類跑 desktop + mobile；只有該頁有書面依據不給手機用——spec、design-map 或專案說明寫明——才只跑 desktop，依據寫進報告；「看起來是後台」不算依據）：
 
@@ -136,6 +145,8 @@ PASS 只代表「矩陣裡的斷言過了」，不代表畫面沒問題。回報
 | 截圖 | 截圖檔存在 | 拍在**最後一次改到畫面檔之後**；頁面改過，舊截圖作廢 |
 | 目視 | 能讀圖的模型或真人**實際開圖看過** | 模型：圖讀進 context 並寫出找毛病結果；真人：user 說看過 |
 
+**page-audit 屬於「瀏覽器量測」那一級**（腳本在真瀏覽器裡量過），不是目視：它回報的 `skipped`（圖片背景上的字、減少動態切換、JS 動畫）是**沒量到**，照寫進報告，不得算通過；版面好不好看、對齊歪不歪仍要目視。功能清單比對同屬量測，前後截圖對照屬目視。
+
 **`visual_review` 只能是 `not_requested / passed / failed / skipped`**：`passed` / `failed` 必須寫是誰看的（`model` / `human`）並附找毛病結果；沒開圖就是 `skipped`（附原因）或 `not_requested`，**不准寫 `passed`**。**沒跑到的檢查不算通過**——`skipped` 照實進 PR body。
 
 **多個 scenario 合併成一個 `visual_review`**：任一 `failed` → `failed`；否則任一 `skipped` → `skipped`，`visual_note` 列出是哪幾個 scenario 與原因；全部 `passed` → `passed`；矩陣本來就沒要求目視 → `not_requested`。`visual_reviewer` 取實際看圖的一方，混合時寫 `human`（有人看過的那幾張另在 `visual_note` 註明）。
@@ -150,6 +161,39 @@ PASS 只代表「矩陣裡的斷言過了」，不代表畫面沒問題。回報
 **豁免**：某項檢查對某個目標不適用（刻意橫捲的寬表格、sr-only 文字、裝飾性疊放、刻意的「…」截斷）→ 寫一筆 `{check, target, reason}`，`reason` 至少 12 個字、說明**為什麼不適用**（「不重要」「之後再修」不是理由）。豁免由 AI 提出、寫進 report.md 與 PR body 讓 user 看；**超過 5 筆本身算 FAIL** 走 8b——代表檢查標準跟這個專案不合，或在用豁免躲問題，要 user 決定。
 
 **看截圖找毛病**（誰做目視誰做；runner 做的結果在它的回報裡）：每張圖至少指出一個毛病，或逐項說明為什麼沒有——文字被裁、元素重疊、對比不足、窄螢幕破版、字型沒載到、該有內容的地方空白、對齊歪掉。毛病分兩級：**壞**（看不到內容、重疊、破版）→ 該 scenario FAIL；**瑕疵**（間距不一、對齊差一點）→ 列為發現、不擋。修的順序：先改結構（版面、容器、換行規則）再挪位置（margin、偏移）——反過來只會在這個寬度剛好對、換個寬度又壞。**量測與目視衝突時信量測**（看起來沒溢出、`scrollWidth` 卻大於視窗寬 → 有溢出）。沒有瀏覽器、沒開圖 → 寫「未目視」。
+
+## §頁面量測與功能比對
+
+> 來源：繁中改寫，非逐字翻譯；腳本為自行撰寫——tt-a1i/archify @3dccf81（browser-check、REVIEWING.md）、Nutlope/hallmark @04977e1（sloplint-render、references/redesign.md）、nextlevelbuilder/ui-ux-pro-max-skill @b37ebc7a（design-audit.mjs）、cathrynlavery/diagram-design @8a6398c（verify_geometry、對比契約）、Leonxlnx/taste-skill @952435f（點擊目標門檻）、JCodesMore/ai-website-cloner-template @14085f8（inspection-guide 的 Handoff and comparison）。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
+三支腳本在 `<plugin 根>/scripts/`（plugin 根 = 本 skill 的 Base directory 往上兩層）：
+
+| 腳本 | 誰跑 | 產出 |
+|---|---|---|
+| `page-audit.js` | runner 用 `browser_evaluate` 注入 | 21 項版面與可讀性底線的 FAIL / WARN 清單（檢查項與門檻見 `frontend-e2e-runner` §頁面量測） |
+| `page-inventory.js` | runner 或主 agent 用 `browser_evaluate` 注入 | 頁面功能清單 JSON：連結、欄位、按鈕、`data-testid`、標題、區塊、可見數字 |
+| `page-inventory-diff.mjs` | `node` 執行 | 前後兩份清單的差異；少了就 exit 1 |
+
+**page-audit 結果的處置**：FAIL 照 §Result handling 走（同樣受 2 輪上限與「禁止為過關而改」約束——把文字縮到 12px 以下、在 body 加 `overflow: hidden` 讓 `overflow-x` 消失，都算造假；`overflow-x` 被 body 藏起來時腳本會回 WARN「被 html / body 的 overflow 藏起來」，那不是修好）。豁免用 `audit_config.allow` 給 `{check, selector, reason}`，理由同 §證據分級 至少 12 字，筆數算進 5 筆上限；腳本內建已排除刻意橫捲的捲動容器、sr-only、固定 / 黏性元素、ellipsis 截斷、`aria-hidden` 裝飾疊放，不必再寫豁免。
+
+**改版前記 base（功能清單＋截圖）**：
+
+1. **時機**：`execute-plan` 動第一個畫面檔之前（見該 skill §前端檔處理），此時 working tree 還是 base，起 preview 直接記。
+2. **記什麼**：本次會動到的每一頁、矩陣裡的每個 viewport 各一份——`page-inventory.js` 的 JSON 存 `docs/work/<branch-name>/inventory/base/<頁名>-<WxH>.json`。**頁名**用 `node <plugin 根>/scripts/page-inventory-diff.mjs --page-name <完整網址>` 算，不要自己拼；**一定給 http(s):// 開頭的完整網址**（例 `http://localhost:5173/products/list.html`）——Windows Git Bash 會把 / 開頭的參數改寫成 `C:/Program Files/Git/…`，只給路徑會算出錯的名字，腳本因此拒收並 exit 2：結果只有 `a-z0-9` 與 `-`（可讀的路徑 slug ＋ 正規化後「路徑＋查詢字串」的 sha1 前 8 碼；不看網域與 `#` 之後，路徑結尾 `/` 視為 `/index`），放進檔名、當 report.md 的相對連結都不會壞，`/products/list.html` 與 `/products_list.html`、`?cat=a` 與 `?cat=b` 也不會撞名（例：`/products/list.html` → `products-list-html-ab060845`）；矩陣裡有 `inventory` 的列用 `page: <頁名>` 帶同一個名字，runner 靠它找 base；同條件截圖存同目錄 `<頁名>-<WxH>.png`（先跑 `page-audit.js` 或捲到底再回頂端、等 `document.fonts.ready`，再 `fullPage` 截）。
+3. **錯過了怎麼補**：施工已經開始才想到 → 不要拿現在的頁面當 base。用 `git worktree add <暫存目錄> <base commit>` 取出 base 版，在那裡起 preview（靜態頁用 `node <plugin 根>/scripts/static-serve.mjs <站根> <port>`；要建置的專案照專案說明在 worktree 裡建置），記完 `git worktree remove`。
+4. **沒有可開的頁面**（只改後台樣板且要登入或特定資料才出現、preview 起不來、純元件庫沒有宿主頁）→ 不記、不比，`inventory_diff.skipped_reason` 寫原因（例「`<檔>` 需登入後台才看得到，無 preview」），PR body 照實列「功能比對：未跑」。不擋 verify-done，但 T3 要寫進 `safety_facts` 說明靠什麼確認原有功能還在。
+
+**派工前核對 base**：給了 `inventory_base_dir`，就逐列確認 `<inventory_base_dir>/<page>-<viewport>.json` 存在；缺的照上面第 3 步補記，補不了就把那列的 `inventory` 拿掉並寫 `skipped_reason`。不要讓 runner 到現場才發現沒有 base。
+
+**改完後比對**：runner 在同一頁、同一 viewport 跑 `inventory`，用 `page-inventory-diff.mjs` 比。**少了就 FAIL**（屬「既有 flow regression」，§Result handling 特殊規則：必 FAIL、回 execute-plan），多了列為資訊；改名、層級變、數字變、變成看不到列 WARN，要寫進報告讓 user 確認是不是刻意的。
+
+**前後截圖對照**（目視，不是像素 diff，報告要寫明「目視比對」）：
+
+- **同條件**：同 viewport、同捲動位置（全頁截圖從頂端）、同互動狀態（選單收合、tab 同一頁、沒有 hover）、都等過字型與進場動畫；條件對不上的那張不比，重拍
+- **先並排找差異、再看原尺寸**：並排看版面骨架有沒有變、有沒有區塊消失；可疑處再開原尺寸看細節
+- **修正順序**：幾何（尺寸、位置、溢出）→ 缺漏的層（背景、邊框、圖示）→ 字體與換行 → 圖片裁切 → 間距與動態；前面沒對齊，後面調了也會跑掉
+- **殘留差異要具體寫**（「卡片標題在 390 寬從一行變兩行」），**不准寫「像素級一致」「完全相同」**——這是目視，沒有量過像素
+- 改版本來就要改的地方，對照時標「刻意」並附 spec 依據；沒有依據的差異當作問題回報
 
 ## §hand-off state（本 skill 寫入欄位）
 
@@ -173,6 +217,17 @@ state:
       visual_review: not_requested | passed | failed | skipped
       visual_reviewer: model | human | null   # passed / failed 必填
       visual_note: <找毛病結果一句；skipped 時寫原因>
+    page_audit:                   # §頁面量測與功能比對；沒跑就 ran: false
+      ran: <bool>
+      fail: <n>                   # 各 scenario × viewport 加總
+      warn: <n>
+      skipped: [<id：原因>]       # 沒量到的，照實進 PR body
+    inventory_diff:
+      ran: <bool>
+      base: <docs/work/<branch-name>/inventory/base/ | null>
+      fail: <n>
+      warn: <n>
+      skipped_reason: <沒有可開的頁面等原因 | null>
     fix_rounds: <n>               # 同一個 FAIL 的最大修正輪數，上限 2
     waivers: [{check, target, reason}]        # 超過 5 筆走 8b
   current_phase: verify-done-frontend-test-done
@@ -203,5 +258,8 @@ user 直接呼叫：
 | 「溢出藏起來就過了」「把失敗的 scenario 拿掉」「字縮小一點就放得下」 | 為過關而改等於造假；修真正的原因，或照實回報缺口 |
 | 「再修一輪應該就好」「這幾項先豁免掉」 | 同一個 FAIL 最多修 2 輪；豁免要寫 12 字以上的不適用理由，超過 5 筆當 FAIL 交 user |
 | 「看起來沒溢出，量測那個數字應該是誤差」 | 量測與目視衝突時信量測 |
+| 「施工到一半才想到要比對，就拿現在的頁面當 base」 | 現在的頁面已經改過，比不出少了什麼；用 git worktree 取 base commit 重記 |
+| 「功能清單少一個連結，應該是沒人用的」 | 少了就 FAIL、回 execute-plan；刻意拿掉要 spec 有依據、user 看得到 |
+| 「前後截圖看起來一樣，寫像素級一致」 | 那是目視不是像素 diff；寫具體的殘留差異，或寫「目視未見差異」 |
 | 「dev server 沒起就 navigate」「INCONCLUSIVE 當 FAIL 處」「production URL 也能跑」 | 先確認 server 起，否則測的是 connection refused；環境 vs code 問題下游處置不同、必分流；只跑 local / preview / ephemeral |
 | 「Playwright MCP session 只能主 context 跑、不能 spawn subagent」 | **錯**；session 跨對話共用、agent 內可呼叫 browser tool，**但**必加 lifecycle 管理 |
