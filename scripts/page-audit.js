@@ -8,6 +8,7 @@
  * 回傳 { version, url, viewport, summary, results[], waived[], skipped[], config_errors[] }；
  * results 每筆 { id, level: FAIL|WARN, target, measured, threshold, fix_hint }。
  * 跑完頁面停在頂端、已捲到底過一次、字型與圖片已等完——要拍全頁截圖就在這之後拍。
+ * 改本檔後跑 `node scripts/page-audit-selftest.mjs`（要本機有 Playwright）：fixture 兩頁 × 兩視口原文注入核對 expected.json。
  *
  * 參考來源（自己寫，沒有複製任何程式碼；授權見 THIRD_PARTY_NOTICES.md）：
  *   tt-a1i/archify @3dccf81（browser-check：橫向溢出、焦點巡覽、錨點、字級）、
@@ -45,6 +46,7 @@ async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const cs = (el) => getComputedStyle(el);
+    /** 記一筆結果；el 可以是元素或現成的 selector 字串（文件層級的檢查用 'html'、'head'）。 */
     const add = (id, level, el, measured, threshold, fix_hint) =>
       raw.push({ id, level, el, target: typeof el === 'string' ? el : sel(el), measured, threshold, fix_hint });
 
@@ -74,27 +76,51 @@ async () => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 1;
     const ctx = cv.getContext('2d', { willReadFrequently: true });
     const colorCache = new Map();
+    /**
+     * CSS 顏色字串 → [r, g, b, a]（r/g/b 0–255、a 0–1，未預乘）。
+     * 計算後樣式多半是 rgb() / rgba()，直接解析保留精度；其他語法才畫到 canvas 讀回。
+     * getImageData 回的已經是「未預乘」值，不能再除以 alpha（否則半透明色會被算成亮一倍）。
+     */
     function rgba(str) {
       if (!str || str === 'transparent') return [0, 0, 0, 0];
       if (colorCache.has(str)) return colorCache.get(str);
-      ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = str; ctx.fillRect(0, 0, 1, 1);
-      const d = ctx.getImageData(0, 0, 1, 1).data;
-      const v = d[3] === 0 ? [0, 0, 0, 0] : [d[0] * 255 / d[3], d[1] * 255 / d[3], d[2] * 255 / d[3], d[3] / 255].map((x, i) => (i < 3 ? Math.min(255, x) : x));
+      let v;
+      const m = str.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/);
+      if (m) v = [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : (m[5] ? +m[4] / 100 : +m[4])];
+      else {
+        ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = str; ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        v = d[3] === 0 ? [0, 0, 0, 0] : [d[0], d[1], d[2], d[3] / 255];
+      }
       colorCache.set(str, v);
       return v;
     }
+    /** 把半透明的 top 疊在 bottom 上（source-over），回傳疊完的顏色。 */
     const over = (top, bottom) => { const a = top[3] + bottom[3] * (1 - top[3]); return a === 0 ? [0, 0, 0, 0] : [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat(a); };
+    /** WCAG 相對亮度（sRGB 線性化後加權）。 */
     const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+    /** WCAG 對比值 (L1 + 0.05) / (L2 + 0.05)，兩色順序不拘。 */
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    /** [r, g, b, a] → #rrggbb，只給報告顯示用。 */
     const hex = (c) => '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 
     // ── 可見性與白名單判斷 ──
     const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'OPTION', 'OPTGROUP', 'TITLE', 'HEAD', 'META', 'LINK']);
+    /** 看得到：有面積，且自己與祖先都不是 display:none / visibility:hidden / opacity:0。 */
     function shown(el) {
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return false;
       if (el.checkVisibility) return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
       const s = cs(el); return s.visibility === 'visible' && s.display !== 'none' && Number(s.opacity) > 0;
+    }
+    /**
+     * 在無障礙樹裡：自己與祖先都沒有 display:none / visibility:hidden。
+     * 不看尺寸與 opacity——sr-only 標題、opacity 0 的自訂勾選框仍會被螢幕閱讀器讀到。
+     */
+    function rendered(el) {
+      if (el.checkVisibility) return el.checkVisibility({ visibilityProperty: true });
+      for (let e = el; e && e !== docEl; e = e.parentElement) if (cs(e).display === 'none') return false;
+      return cs(el).visibility === 'visible';
     }
     /** sr-only：刻意只給螢幕閱讀器的文字（1px 方塊、clip、clip-path inset 50%）。 */
     function srOnly(el) {
@@ -108,13 +134,16 @@ async () => {
     }
     /** 真的畫在畫面上（opacity 0 / visibility hidden 的元素仍會被 elementsFromPoint 打到，要排除）。 */
     const painted = (el) => !el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    /** 被 aria-hidden / inert / 未開啟的 dialog、details 收起來：使用者碰不到，不量。 */
     const inertish = (el) => !!el.closest('[aria-hidden="true"], [inert], dialog:not([open]), details:not([open]) > :not(summary)');
+    /** 自己或祖先是 fixed / sticky：位置隨捲動改變，和一般流元素比位置沒有意義。 */
     function stickyish(el) {
       if (!cfg.builtin.sticky) return false;
       for (let e = el; e && e !== docEl; e = e.parentElement) { const p = cs(e).position; if (p === 'fixed' || p === 'sticky') return true; }
       return false;
     }
 
+    /** body 內所有會渲染的元素（排除 script / style 等與 svg 內部）。 */
     const allEls = () => [...document.body.querySelectorAll('*')].filter((el) => !SKIP_TAGS.has(el.tagName) && !el.closest('svg *, template'));
     /** 有自己文字節點的元素，連同那些文字節點。 */
     function textEls() {
@@ -131,9 +160,10 @@ async () => {
       for (const n of nodes) { const rg = document.createRange(); rg.selectNodeContents(n); for (const r of rg.getClientRects()) if (r.width > 0.5 && r.height > 0.5) rects.push(r); }
       return rects;
     }
+    /** 多個矩形的外接框；空陣列回 null。 */
     const union = (rs) => rs.reduce((u, r) => (u ? { left: Math.min(u.left, r.left), top: Math.min(u.top, r.top), right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom) } : { left: r.left, top: r.top, right: r.right, bottom: r.bottom }), null);
 
-    // ── 準備：捲到底觸發延遲載入與進場動畫、等字型、等圖片，再回頂端 ──
+    /** 準備：捲到底觸發延遲載入與進場動畫、等字型、等圖片（最多 3 秒），再回頂端。 */
     async function prepare() {
       const step = Math.max(200, Math.floor(innerHeight * 0.8));
       for (let y = 0, i = 0; y < docEl.scrollHeight && i < 80; y += step, i++) { scrollTo(0, y); await sleep(60); }
@@ -153,7 +183,7 @@ async () => {
     }
     if (on('html-lang') && !(docEl.getAttribute('lang') || '').trim()) add('html-lang', 'FAIL', 'html', '沒有 lang', '<html lang="…">', '加 lang（例 zh-Hant-TW）；螢幕閱讀器靠它選發音、瀏覽器靠它選字型');
     if (on('h1-count')) {
-      const h1 = [...document.querySelectorAll('h1, [role="heading"][aria-level="1"]')].filter((h) => !inertish(h) && cs(h).display !== 'none');
+      const h1 = [...document.querySelectorAll('h1, [role="heading"][aria-level="1"]')].filter((h) => !inertish(h) && rendered(h));
       if (h1.length !== 1) add('h1-count', 'WARN', h1[1] || 'body', `${h1.length} 個 h1`, '恰 1 個', h1.length ? '只留一個 h1，其餘降為 h2' : '頁面主標題用 h1');
     }
     const idCount = new Map();
@@ -162,7 +192,8 @@ async () => {
       const refd = new Set();
       for (const el of document.querySelectorAll('label[for], [aria-labelledby], [aria-describedby], [aria-controls], a[href^="#"]')) {
         for (const a of ['for', 'aria-labelledby', 'aria-describedby', 'aria-controls']) (el.getAttribute(a) || '').split(/\s+/).forEach((v) => v && refd.add(v));
-        const h = el.getAttribute('href'); if (h && h.startsWith('#')) refd.add(decodeURIComponent(h.slice(1)));
+        const h = el.getAttribute('href');
+        if (h && h.startsWith('#')) { let t; try { t = decodeURIComponent(h.slice(1)); } catch { t = h.slice(1); } refd.add(t); }   // `#100%` 這種不合法編碼不能讓整支停掉
       }
       for (const [id, n] of idCount) if (n > 1) add('id-duplicate', refd.has(id) ? 'FAIL' : 'WARN', `#${CSS.escape(id)}`, `id 出現 ${n} 次${refd.has(id) ? '，且被 label / aria / 錨點引用' : ''}`, 'id 唯一', '改成唯一 id；被引用的重複 id 會讓標籤或錨點指錯元素');
     }
@@ -187,6 +218,7 @@ async () => {
     }
 
     // ── 可存取名稱（近似 accname：aria-labelledby → aria-label → label → 內容 / alt → title → placeholder）──
+    /** 由內容算名稱：文字、子元素的 aria-label、img alt、svg title；跳過 aria-hidden 與 display:none 的子元素。 */
     function contentName(el) {
       let s = '';
       for (const n of el.childNodes) {
@@ -201,6 +233,7 @@ async () => {
       }
       return s.replace(/\s+/g, ' ').trim();
     }
+    /** 近似可存取名稱；空字串表示螢幕閱讀器念不出這個控制項是什麼。 */
     function accName(el) {
       const lb = el.getAttribute('aria-labelledby');
       if (lb) { const t = lb.split(/\s+/).map((id) => (document.getElementById(id) || {}).textContent || '').join(' ').trim(); if (t) return t; }
@@ -218,7 +251,7 @@ async () => {
     const CONTROL_SEL = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="tab"], [role="menuitem"], [role="switch"]';
     if (on('name-missing')) {
       for (const el of document.querySelectorAll(CONTROL_SEL)) {
-        if (inertish(el) || cs(el).display === 'none' || el.closest('template')) continue;
+        if (inertish(el) || !rendered(el) || el.closest('template')) continue;   // 祖先藏起來（只在手機顯示的標頭）也不算
         if (!accName(el)) add('name-missing', 'FAIL', el, `${el.tagName.toLowerCase()}${el.getAttribute('role') ? `[role=${el.getAttribute('role')}]` : ''} 沒有可存取名稱`, '有名稱', '圖示按鈕加 aria-label；欄位用 <label for> 或 aria-label；連結要有文字');
       }
     }
@@ -227,6 +260,7 @@ async () => {
     if (on('overflow-x')) {
       const W = docEl.clientWidth;
       const pageOver = docEl.scrollWidth > W + 1;
+      /** 有祖先會裁切或自己捲動（或是 fixed）：伸出去的部分不會撐寬頁面。 */
       const contained = (el) => {
         for (let e = el.parentElement; e && e !== document.body && e !== docEl; e = e.parentElement) {
           const s = cs(e);
@@ -301,8 +335,11 @@ async () => {
     }
 
     // ── 逐段捲動量：對比（用實際疊在字底下的元素算）與重疊 ──
+    /**
+     * 算某一點實際的底色：stack 是 elementsFromPoint 的結果（由上到下），從 startIdx 那層往下疊底色，遇到不透明就停。
+     * 回傳 { bg, complex }；complex 不為 null 表示底下有背景圖 / 漸層 / 替換元素，bg 只是它上面那幾層。
+     */
     function bgUnder(stack, startIdx) {
-      // stack 是 elementsFromPoint 的結果（由上到下）；從文字元素那層往下疊底色，遇到不透明就停
       const layers = []; let complex = null;
       for (let i = startIdx; i < stack.length; i++) {
         if (!painted(stack[i])) continue;
@@ -317,9 +354,13 @@ async () => {
       for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
       return { bg, complex };
     }
+    /** 從 background-image 字串抓出漸層各色標的顏色。 */
     const gradStops = (img) => (img.match(/(rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) || []).map(rgba);
+    /** 自己與所有祖先 opacity 相乘：半透明容器裡的字實際被畫得多淡。 */
     function opacityChain(el) { let o = 1; for (let e = el; e && e !== docEl; e = e.parentElement) o *= Number(cs(e).opacity); return o; }
+    /** WCAG 大字：≥ 24px，或 ≥ 18.66px 且粗體；門檻降為 3:1。 */
     const isLarge = (s) => { const px = parseFloat(s.fontSize), w = Number(s.fontWeight) || 400; return px >= 24 || (px >= 18.66 && w >= 700); };
+    /** 這個元素會在畫面上畫出東西（底色、背景圖、圖片類、或自己的文字）：透明的包裝層蓋在字上不算遮住。 */
     const paints = (el) => {
       const s = cs(el);
       return rgba(s.backgroundColor)[3] > 0.1 || s.backgroundImage !== 'none' || /^(IMG|SVG|VIDEO|CANVAS|IFRAME)$/i.test(el.tagName) ||
@@ -330,6 +371,7 @@ async () => {
       const pendingText = new Set(shownTexts);
       const controls = on('contrast-nontext') ? new Set([...document.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea')].filter((el) => shown(el) && !inertish(el))) : new Set();
       const unmeasuredBg = [];
+      let noHit = 0;   // 量測點打不到文字本身（pointer-events:none、被別的層完全蓋住）
       const step = Math.max(200, Math.floor(innerHeight * 0.8));
       for (let y = 0, i = 0; i < 80 && (pendingText.size || controls.size); y += step, i++) {
         scrollTo(0, y); await frame();
@@ -345,7 +387,7 @@ async () => {
           const coveredBySticky = top && idx > 0 && stickyish(top) && !stickyish(el);
           if (coveredBySticky) continue;   // 被固定標頭擋住：換下一個捲動位置再量
           pendingText.delete(item);
-          if (idx < 0) continue;
+          if (idx < 0) { noHit++; continue; }
           if (on('text-overlap') && idx > 0) {
             const cover = stack.slice(0, idx).find((e) => !el.contains(e) && !e.contains(el) && painted(e) && paints(e) && !(cfg.builtin.decorative && e.closest('[aria-hidden="true"], [role="presentation"]')) && !stickyish(e));
             if (cover) {
@@ -395,6 +437,14 @@ async () => {
       }
       scrollTo(0, 0); await frame();
       if (unmeasuredBg.length) skipped.push({ id: 'contrast-text', reason: `${unmeasuredBg.length} 處文字疊在圖片背景上，腳本量不到，要目視（例 ${unmeasuredBg.slice(0, 3).join('、')}）` });
+      // 沒量到的文字照實列出：橫向在視窗外（輪播的其他張）、量測點打不到字、頁面太長超過 80 段捲動
+      const left = [...pendingText];
+      if (left.length || noHit) {
+        const ids = ['contrast-text', 'text-overlap'].filter(on);
+        const why = [left.length && `${left.length} 段文字一直不在視窗內（橫向在畫面外、被固定標頭擋住、或頁面超過 80 段捲動），例 ${left.slice(0, 3).map((t) => sel(t.el)).join('、')}`,
+          noHit && `${noHit} 段文字的量測點打不到字本身（pointer-events:none 或被別的層完全蓋住）`].filter(Boolean).join('；');
+        for (const id of ids) skipped.push({ id, reason: `${why}；這些沒量到對比與重疊` });
+      }
     }
 
     // ── 點擊目標 ──
@@ -411,8 +461,10 @@ async () => {
         }
         return false;
       };
-      // 只為了讓鍵盤能捲動而加 tabindex 的捲動區（寬表格外框、role="region"）不是點擊目標；
-      // 保守：原生控制項、有互動 role、有 onclick、可編輯、或內容沒有溢出要捲的，都照樣量
+      /**
+       * 只為了讓鍵盤能捲動而加 tabindex 的捲動區（寬表格外框、role="region"）不是點擊目標。
+       * 保守：原生控制項、有互動 role、有 onclick、可編輯、或內容沒有溢出要捲的，都照樣量。
+       */
       const scrollOnly = (el) => {
         if (el.matches(CONTROL_SEL) || el.hasAttribute('onclick') || el.isContentEditable) return false;
         const role = (el.getAttribute('role') || '').trim().toLowerCase();
@@ -421,7 +473,7 @@ async () => {
         return (/^(auto|scroll)$/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1) || (/^(auto|scroll)$/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1);
       };
       const targets = [...document.querySelectorAll(CONTROL_SEL + ', [tabindex]:not([tabindex="-1"]), [onclick]')].filter((el) => shown(el) && !inertish(el) && !srOnly(el) && !clippedAway(el) && !scrollOnly(el));
-      // 欄位被 <label> 包著時，點 label 任何地方都會作用到欄位：點擊區以 label 的框為準
+      /** 點擊區：欄位被 <label> 包著時，點 label 任何地方都會作用到欄位，以兩者中較大的框為準。 */
       const hitBox = (el) => { const lb = el.labels && [...el.labels].find((l) => l.contains(el)); const a = el.getBoundingClientRect(); if (!lb) return a; const b = lb.getBoundingClientRect(); return b.width * b.height > a.width * a.height ? b : a; };
       const boxes = targets.map((el) => [el, hitBox(el)]);
       for (const [el, r] of boxes) {
@@ -440,6 +492,7 @@ async () => {
           // 固定 / 黏性元素（cookie 列、浮動按鈕）的位置隨捲動變，與一般流元素比距離沒有意義
           const fixedEl = stickyish(el);
           // WCAG 間距例外：以 24px 為直徑的圈不碰到別的目標；對方也偏小時，碰到對方的圈也不行（這裡用正方形近似圓，略嚴）
+          /** 對方的「佔用區」：對方也小於 24px 時是以它中心為圓心的 24px 圈，否則就是它的框。 */
           const zone = (ob) => (Math.min(ob.width, ob.height) < cfg.targetFailPx
             ? { left: ob.left + ob.width / 2 - hf, right: ob.left + ob.width / 2 + hf, top: ob.top + ob.height / 2 - hf, bottom: ob.top + ob.height / 2 + hf } : ob);
           const crowd = boxes.find(([o, ob]) => { if (o === el || o.contains(el) || el.contains(o) || stickyish(o) !== fixedEl) return false;
@@ -453,6 +506,7 @@ async () => {
     // ── 焦點：逐一 focus()，比對樣式有沒有變；走不到的自訂控制項 ──
     if (on('focus-visible')) {
       const KEYS = ['outlineStyle', 'outlineWidth', 'outlineColor', 'boxShadow', 'borderTopColor', 'borderBottomColor', 'borderBottomWidth', 'backgroundColor', 'color', 'textDecorationLine'];
+      /** 拍下焦點相關樣式，focus 前後比對用。 */
       const snap = (el) => { const s = cs(el); const o = {}; for (const k of KEYS) o[k] = s[k]; return o; };
       const focusables = [...document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]')]
         .filter((el) => el.tabIndex >= 0 && !el.disabled && shown(el) && !inertish(el));
@@ -502,9 +556,10 @@ async () => {
         if (!used.has(fam)) used.set(fam, { el, s, sample: nodes.map((n) => n.textContent.trim()).join(' ').slice(0, 30) });
       }
       const faces = [...document.fonts];
+      /** 用 canvas 量一串測試字的寬度；指定字型沒裝時會和後備字型等寬。 */
       const measure = (f) => { ctx.font = f; return ctx.measureText('mmmmmmwwwwwlli 字型測試 0123').width; };
       for (const [fam, { el, s, sample }] of used) {
-        const declared = faces.filter((f) => f.family.replace(/^["']|["']$/g, '') === fam);
+        const declared = faces.filter((f) => f.family.replace(/^["']|["']$/g, '').toLowerCase() === fam.toLowerCase());   // CSS 字型名稱比對不分大小寫
         const spec = `${s.fontStyle} ${s.fontWeight} 16px "${fam}"`;
         if (declared.length) {
           if (!document.fonts.check(spec, sample)) add('font-loaded', 'WARN', el, `「${fam}」有 @font-face 但沒載入（狀態：${[...new Set(declared.map((f) => f.status))].join('/')}）`, 'document.fonts.check 為 true', '檢查字型檔路徑與 network 4xx；用後備字型拍到的截圖不能拿來比較');
@@ -520,6 +575,7 @@ async () => {
       const reduceNow = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const anims = document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.getTiming().iterations === Infinity && a.effect.target);
       const reduceSel = [], noPrefSel = []; let blocked = 0;
+      /** 走遍樣式表規則，把 reduce / no-preference 媒體查詢裡有 animation / transition 的 selector 收起來。 */
       const walk = (rules, ctxMedia) => {
         for (const r of rules) {
           if (r.cssRules && r.conditionText !== undefined) {
@@ -530,6 +586,7 @@ async () => {
         }
       };
       for (const sh of document.styleSheets) { try { walk(sh.cssRules, null); } catch { blocked++; } }
+      /** 元素（含 ::before / ::after 所屬元素）符合清單中任一 selector。 */
       const matchAny = (el, list) => list.some((sx) => { try { return el.matches(sx) || el.matches(sx.replace(/::?(before|after)\b/g, '')); } catch { return false; } });
       const seen = new Set();
       for (const a of anims) {

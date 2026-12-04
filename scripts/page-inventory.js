@@ -30,7 +30,7 @@ async () => {
 
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const cs = (el) => getComputedStyle(el);
-  /** 近似可存取名稱：aria-labelledby → aria-label → label → 內容（含 img alt、svg title）→ title → placeholder。 */
+  /** 由內容算名稱：文字、子元素的 aria-label、img alt、svg title；跳過 aria-hidden 與 script / style。 */
   function contentName(el) {
     let s = '';
     for (const n of el.childNodes) {
@@ -45,6 +45,7 @@ async () => {
     }
     return norm(s);
   }
+  /** 近似可存取名稱：aria-labelledby → aria-label → label → 內容（含 img alt、svg title）→ title → placeholder。 */
   function name(el) {
     const lb = el.getAttribute('aria-labelledby');
     if (lb) { const t = norm(lb.split(/\s+/).map((id) => (document.getElementById(id) || {}).textContent || '').join(' ')); if (t) return t; }
@@ -55,6 +56,7 @@ async () => {
     if (!/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) { const t = contentName(el); if (t) return t; }
     return norm(el.getAttribute('title') || el.getAttribute('placeholder'));
   }
+  /** 看得到：有面積，且自己與祖先都不是 display:none / visibility:hidden / opacity:0。 */
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true })); };
   /** href 正規化：同源去掉網域（換網域部署也比得起來），其他保留完整網址。 */
   const href = (el) => {

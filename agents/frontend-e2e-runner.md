@@ -99,7 +99,7 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
    - `diff_script`：`scripts/page-inventory-diff.mjs` 的絕對路徑
    - `audit_config`：給 page-audit 的設定（豁免清單 `allow`），沒有就省略
    - `inventory_base_dir`：改版前清單所在目錄；有就要比對，沒有就不比
-   - test_matrix 的 steps 用 `audit` / `inventory` 兩個字指出在哪一步跑
+   - test_matrix 的 steps 用 `audit` / `inventory` 兩個字指出在哪一步跑；有 `inventory` 的列帶 `page: <頁名>`，base 檔名就是 `<頁名>-<WxH>.json`
 
 ## §跑單一 scenario（流程）
 
@@ -153,16 +153,16 @@ steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可�
 | `anchor-broken` | 頁內錨點指向不存在的 id（`#`、`#/`、`#!`、`#top` 不算） | 有 | — |
 | `id-duplicate` | 重複 id | 被 label / aria / 錨點引用 | 沒被引用 |
 
-**量不到的（照 skipped 回報，不得寫成通過）**：減少動態的實際切換（工具白名單沒有切換 media 的工具，腳本只看 CSS 有沒有退路）、JS 驅動的動畫、跨網域樣式表、圖片或半透明漸層上的字、shadow DOM 內部。`focus-visible` 若因先前有滑鼠操作而沒觸發 `:focus-visible`，`skipped` 會寫明；要確認就用 `browser_press_key` `Tab` 走幾站、每站 `browser_evaluate` 看 `document.activeElement` 的 outline / box-shadow。console error 不在腳本內，照 §跑單一 scenario 第 6 步收。
+**量不到的（照 skipped 回報，不得寫成通過）**：減少動態的實際切換（工具白名單沒有切換 media 的工具，腳本只看 CSS 有沒有退路）、JS 驅動的動畫、跨網域樣式表、圖片或半透明漸層上的字、一直不在視窗內或量測點打不到的字（輪播其他張、pointer-events:none）、shadow DOM 內部。`focus-visible` 若因先前有滑鼠操作而沒觸發 `:focus-visible`，`skipped` 會寫明；要確認就用 `browser_press_key` `Tab` 走幾站、每站 `browser_evaluate` 看 `document.activeElement` 的 outline / box-shadow。console error 不在腳本內，照 §跑單一 scenario 第 6 步收。
 
 ## §功能清單（page-inventory）
 
 steps 出現 `inventory` 時跑，用來證明「改版後原本的連結、欄位、按鈕都還在」：
 
-1. `Read` `inventory_script` 全文，原封不動當 `browser_evaluate` 的 `function` 參數；結果用 `Write` 存成 `output_dir/inventory-<scenario>-<WxH>.json`
-2. 有 `inventory_base_dir` → 找同 scenario、同視口的 base 檔，`Bash` 跑 `node <diff_script> <base.json> <剛存的.json>`，輸出存 `output_dir/inventory-diff-<scenario>-<WxH>.txt`
+1. `Read` `inventory_script` 全文，原封不動當 `browser_evaluate` 的 `function` 參數；結果用 `Write` 存成 `output_dir/inventory-<頁名>-<WxH>.json`（頁名取該列的 `page`）
+2. 有 `inventory_base_dir` → base 檔是 `<inventory_base_dir>/<頁名>-<WxH>.json`（與 frontend-test 記 base 時同一個名字），`Bash` 跑 `node <diff_script> <base.json> <剛存的.json>`，輸出存 `output_dir/inventory-diff-<頁名>-<WxH>.txt`
 3. exit 1（少了東西）→ 該 scenario FAIL，Failure detail 列 FAIL 行；WARN（改名、層級變、數字變、變成看不到）寫進 Flaws；INFO（新增）寫進 report.md。exit 2（檔案錯）→ INCONCLUSIVE
-4. 找不到同視口的 base 檔 → 不比、寫「無 base」，不准拿別的視口代替
+4. 給了 `inventory_base_dir` 卻找不到該檔、或該列沒有 `page` → **該 scenario FAIL**，Failure detail 寫「缺 base：<預期的完整路徑>」——有給目錄就是預期要比，悄悄跳過等於沒驗卻像驗過。不准拿別的視口或別頁的 base 代替。沒給 `inventory_base_dir` → 不比，寫「無 base」
 
 ## §判定標準
 
@@ -189,7 +189,7 @@ steps 出現 `inventory` 時跑，用來證明「改版後原本的連結、欄�
 - Console errors: <count>
 - Network errors（>=400）: <count>
 - Page audit: <FAIL <n> / WARN <n> / skipped <n> 項 → audit-<scenario>-<WxH>.json | 未跑>
-- Inventory diff: <少 <n> / 確認 <n> / 新增 <n> | 無 base | 未跑>
+- Inventory diff: <少 <n> / 確認 <n> / 新增 <n> | 缺 base <路徑>（FAIL） | 無 base | 未跑>
 - Visual review: <passed | failed | skipped（原因）>
 - Flaws: <看截圖找毛病的結果：每張至少一個毛病，或逐項說明為何沒有>
 - Failure cause: <若 FAIL / INCONCLUSIVE、根因一句>

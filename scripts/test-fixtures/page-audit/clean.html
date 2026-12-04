@@ -76,6 +76,12 @@
     <input id="name" name="name" type="text">
   </section>
 
+  <!-- 半透明字：rgba(78,78,78,.8) 疊白底實際是 #717171，對比約 4.85（及格）；錯算成更亮會掉到 3.9 而誤報 -->
+  <section><p id="soft-text" style="color: rgba(78, 78, 78, 0.8)">半透明深灰字疊在白底上</p></section>
+
+  <!-- 只在手機顯示的標頭，這裡整塊藏起來：裡面的 h1 與沒名稱的圖示按鈕不在無障礙樹裡，不算第二個 h1、也不算缺名稱 -->
+  <div class="mobile-only" style="display: none"><h1>手機版標頭</h1><button class="icon-only"></button></div>
+
   <section style="height: 1200px"><p>撐出捲動長度，讓固定標頭在捲動時蓋到內容。</p></section>
 </main>
 <footer>頁尾文字 14px。</footer>

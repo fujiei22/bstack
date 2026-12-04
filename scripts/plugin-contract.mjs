@@ -16,7 +16,7 @@
  *   P18 T2 security-audit 七項面向（既有，索引補記）   P19 headless-mode 接線 + 回覆 parser fixture
  *   P20 多資料庫結構   P21 方案草圖結構   P22 路線級退回結構（皆 2026-11-09 瘦身為只守結構）   P23 docs 站樣板包 <template>
  *   P24 設計規則文件：對齊清單項數多處一致、design-direction references 路由、借用來源與 THIRD_PARTY_NOTICES、visual_review 三端
- *   P25 瀏覽器檢查：page-audit 檢查項 id 四處一致、注入腳本形狀、功能清單比對 fixture、page_audit / inventory_diff / ui_review hand-off、腳本參考來源
+ *   P25 瀏覽器檢查（只守結構）：page-audit 檢查項 id 清單四處一致、注入腳本形狀、功能清單比對 fixture 與小案例、base 檔名三處一致、page_audit / inventory_diff / ui_review hand-off、腳本參考來源
  *
  * **只守結構**（2026-11-09 user 定）：壞了會機械性出錯、可確定性判斷的才放進來——manifest / 版本 / 檔案存在 / 名稱與計數一致、
  * 產生器 --check、判定器 fixture、執行腳本驗輸出、表格固定欄位值、hand-off 欄位名與 enum、frontmatter 白 / 黑名單、跨檔 id 或 § 標題錨點存在、
@@ -1024,10 +1024,13 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 }
 
 // P25：瀏覽器檢查（2026-12-04，第 2 批）。
-// P25a page-audit 檢查項 id：腳本 CHECK_IDS、腳本實際產出的 id、runner §頁面量測 表格、fixture expected.json 四處一致——
-//      新增檢查沒寫進 runner 表，runner 不知道 FAIL / WARN 怎麼判；fixture 沒埋缺陷，等於這項從沒被驗過會抓到。
+// P25a page-audit 檢查項 id：腳本 CHECK_IDS、腳本裡寫得出的 id、runner §頁面量測 表格、fixture expected.json 四處「清單」一致——
+//      新增檢查沒寫進 runner 表，runner 不知道 FAIL / WARN 怎麼判；expected.json 沒列，fixture 就不會被要求埋這項缺陷。
+//      本契約不開瀏覽器：每項是否真的抓到 broken.html 的缺陷、clean.html 是否零報，要跑 scripts/page-audit-selftest.mjs（需本機有 Playwright），這裡驗不到。
 // P25b 注入形狀：兩支注入腳本整檔是「無參數 async 箭頭函式」（browser_evaluate 不能傳參數；改成有參數或改成陳述式，runner 貼上去就壞）。
-// P25c 功能清單比對：diffInventory 對瀏覽器實際擷取的兩份 fixture JSON 跑，結果與 expected.json 相等（少連結、少欄位 FAIL；改名 WARN；新增 INFO）。
+// P25c 功能清單比對：diffInventory 對瀏覽器實際擷取的兩份 fixture JSON 跑，結果與 expected.json 相等（少連結、少欄位 FAIL；改名 WARN；新增 INFO）；
+//      expected.json inventory_cases 的手寫小案例（同文字標題少一個、同名 radio 的 label）逐一相等。這段是純 node，真的有跑。
+// P25f base 檔名：frontend-test 記 base、runner 找 base、execute-plan 指向的檔名都是 `<頁名>-<WxH>.json`——三處對不上，比對會一直找不到 base。
 // P25d hand-off：page_audit / inventory_diff 由 frontend-test 產、verify-done 抄、finish-branch 讀；ui_review 四值由 request-review 產、finish-branch 讀、receive-review 讀輪數。
 // P25e 介面：rules.md §Tier 表 T2 / T3 review 欄、request-review §畫面審查 錨點；文件引用的三支腳本存在；腳本檔頭的參考來源都在 THIRD_PARTY_NOTICES.md。
 {
@@ -1057,6 +1060,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
     const b = [...expected.broken].sort().join(','), c = [...ids].sort().join(',');
     if (b !== c) bad.push(`expected.json broken 清單與 CHECK_IDS 不同（broken.html 要每項都埋一個缺陷）：${b} ≠ ${c}`);
     if (!Array.isArray(expected.clean) || expected.clean.length) bad.push('expected.json clean 應為空陣列（clean.html 零 FAIL 零 WARN）');
+    for (const t of expected.broken_targets || []) if (!ids.includes(t.id) || !t.contains) bad.push(`expected.json broken_targets 有不合法項：${JSON.stringify(t)}`);
   }
 
   for (const [name, src] of [['page-audit.js', pa], ['page-inventory.js', pi]]) {
@@ -1076,6 +1080,14 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
       }
       const same = diffInventory(JSON.parse(rd(FX + 'inventory-before.json')), JSON.parse(rd(FX + 'inventory-before.json')));
       if (same.fail.length + same.warn.length + same.info.length) bad.push('diffInventory 同一份清單自比應為零差異');
+      if (!(expected.inventory_cases || []).length) bad.push('expected.json 缺 inventory_cases（標題層級、同名欄位 label 的小案例）');
+      for (const c of expected.inventory_cases || []) {
+        const r2 = diffInventory(c.before, c.after);
+        for (const lvl of ['fail', 'warn', 'info']) {
+          const got = r2[lvl].map((x) => `${x.kind} ${x.key}`).sort().join(' / '), want = [...(c[lvl] || [])].sort().join(' / ');
+          if (got !== want) bad.push(`diffInventory 案例「${c.name}」${lvl} 不符：得到 [${got}]，期望 [${want}]`);
+        }
+      }
     } catch (e) { bad.push(`page-inventory-diff.mjs 載入或執行失敗：${e.message}`); }
   }
 
@@ -1094,6 +1106,12 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   for (const [doc, text] of [['frontend-test', ftMd], ['frontend-e2e-runner', rd('agents/frontend-e2e-runner.md')], ['design-direction', ddMd], ['execute-plan', exMd]]) {
     for (const m of new Set([...text.matchAll(/scripts\/(page-[\w-]+\.m?js)/g)].map((x) => x[1]))) if (!exists(`scripts/${m}`)) bad.push(`${doc} 引用的 scripts/${m} 不存在`);
   }
+  const BASE_NAME = '<頁名>-<WxH>.json';
+  const runnerInv = section(rd('agents/frontend-e2e-runner.md'), /^## §功能清單[^\n]*\n/m);
+  for (const [doc, text] of [['frontend-test §頁面量測與功能比對', section2(ftMd, /^## §頁面量測與功能比對[^\n]*\n/m)], ['frontend-e2e-runner §功能清單', runnerInv], ['execute-plan', exMd]]) {
+    if (!text.includes(BASE_NAME)) bad.push(`${doc} 沒寫 base 檔名 ${BASE_NAME}（三處要同一個名字，runner 才找得到 base）`);
+  }
+  if (/inventory-<scenario>|同 scenario、同視口的 base/.test(runnerInv)) bad.push('runner §功能清單 仍用 scenario 找 base；base 是依 <頁名>-<WxH> 存的');
   const notices2 = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   let cited2 = 0;
   for (const f of ['scripts/page-audit.js', 'scripts/page-inventory.js', 'scripts/page-inventory-diff.mjs']) {
@@ -1108,8 +1126,8 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   }
   if (cited2 === 0) bad.push('三支腳本檔頭找不到任何「owner/repo @sha」參考來源');
 
-  check(`P25 瀏覽器檢查：page-audit ${ids.length} 項 id 在腳本 / runner 表 / fixture 一致、兩支注入腳本為無參數 async 函式、功能清單比對對 fixture 結果正確、page_audit / inventory_diff / ui_review hand-off 三端一致、腳本參考來源 ${cited2} 處與聲明一致`,
-    bad.length === 0, bad.join('；') + '（後果：runner 不知道新檢查怎麼判、fixture 沒驗到的檢查可能根本抓不到、腳本形狀不對 runner 貼上就壞、比對少了東西卻報通過、PR 漏寫量測與審查結果、授權聲明漏列；改處：scripts/page-audit.js CHECK_IDS 與 agents/frontend-e2e-runner.md §頁面量測、scripts/test-fixtures/page-audit/、scripts/page-inventory-diff.mjs、frontend-test / verify-done / finish-branch / request-review / receive-review hand-off、rules.md §Tier 表、THIRD_PARTY_NOTICES.md）');
+  check(`P25 瀏覽器檢查（只守結構，不開瀏覽器）：page-audit ${ids.length} 項 id 在腳本 / runner 表 / fixture 清單一致、兩支注入腳本為無參數 async 函式、功能清單比對對 fixture 與 ${(expected && expected.inventory_cases || []).length} 個小案例結果正確、base 檔名三處一致、page_audit / inventory_diff / ui_review hand-off 三端一致、腳本參考來源 ${cited2} 處與聲明一致`,
+    bad.length === 0, bad.join('；') + '（後果：runner 不知道新檢查怎麼判、fixture 沒要求埋的缺陷沒人驗、base 檔名不一致時比對永遠找不到 base、腳本形狀不對 runner 貼上就壞、比對少了東西卻報通過、PR 漏寫量測與審查結果、授權聲明漏列；改處：scripts/page-audit.js CHECK_IDS 與 agents/frontend-e2e-runner.md §頁面量測、scripts/test-fixtures/page-audit/、scripts/page-inventory-diff.mjs、frontend-test / verify-done / finish-branch / request-review / receive-review hand-off、rules.md §Tier 表、THIRD_PARTY_NOTICES.md）');
 }
 
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAIL`);

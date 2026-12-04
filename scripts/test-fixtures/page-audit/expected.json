@@ -1,13 +1,244 @@
 {
-  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（desktop 1280x720 與 390x844 皆然）；inventory 兩份 JSON 由瀏覽器實際擷取，契約 P25 直接跑 diffInventory 比對。",
-  "broken": ["overflow-x", "text-clipped", "text-overlap", "contrast-text", "contrast-nontext", "target-size",
-    "focus-visible", "focus-unreachable", "font-size", "font-loaded", "hidden-content", "motion-reduce",
-    "img-broken", "img-alt", "img-size", "name-missing", "h1-count", "meta-viewport", "html-lang",
-    "anchor-broken", "id-duplicate"],
+  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。",
+  "broken": [
+    "overflow-x",
+    "text-clipped",
+    "text-overlap",
+    "contrast-text",
+    "contrast-nontext",
+    "target-size",
+    "focus-visible",
+    "focus-unreachable",
+    "font-size",
+    "font-loaded",
+    "hidden-content",
+    "motion-reduce",
+    "img-broken",
+    "img-alt",
+    "img-size",
+    "name-missing",
+    "h1-count",
+    "meta-viewport",
+    "html-lang",
+    "anchor-broken",
+    "id-duplicate"
+  ],
   "clean": [],
+  "broken_targets": [
+    {
+      "id": "contrast-text",
+      "contains": "#fade-text",
+      "why": "半透明淺字疊黑底，要以未預乘色計算才會不及格"
+    },
+    {
+      "id": "anchor-broken",
+      "contains": "#100%",
+      "why": "不合法的百分比編碼錨點不能讓整支停掉，且照報錨點不存在"
+    },
+    {
+      "id": "target-size",
+      "contains": "span.tiny",
+      "why": "只有 tabindex 的 16px 自訂控制項不能被捲動區豁免放過"
+    },
+    {
+      "id": "target-size",
+      "contains": "div.tiny",
+      "why": "可捲動但 role=button 的 16px 控制項照報"
+    }
+  ],
   "inventory": {
-    "fail": ["links /pricing | 方案價格", "fields input[type=tel] name=phone id=phone"],
-    "warn": ["links /about | 關於我們"],
-    "info": ["links /about | 公司介紹", "links /blog | 部落格"]
-  }
+    "fail": [
+      "links /pricing | 方案價格",
+      "fields input[type=tel] name=phone id=phone"
+    ],
+    "warn": [
+      "links /about | 關於我們"
+    ],
+    "info": [
+      "links /about | 公司介紹",
+      "links /blog | 部落格"
+    ]
+  },
+  "inventory_cases": [
+    {
+      "name": "同文字標題少了一個（h2 FAQ ＋ h3 FAQ → 只剩 h3 FAQ）",
+      "before": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "headings": [
+          {
+            "level": 2,
+            "text": "FAQ"
+          },
+          {
+            "level": 3,
+            "text": "FAQ"
+          }
+        ]
+      },
+      "after": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "headings": [
+          {
+            "level": 3,
+            "text": "FAQ"
+          }
+        ]
+      },
+      "fail": [
+        "headings h2 FAQ"
+      ],
+      "warn": [],
+      "info": []
+    },
+    {
+      "name": "標題只是換層級（h2 → h3）",
+      "before": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "headings": [
+          {
+            "level": 2,
+            "text": "FAQ"
+          }
+        ]
+      },
+      "after": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "headings": [
+          {
+            "level": 3,
+            "text": "FAQ"
+          }
+        ]
+      },
+      "fail": [],
+      "warn": [
+        "headings h2 FAQ"
+      ],
+      "info": [
+        "headings h3 FAQ"
+      ]
+    },
+    {
+      "name": "同名 radio 的其中一個 label 變了（最後一個沒變）",
+      "before": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "fields": [
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "月繳",
+            "visible": true
+          },
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "年繳",
+            "visible": true
+          }
+        ]
+      },
+      "after": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "fields": [
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "季繳",
+            "visible": true
+          },
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "年繳",
+            "visible": true
+          }
+        ]
+      },
+      "fail": [],
+      "warn": [
+        "fields input[type=radio] name=plan id="
+      ],
+      "info": []
+    },
+    {
+      "name": "同名 radio 只是換順序",
+      "before": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "fields": [
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "月繳",
+            "visible": true
+          },
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "年繳",
+            "visible": true
+          }
+        ]
+      },
+      "after": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "fields": [
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "年繳",
+            "visible": true
+          },
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "月繳",
+            "visible": true
+          }
+        ]
+      },
+      "fail": [],
+      "warn": [],
+      "info": []
+    }
+  ]
 }

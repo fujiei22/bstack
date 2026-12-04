@@ -56,6 +56,7 @@ Agent:
     test_matrix:
       - scenario: <id>
         viewport: <WxH>
+        page: <頁名>                  # 有 inventory 步驟才給；與 base 檔名同一個（§頁面量測與功能比對）
         steps:
           - navigate <path>
           - <action>
@@ -178,9 +179,11 @@ PASS 只代表「矩陣裡的斷言過了」，不代表畫面沒問題。回報
 **改版前記 base（功能清單＋截圖）**：
 
 1. **時機**：`execute-plan` 動第一個畫面檔之前（見該 skill §前端檔處理），此時 working tree 還是 base，起 preview 直接記。
-2. **記什麼**：本次會動到的每一頁、矩陣裡的每個 viewport 各一份——`page-inventory.js` 的 JSON 存 `docs/work/<branch-name>/inventory/base/<頁名>-<WxH>.json`；同條件截圖存同目錄 `<頁名>-<WxH>.png`（先跑 `page-audit.js` 或捲到底再回頂端、等 `document.fonts.ready`，再 `fullPage` 截）。
+2. **記什麼**：本次會動到的每一頁、矩陣裡的每個 viewport 各一份——`page-inventory.js` 的 JSON 存 `docs/work/<branch-name>/inventory/base/<頁名>-<WxH>.json`。**頁名**＝網址路徑去掉開頭 `/` 與副檔名、其餘 `/` 換成 `_`，根路徑用 `index`（`/products/list.html` → `products_list`）；矩陣裡有 `inventory` 的列用 `page: <頁名>` 帶同一個名字，runner 靠它找 base；同條件截圖存同目錄 `<頁名>-<WxH>.png`（先跑 `page-audit.js` 或捲到底再回頂端、等 `document.fonts.ready`，再 `fullPage` 截）。
 3. **錯過了怎麼補**：施工已經開始才想到 → 不要拿現在的頁面當 base。用 `git worktree add <暫存目錄> <base commit>` 取出 base 版，在那裡起 preview（靜態頁用 `node <plugin 根>/scripts/static-serve.mjs <站根> <port>`；要建置的專案照專案說明在 worktree 裡建置），記完 `git worktree remove`。
 4. **沒有可開的頁面**（只改後台樣板且要登入或特定資料才出現、preview 起不來、純元件庫沒有宿主頁）→ 不記、不比，`inventory_diff.skipped_reason` 寫原因（例「`<檔>` 需登入後台才看得到，無 preview」），PR body 照實列「功能比對：未跑」。不擋 verify-done，但 T3 要寫進 `safety_facts` 說明靠什麼確認原有功能還在。
+
+**派工前核對 base**：給了 `inventory_base_dir`，就逐列確認 `<inventory_base_dir>/<page>-<viewport>.json` 存在；缺的照上面第 3 步補記，補不了就把那列的 `inventory` 拿掉並寫 `skipped_reason`。不要讓 runner 到現場才發現沒有 base。
 
 **改完後比對**：runner 在同一頁、同一 viewport 跑 `inventory`，用 `page-inventory-diff.mjs` 比。**少了就 FAIL**（屬「既有 flow regression」，§Result handling 特殊規則：必 FAIL、回 execute-plan），多了列為資訊；改名、層級變、數字變、變成看不到列 WARN，要寫進報告讓 user 確認是不是刻意的。
 

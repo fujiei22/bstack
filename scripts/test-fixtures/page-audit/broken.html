@@ -67,6 +67,10 @@
   <section><button class="icon-btn"><svg aria-hidden="true" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg></button></section> <!-- name-missing -->
 
   <section><p>跳到 <a href="#nowhere">不存在的段落</a> 看看。</p></section>        <!-- anchor-broken -->
+  <!-- 錨點編碼不合法（% 後面不是兩位十六進位）：decodeURIComponent 會丟錯，整支量測不能因此停掉 -->
+  <section><p>年增率 <a href="#100%">100%</a> 的說明。</p></section>
+  <!-- 半透明淺字疊黑底：rgba(180,180,180,.5) 實際是 #5a5a5a，對比約 3.0（不及格）；若把半透明色錯算成亮一倍會變成 5.3 而漏抓 -->
+  <section><p id="fade-text" style="background: #000; color: rgba(180, 180, 180, 0.5); padding: 8px">半透明淺字疊在黑底上</p></section>
 
   <section><p id="dup">第一個 dup</p><p id="dup">第二個 dup</p></section>        <!-- id-duplicate -->
 </main>

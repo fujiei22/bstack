@@ -5,8 +5,8 @@
  *
  * 判定（少了就 FAIL、多了列為資訊；以下是例外，降為 WARN 要人確認）：
  *   - 連結：同一個 href 還在、只是名稱變了 → WARN「改名」；href 是 javascript: / # 的只能靠名稱認，不做改名判斷
- *   - 欄位：tag / type / name / id 都對得上、只有 label 變了 → WARN
- *   - 標題：同樣文字還在、只是層級變了 → WARN
+ *   - 欄位：tag / type / name / id 都對得上、只有 label 變了 → WARN（同 key 多個欄位時比 label 的多重集合，例：同名的一組 radio）
+ *   - 標題：同樣文字還在、只是層級變了 → WARN（該文字在改版後的總數不少於改版前才算；少了照樣 FAIL）
  *   - 數字：文案改了數字也會變，少了列 WARN
  *   - 東西還在但從看得到變成看不到（連結 / 欄位 / 按鈕）→ WARN
  *   - 前後視口不同 → WARN（同條件才比得準）
@@ -19,6 +19,7 @@ import { resolve } from 'node:path';
 
 /** 多重集合：key → 次數。 */
 const bag = (items, keyFn) => { const m = new Map(); for (const it of items || []) { const k = keyFn(it); m.set(k, (m.get(k) || 0) + 1); } return m; };
+/** 只能靠名稱認的 href（javascript: 與單獨的 #），不做「改名」判斷。 */
 const NAV = /^(javascript:|#$)/i;
 
 /**
@@ -27,6 +28,7 @@ const NAV = /^(javascript:|#$)/i;
  */
 export function diffInventory(before, after) {
   const out = { fail: [], warn: [], info: [] };
+  /** 記一筆差異到 fail / warn / info。 */
   const push = (lvl, kind, key, b, a, note) => out[lvl].push({ kind, key, before: b, after: a, note });
   const bv = before.viewport || {}, av = after.viewport || {};
   if (bv.width !== av.width || bv.height !== av.height) push('warn', 'viewport', `${bv.width}x${bv.height} → ${av.width}x${av.height}`, 1, 1, '前後視口不同，比對可能失真；同一個視口重抓');
@@ -44,6 +46,7 @@ export function diffInventory(before, after) {
     for (const [k, n] of B) { const m = A.get(k) || 0; if (m < n && (allA.get(k) || 0) >= n) push('warn', kind, k, n, m, '還在，但從看得到變成看不到'); }
   };
 
+  /** 連結以 href ＋ 名稱為 key。 */
   const linkKey = (l) => `${l.href} | ${l.name}`;
   const afterHrefs = bag(after.links, (l) => l.href);
   const beforeHrefs = bag(before.links, (l) => l.href);
@@ -54,23 +57,28 @@ export function diffInventory(before, after) {
   });
   visibility('links', linkKey);
 
-  // 沒 name 也沒 id 的欄位（只靠前端 JS 收值的表單常見）只剩 label 能認，把 label 併進 key
+  /** 欄位 key：tag / type / name / id；沒 name 也沒 id 的（只靠前端 JS 收值的表單常見）只剩 label 能認，把 label 併進 key。 */
   const fieldKey = (f) => `${f.tag}[type=${f.type}] name=${f.name} id=${f.id}${f.name || f.id ? '' : ` label=${f.label}`}`;
   compare('fields', fieldKey, (k, n, m) => push('fail', 'fields', k, n, m, '欄位不見了'));
-  const bl = new Map((before.fields || []).map((f) => [fieldKey(f), f.label])), al = new Map((after.fields || []).map((f) => [fieldKey(f), f.label]));
-  for (const [k, lb] of bl) if (al.has(k) && al.get(k) !== lb) push('warn', 'fields', k, lb, al.get(k), 'label 變了');
+  /** key → 排序後的 label 清單；同 key 有多個欄位（同名 radio）時不能只留最後一個。 */
+  const labelsBy = (fields) => { const m = new Map(); for (const f of fields || []) { const k = fieldKey(f); if (!m.has(k)) m.set(k, []); m.get(k).push(f.label || ''); } for (const v of m.values()) v.sort(); return m; };
+  const bl = labelsBy(before.fields), al = labelsBy(after.fields);
+  // 數量不同時 compare 已經報了少欄位，這裡只比數量相同的 key
+  for (const [k, lb] of bl) { const la = al.get(k); if (la && la.length === lb.length && JSON.stringify(la) !== JSON.stringify(lb)) push('warn', 'fields', k, lb.join('、'), la.join('、'), 'label 變了'); }
   visibility('fields', fieldKey);
 
+  /** 按鈕以 role ＋ 名稱為 key。 */
   const btnKey = (b) => `${b.role} | ${b.name}`;
   compare('buttons', btnKey, (k, n, m) => push('fail', 'buttons', k, n, m, '按鈕不見了'));
   visibility('buttons', btnKey);
 
   compare('testids', (t) => t, (k, n, m) => push('fail', 'testids', k, n, m, '測試掛勾不見了'));
 
-  const afterHeadText = bag(after.headings, (h) => h.text);
+  const afterHeadText = bag(after.headings, (h) => h.text), beforeHeadText = bag(before.headings, (h) => h.text);
   compare('headings', (h) => `h${h.level} ${h.text}`, (k, n, m) => {
     const text = k.replace(/^h\d+ /, '');
-    const moved = (afterHeadText.get(text) || 0) >= n;
+    // 同一段文字在改版後的總數不少於改版前，才是「層級變了」；改版前 h2 FAQ ＋ h3 FAQ、改版後只剩 h3 FAQ 是少了一個
+    const moved = (afterHeadText.get(text) || 0) >= (beforeHeadText.get(text) || 0);
     push(moved ? 'warn' : 'fail', 'headings', k, n, m, moved ? '文字還在，層級變了' : '標題不見了');
   });
 
