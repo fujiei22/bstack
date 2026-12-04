@@ -120,11 +120,12 @@ function sameHits(label, hits, want) {
   // 打包產物：雜湊檔名、.min.、超長單行都略過；正常檔名與「有一行很長但行數多」的元件照掃
   const longOne = '.a{color:#fff}'.repeat(600);
   const manyLines = Array(200).fill('<p class="x">內容</p>').join('\n') + '\n<svg><path d="' + 'M0 0 '.repeat(1500) + '"/></svg>';
-  // 第 3 批第二輪起傳路徑：雜湊規則只在產物目錄套用，所以雜湊案例放在 public/assets/ 底下；原始碼案例放在 src/
-  const art = [['public/assets/index-BGVj11vq.css', null, true], ['public/assets/index-Dzc_OtC-.js', null, true], ['public/js/main.3f2a9c1b.js', null, true], ['app.min.css', null, true], ['src/legacy.css', longOne, true],
-    ['src/card-variant2.css', null, false], ['src/date-picker.css', null, false], ['src/index-Button12.js', null, false], ['src/Icon.vue', manyLines, false], ['public/css/deadbeef.css', null, false]];
+  // 第 3 批第三輪：雜湊只認「最後一個 - 之後 8 字、大寫小寫數字都有」，不看目錄。
+  // 已知限制（刻意不補規則）：雜湊裡帶 - 的 index-Dzc_OtC-.js、webpack 十六進位 main.3f2a9c1b.js 會被掃；index-Button12.js 這種名字會被略過
+  const art = [['public/assets/index-BGVj11vq.css', null, true], ['app.min.css', null, true], ['src/legacy.css', longOne, true],
+    ['src/card-variant2.css', null, false], ['src/date-picker.css', null, false], ['src/Icon.vue', manyLines, false], ['public/css/deadbeef.css', null, false]];
   const ab = art.filter(([n, c, want]) => M.isBuiltArtifact(n, c) !== want).map(([n, , want]) => `${n} 應為 ${want}`);
-  check(`isBuiltArtifact：${art.length} 個檔名 / 內容（5 個產物要略過、5 個正常檔不能誤殺）`, ab.length === 0, ab.join('；'));
+  check(`isBuiltArtifact：${art.length} 個檔名 / 內容（3 個產物要略過、5 個正常檔不能誤殺）`, ab.length === 0, ab.join('；'));
 
   // font 簡寫只取字族；只有大小 / 行高 / inherit 的簡寫不算寫死字型
   const fsh = M.scanContent('a.css', ['.a{font:600 .85rem "JetBrains Mono",monospace}', '.b{font:700 .8em/1.2 Menlo, monospace}', '.c{font:inherit}', '.d{font:12px/1.5 var(--font-body)}'].join('\n'),
@@ -179,7 +180,7 @@ function sameHits(label, hits, want) {
   check('R4 <style> 裡的續行照報；<style> 外的文字不算樣式', sty.map((h) => h.value).join(' ') === '#ff0000', JSON.stringify(sty.map((h) => h.value)));
 
   // R5 雜湊檔名：PascalCase 元件名不是 Vite 雜湊；真的雜湊照略過（上面 isBuiltArtifact 那組也還在）
-  const hn = [['nav-MenuItem.js', false], ['app-HeroCard.css', false], ['use-DataGrid.js', false], ['public/assets/index-BGVj11vq.css', true], ['public/assets/index-Dzc_OtC-.js', true], ['public/assets/vendor-C3xY9aQz.js', true]];
+  const hn = [['nav-MenuItem.js', false], ['app-HeroCard.css', false], ['use-DataGrid.js', false], ['public/assets/index-BGVj11vq.css', true], ['public/assets/vendor-C3xY9aQz.js', true]];
   const hb = hn.filter(([n, want]) => M.isBuiltArtifact(n, null) !== want).map(([n, want]) => `${n} 應為 ${want}`);
   check('R5 雜湊檔名：nav-MenuItem / app-HeroCard / use-DataGrid 照掃；index-BGVj11vq 等真雜湊照略過', hb.length === 0, hb.join('；'));
 
@@ -200,17 +201,17 @@ function sameHits(label, hits, want) {
     q1a === '2:font' && q1b === '2:font' && q1c === '1:vh' && q1d === '1:color-literal 2:color-literal' && q1e === '5:font',
     JSON.stringify({ q1a, q1b, q1c, q1d, q1e }));
 
-  // Q2 hunk 行數對不上（手改、截斷、行尾空白被去掉）：遇到 diff --git、@@、不是 + - 空白 \ 開頭的行就離開 hunk，下一個檔不被吞
+  // Q2 hunk 行數對不上（手改、截斷）：遇到 diff --git、@@ 就離開 hunk，下一個檔不被吞
+  // 第 3 批第三輪刪掉 q2b（沒有 diff --git、行數又錯的 patch）：要靠推測規則才分得出，改記已知限制
   /** 跑 parseDiff 並整理成「路徑:新增行號」；丟錯時回錯誤訊息（讓後面的案例照跑，突變測試才看得到每一項）。 */
   const fl = (d) => { try { return M.parseDiff(d.join('\n')).map((f) => `${f.path}:${[...f.added].join(',')}`).join(' '); } catch (e) { return `丟錯：${e.message}`; } };
   const q2a = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -0,0 +1,5 @@', '+.a{color:#ff0000}', '+.b{}', 'diff --git a/b.css b/b.css', 'new file mode 100644', '--- /dev/null', '+++ b/b.css', '@@ -0,0 +1 @@', '+.c{color:#00ff00}', '']);
-  const q2b = fl(['--- a/x.css', '+++ b/x.css', '@@ -0,0 +1,3 @@', '+.x{}', '--- a/y.css', '+++ b/y.css', '@@ -0,0 +1 @@', '+.y{color:#123456}', '']);
   const q2c = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -1,3 +1,3 @@', ' .k{}', '', '-.o{}', '+.n{color:#123456}', '']);
   const q2d = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -1,2 +1,3 @@', ' .k{}', '--- 內容', '+++ 內容二', '+.n{}', ' .z{}', '']);
   const q2e = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -0,0 +1,2 @@', '+.a{}', '@@ -9,0 +10,1 @@', '+.b{}', '']);
   check('Q2 hunk 行數對不上不吞下一個檔；行尾空白被去掉的空行算上下文；hunk 內「--- / +++ 」後面不是 @@ 時仍是內容；行數不夠就遇到 @@ 當新 hunk',
-    q2a === 'a.css:1,2 b.css:1' && q2b === 'x.css:1 y.css:1' && q2c === 'a.css:3' && q2d === 'a.css:2,3' && q2e === 'a.css:1,10',
-    JSON.stringify({ q2a, q2b, q2c, q2d, q2e }));
+    q2a === 'a.css:1,2 b.css:1' && q2c === 'a.css:3' && q2d === 'a.css:2,3' && q2e === 'a.css:1,10',
+    JSON.stringify({ q2a, q2c, q2d, q2e }));
 
   // Q3 引號路徑：git 預設 quotePath 把中文輸出成八進位跳脫；C 風格跳脫要自己解（JSON.parse 解不了 \351）
   const q3 = fl(['diff --git "a/src/\\351\\240\\201\\351\\235\\242.css" "b/src/\\351\\240\\201\\351\\235\\242.css"', 'new file mode 100644', '--- /dev/null', '+++ "b/src/\\351\\240\\201\\351\\235\\242.css"', '@@ -0,0 +1 @@', '+.a{color:#ff0000}',
@@ -224,12 +225,27 @@ function sameHits(label, hits, want) {
   check('Q6 前綴依 diff --git 推：a/b、c/w、i/w、o/w、noprefix、目錄真叫 b/（noprefix 與預設各一）、改名',
     q6.join(' ') === 'src/x.css:1 src/x.css:1 src/x.css:1 src/x.css:1 src/x.css:1 b/x.css:1 b/x.css:1 src/new.css:1', q6.join(' '));
 
-  // Q4/Q5 雜湊檔名規則只在產物目錄套用：原始碼目錄的元件名一律照掃；產物目錄裡沒有數字的真雜湊也略過
-  const hp = [['src/components/icon-Arrow-Up.js', false], ['src/components/Base-ButtonV2.js', false], ['src/components/nav-MenuItem.js', false], ['src/assets/Base-ButtonV2.js', false], ['resources/js/app-HeroCard.js', false],
-    ['public/build/assets/index-BxQzKwLp.js', true], ['frontend/public/app/assets/index-BGVj11vq.css', true], ['public/js/main.3f2a9c1b.js', true], ['static/js/vendor-C3xY9aQz.js', true],
+  // Q4/Q5 改寫（第 3 批第三輪）：不看目錄；Base-ButtonV2 被略過、沒有數字的 index-BxQzKwLp 被掃，都是已知限制
+  const hp = [['src/components/icon-Arrow-Up.js', false], ['src/components/Base-ButtonV2.js', true], ['src/components/nav-MenuItem.js', false], ['resources/js/app-HeroCard.js', false],
+    ['public/build/assets/index-BxQzKwLp.js', false], ['frontend/public/app/assets/index-BGVj11vq.css', true], ['public/js/main.3f2a9c1b.js', false], ['static/js/vendor-C3xY9aQz.js', true],
     ['public/assets/index-carousel.js', false], ['src/x/card.3f2a9c1b.css', false], ['assets/app.min.css', true], ['src/app.min.css', true]];
   const hpb = hp.filter(([p, want]) => M.isBuiltArtifact(p, null) !== want).map(([p, want]) => `${p} 應為 ${want}`);
-  check(`Q4/Q5 雜湊檔名只在產物目錄（assets / static / public 等，且不在 src / resources 底下）套用：${hp.length} 個路徑`, hpb.length === 0, hpb.join('；'));
+  check(`Q4/Q5 雜湊檔名不看目錄、只看檔名一條規則（含已知限制的實際行為）：${hp.length} 個路徑`, hpb.length === 0, hpb.join('；'));
+
+  // ── 第 3 批第三輪審查（刪推測規則；每項的反面案例都是更早的版本本來就對的行為）──
+  // W3/W4 雜湊檔名：一條不看目錄的嚴格規則（最後一個 - 之後剛好 8 字、大寫小寫數字都有）
+  const wh = [['public/js/menu-Dropdown.js', false], ['list2024.css', false], ['src/components/nav-MenuItem.js', false], ['src/components/icon-Arrow-Up.js', false],
+    ['index-BGVj11vq.css', true], ['src/main/resources/static/assets/vendor-C3xY9aQz.js', true], ['public/assets/index-carousel.js', false], ['app.min.css', true]];
+  const whb = wh.filter(([p, want]) => M.isBuiltArtifact(p, null) !== want).map(([p, want]) => `${p} 應為 ${want}`);
+  check(`W3/W4 雜湊檔名不看目錄：menu-Dropdown / list2024 照掃；index-BGVj11vq 與 Spring resources/static 底下的 vendor-C3xY9aQz 略過（${wh.length} 例）`, whb.length === 0, whb.join('；'));
+
+  // W5 hunk 只有 diff --git 與 @@ 會強制離開：行數正確時，結尾的「-- x」「++ y」緊接下一個 @@ 都是內容
+  const w5 = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -1,2 +1,2 @@', ' .k{}', '--- x', '+++ y', '@@ -9,0 +10 @@', '+.z{color:#123456}', '']);
+  check('W5 hunk 結尾「--- x」「+++ y」接 @@（行數正確）：是內容，不是下一個檔', w5 === 'a.css:2,10', w5);
+
+  // W6 改名且沒有前綴（--no-prefix）：第一層不是單一字元就不剝
+  const w6 = [pre('lib/x.css', 'src/x.css'), pre('a/x.css', 'b/x.css'), pre('c/src/x.css', 'w/src/x.css')];
+  check('W6 前綴只在兩邊第一層都是單一字元時剝：lib/x.css → src/x.css 保留 src/', w6.join(' ') === 'src/x.css:1 x.css:1 src/x.css:1', w6.join(' '));
 }
 
 // ── 2. 臨時 git repo，四種模式 ─────────────────────────────────────────────
@@ -344,7 +360,31 @@ try {
     // Q7：讀不到的是畫面檔 → 不能說「沒有畫面檔」、不能 exit 0（verify-done 會記成已掃 0 命中）
     const rq = cli(['HEAD~1..HEAD'], repo);
     check('Q7 有畫面檔讀不到：exit 2、第一行寫「畫面檔讀不到」，不寫「沒有畫面檔」', rq.code === 2 && /有 1 個畫面檔讀不到/.test(rq.out.split('\n')[0]) && !rq.out.includes('沒有畫面檔'), rq.out.slice(0, 200));
-    git('reset', '-q', '--hard', 'HEAD~1');
+
+    // W1：有命中就是 exit 1（不被讀不到的檔蓋成 2）；讀不到的檔照樣列出
+    writeFileSync(join(repo, 'src', 'w1.css'), '.w { color: #a1b2c3; }\n');
+    git('add', 'src/w1.css');
+    git('update-index', '--add', '--cacheinfo', `160000,${sha},src/sub2.css`);
+    git('commit', '-q', '-m', 'w1');
+    const w1 = cli(['HEAD~1..HEAD', '--json'], repo);
+    const w1t = cli(['HEAD~1..HEAD'], repo);
+    check('W1 有命中又有畫面檔讀不到：exit 1，讀不到的檔列在 unreadable_screen 與可讀輸出',
+      w1.code === 1 && (w1.json?.hits || []).length === 1 && (w1.json?.unreadable_screen || []).includes('src/sub2.css') && /1 個畫面檔讀不到、沒掃/.test(w1t.out),
+      `code=${w1.code} ${w1t.out.slice(0, 200)}`);
+
+    // W2：讀不到的檔先過同一組排除（vendor 目錄、linguist 標記、--ignore）；被排除的不算「讀不到的畫面檔」，但列在 skipped
+    git('update-index', '--add', '--cacheinfo', `160000,${sha},public/vendor/sub.css`);
+    git('update-index', '--add', '--cacheinfo', `160000,${sha},lib/sub.css`);
+    git('update-index', '--add', '--cacheinfo', `160000,${sha},gen/sub.css`);
+    writeFileSync(join(repo, '.gitattributes'), 'gen/** linguist-generated\n');
+    git('add', '.gitattributes');
+    git('commit', '-q', '-m', 'w2');
+    const w2 = cli(['HEAD~1..HEAD', '--ignore', 'lib/', '--json'], repo);
+    const w2sk = (w2.json?.skipped || []).map((x) => `${x.file}:${x.why}`).join(' | ');
+    check('W2 vendor 目錄、linguist-generated、--ignore 底下讀不到的檔不算數：exit 0、skipped 寫排除原因',
+      w2.code === 0 && (w2.json?.unreadable_screen || []).length === 0 && /public\/vendor\/sub\.css:vendor/.test(w2sk) && /lib\/sub\.css:--ignore/.test(w2sk) && /gen\/sub\.css:vendor：\.gitattributes/.test(w2sk),
+      `code=${w2.code} ${w2sk}`);
+    git('reset', '-q', '--hard', 'HEAD~3');
   }
 
   // Q3：中文檔名。range 模式在使用者 core.quotePath=true（git 預設）時照讀；--diff 吃 git 預設產的八進位引號 patch 照讀

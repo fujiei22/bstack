@@ -33,7 +33,8 @@
  *     --diff <檔|->    不跑 git，直接讀一份 unified diff（`-` = stdin）；只知道 hunk 裡的行，判斷註解 / script 的範圍以 hunk 為準
  *     --files <檔…>    不看 diff，整檔都當新增行（給 design-direction 三版 demo 這類不進版控的檔）；收到下一個 -- 選項為止
  *     --json           輸出 JSON
- * exit code：0 = 沒有命中；1 = 有命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、讀不到 design-language 清單、地圖或 diff 解析失敗）或沒掃完整（有畫面檔讀不到內容）。
+ * exit code：0 = 沒有命中；1 = 有命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、讀不到 design-language 清單、地圖或 diff 解析失敗）或沒掃完整（沒有命中、但有畫面檔讀不到內容）。
+ *   有命中時一律 1，就算同時有畫面檔讀不到——讀不到的檔另外列在輸出（unreadable_screen / 注意事項），呼叫端照命中處理並一起寫進報告。
  * 判讀：命中不一定錯——每筆要改成 token，或附理由才能留（例「第三方元件要求的固定色」）；規則見呼叫它的 skill。
  *
  * 參考來源（只借檢查項目與思路，程式自行撰寫，沒有移植原始碼）：
@@ -100,26 +101,19 @@ const HARD_RULE = /(^|\/)(\.env(\..*)?|[^/]*\.key|[^/]*\.pem|credentials\.[^/]*|
 const TEST_FILE = /\.(test|spec)\.|(^|\/)(__tests__|tests|e2e)\//;
 // 不是這個專案的介面：vendor 與產物（design-language §首次偵測 第 2 步）＋壓縮檔（§首次偵測 3a 也排除 .min.）
 const VENDOR = /(^|\/)(node_modules|dist|build|vendor|design-demos)\//;
-// 打包產物放的目錄：雜湊檔名規則只在這些目錄底下、且不在 src / resources（原始碼）底下才套用
-const BUILD_DIR = /(^|\/)(assets|static|_next|chunks|bundles?|public|out)\//i;
-const SOURCE_DIR = /(^|\/)(src|resources)\//i;
 /**
- * 檔名是不是打包工具加的雜湊（path = 相對路徑）。只在產物目錄（`BUILD_DIR`，且不在 `SOURCE_DIR`）底下判：
- * 原始碼目錄的元件名（`icon-Arrow-Up.js`、`Base-ButtonV2.js`、`nav-MenuItem.js`）長得跟 Vite 雜湊一樣，只看檔名分不出來。
- * 產物目錄裡條件放寬：Vite 是 8 字 base64url、至少一個大寫或數字（`index-BGVj11vq.css`、沒有數字的 `index-BxQzKwLp.js`）；
- * webpack 是 8–20 字小寫十六進位、字母數字都有（`main.3f2a9c1b.js`）。全小寫的 `index-carousel.js` 兩條都不中。
+ * 檔名是不是打包工具加的雜湊（path = 相對路徑或檔名，只看檔名、不看目錄）：
+ * 最後一個 - 之後剛好 8 個字（英數或 _）、且大寫小寫數字都有（Vite：`index-BGVj11vq.css`、`vendor-C3xY9aQz.js`）。
+ * 刻意只留這一條嚴格規則（第 3 批第三輪：依目錄判斷、webpack 十六進位等推測規則都會誤傷原本正確的情況，刪掉）。
+ * 已知會錯的兩種：沒有數字的真雜湊（`index-BxQzKwLp.js`）會被掃；`Base-ButtonV2.js` 這種名字會被略過（列在 skipped，要重掃就用 --files 明列）。
  */
 function hashedName(path) {
-  if (!BUILD_DIR.test(path) || SOURCE_DIR.test(path)) return false;
-  const name = path.split('/').pop();
-  const vite = name.match(/[.-]([A-Za-z0-9_-]{8})\.(js|mjs|cjs|css)$/);
-  if (vite && /[A-Z0-9]/.test(vite[1])) return true;
-  const hex = name.match(/[.-]([0-9a-f]{8,20})\.(js|mjs|cjs|css)$/);
-  return !!hex && /\d/.test(hex[1]) && /[a-f]/.test(hex[1]);
+  const m = path.split('/').pop().match(/-([A-Za-z0-9_]{8})\.(js|mjs|cjs|css)$/);
+  return !!m && /[A-Z]/.test(m[1]) && /[a-z]/.test(m[1]) && /[0-9]/.test(m[1]);
 }
 
 /**
- * 是不是壓縮過的產物（path = 相對路徑或檔名）：檔名帶 .min.（不分目錄）、產物目錄裡的打包雜湊檔名，
+ * 是不是壓縮過的產物（path = 相對路徑或檔名）：檔名帶 .min.、打包雜湊檔名（hashedName），
  * 或內容平均每行超過 500 字（超過 5000 字的檔才看，免得誤殺短檔）。
  * 實測一個 Vue 專案把另一個子專案的打包結果 commit 進 public/，40 個 commit 裡 641 筆命中全來自這種檔。
  */
@@ -725,14 +719,14 @@ function splitGitHeader(rest) {
 
 /**
  * 從舊路徑（diff --git 第一個、或 --- 那行）與 +++ 的新路徑推出實際前綴，剝掉後回 repo 相對路徑。
- * 預設 a/ b/、mnemonicPrefix 的 c/ w/ i/ o/、--no-prefix、自訂 --src-prefix 都吃；目錄真的叫 b/ 時不能剝。
+ * 只認兩邊第一層都是「單一字元且不同」的前綴（預設 a/ b/、mnemonicPrefix 的 c/ w/ i/ o/）；兩邊相同 = --no-prefix。
+ * 其他情況一律不剝（第 3 批第三輪：「去掉第一層後相同就剝」會把 --no-prefix 的改名 lib/x.css → src/x.css 剝成 x.css）。
+ * 多字元的自訂前綴（--src-prefix=old/）不支援，記為已知限制。
  */
 function stripPrefix(oldPath, newPath) {
   if (oldPath == null) return newPath.replace(/^b\//, '');   // 沒有任何舊路徑可對照：照 git 預設
   if (oldPath === newPath) return newPath;                     // 兩邊一樣：沒有前綴（--no-prefix）
   const so = oldPath.indexOf('/'), sn = newPath.indexOf('/');
-  if (so > 0 && sn > 0 && oldPath.slice(so) === newPath.slice(sn)) return newPath.slice(sn + 1);   // 同一個檔、前綴不同
-  // 改名：兩邊第一層都是單一字元且不同，才當成前綴（a/ b/、c/ w/ 這類）；否則視為沒有前綴
   if (so === 1 && sn === 1 && oldPath[0] !== newPath[0]) return newPath.slice(2);
   return newPath;
 }
@@ -740,8 +734,9 @@ function stripPrefix(oldPath, newPath) {
 /**
  * 解析 unified diff：回 [{path, added:Set<行號>, lines:Map<行號, 內容>}]（lines 只有 hunk 裡看得到的新側行）。
  * hunk 裡的行以 + - 空白 開頭，內容本身可能是「++ x」「-- x」，加上前綴就長得跟檔頭一樣；所以照 @@ 標的行數數完才回檔頭狀態。
- * 行數對不上（手改、截斷、行尾空白被去掉）時，遇到這些行也強制離開 hunk：`diff --git `、`@@ -`、不是 + - 空白 \ 開頭的非空行、
- * 以及「--- 」接「+++ 」再接「@@ -」的三行檔頭。行尾空白被去掉的空行當上下文。
+ * 行數對不上（手改、截斷）時，只有 `diff --git ` 與 `@@ -` 開頭的行會強制離開 hunk——這兩種不可能是內容行（內容行一定帶 + - 空白 前綴）。
+ * 第 3 批第三輪刪掉「--- 接 +++ 接 @@ 當檔頭」與「沒有前綴的行當檔頭」兩條推測：行數正確的 hunk 裡「-- x」「++ y」會被誤當成下一個檔。
+ * 行尾空白被去掉的空行當上下文。
  */
 export function parseDiff(diffText) {
   const files = [];
@@ -753,8 +748,7 @@ export function parseDiff(diffText) {
   for (let li = 0; li < L.length; li++) {
     const raw = L[li];
     if (inHunk) {
-      const leave = raw.startsWith('diff --git ') || /^@@ -\d/.test(raw) || (raw !== '' && !/^[ +\-\\]/.test(raw))
-        || (raw.startsWith('--- ') && (L[li + 1] || '').startsWith('+++ ') && /^@@ -\d/.test(L[li + 2] || ''));
+      const leave = raw.startsWith('diff --git ') || /^@@ -\d/.test(raw);
       if (!leave) {
         if (raw.startsWith('\\')) continue;   // \ No newline at end of file
         if (raw.startsWith('+')) { cur.added.add(newLine); cur.lines.set(newLine, raw.slice(1)); newLine++; newLeft--; }
@@ -803,19 +797,29 @@ function gitIn(root) {
  * opts = {rules, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, siblings(path)→string[]}
  * 回 {hits, scanned[], skipped[]}。
  */
+/**
+ * 這個檔該不該排除、為什麼（回原因字串；不排除回 null）。掃得到內容的檔（scanFiles）與讀不到內容的檔（run 裡的 unreadable）
+ * 共用這一組條件，讀不到的 vendor / --ignore 檔才不會被算成「有畫面檔沒掃」。content 可為 null（只看路徑與檔名）。
+ */
+export function excludeReason(p, content, opts) {
+  const name = p.split('/').pop();
+  if ((opts.ignore || []).some((x) => p.startsWith(x))) return '--ignore';
+  if (opts.skillDir && opts.skillDir(p)) return 'skill 定義目錄（工具範本，不是專案介面）';
+  if (opts.vendored && opts.vendored.has(p)) return 'vendor：.gitattributes 標了 linguist-vendored / linguist-generated';
+  // --files 明列的檔照掃：design-direction 的三版 demo 就放在 design-demos/ 底下，路徑規則會把它當產物
+  if (!opts.explicit && (VENDOR.test(p) || isBuiltArtifact(p, content))) return 'vendor / 產物 / 壓縮檔';
+  if ((opts.tokenPathList || []).includes(p) || (!opts.explicit && TOKEN_NAME.test(name))) return 'token 檔（在這裡定義 token 是正常的）';
+  return null;
+}
+
 export function scanFiles(items, opts) {
-  const { rules, map = { regions: [], types: [] }, extraTokens = [], ignore = [] } = opts;
-  const tokenPaths = new Set([...(opts.tokenPathList || [])]);
+  const { rules, map = { regions: [], types: [] }, extraTokens = [] } = opts;
   const hits = [], scanned = [], skipped = [];
   for (const it of items) {
-    const p = it.path, name = p.split('/').pop();
+    const p = it.path;
     const skip = (why) => skipped.push({ file: p, why });
-    if (ignore.some((x) => p.startsWith(x))) { skip('--ignore'); continue; }
-    if (opts.skillDir && opts.skillDir(p)) { skip('skill 定義目錄（工具範本，不是專案介面）'); continue; }
-    if (opts.vendored && opts.vendored.has(p)) { skip('vendor：.gitattributes 標了 linguist-vendored / linguist-generated'); continue; }
-    // --files 明列的檔照掃：design-direction 的三版 demo 就放在 design-demos/ 底下，路徑規則會把它當產物
-    if (!opts.explicit && (VENDOR.test(p) || isBuiltArtifact(p, it.content))) { skip('vendor / 產物 / 壓縮檔'); continue; }
-    if (tokenPaths.has(p) || (!opts.explicit && TOKEN_NAME.test(name))) { skip('token 檔（在這裡定義 token 是正常的）'); continue; }
+    const ex = excludeReason(p, it.content, opts);
+    if (ex) { skip(ex); continue; }
     const j = judgeScreen(p, { rules, mapTypes: map.types, content: it.content, siblings: () => (opts.siblings ? opts.siblings(p) : []) });
     if (!j.screen) { skip(`不是畫面檔（${j.why}）`); continue; }
     const region = map.regions.find((r) => r.globs.some((g) => g.test(p)));
@@ -937,7 +941,6 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
       if (content == null) { unreadable.push(f.path); continue; }
       items.push({ path: f.path, content, added: f.added });
     }
-    if (unreadable.length) notes.push(`diff 裡有 ${unreadable.length} 個檔讀不到內容、沒有掃（子模組、型別改變或路徑對不上；見 skipped）`);
     if (!headRef && o.untracked) {
       for (const p of git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean)) {
         const t = readMaybe(join(root, p));
@@ -965,17 +968,26 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
 
   // 專案用 .gitattributes 標成第三方 / 產生的檔（GitHub linguist 慣例）：照標記略過。讀的是工作區的 .gitattributes
   const vendored = new Set();
-  if (items.length) {   // --diff / --files 模式只要 cwd 在 repo 裡也照樣讀
+  const attrPaths = [...items.map((i) => i.path), ...unreadable];   // 讀不到內容的檔也要過同一組排除，一起查
+  if (attrPaths.length) {   // --diff / --files 模式只要 cwd 在 repo 裡也照樣讀
     try {
-      const out = execFileSync('git', ['check-attr', '--stdin', 'linguist-vendored', 'linguist-generated'], { cwd: root, input: items.map((i) => i.path).join('\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+      const out = execFileSync('git', ['check-attr', '--stdin', 'linguist-vendored', 'linguist-generated'], { cwd: root, input: attrPaths.join('\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
       for (const l of out.split(/\r?\n/)) { const m = l.match(/^(.*): linguist-(?:vendored|generated): (?:set|true)$/); if (m) vendored.add(m[1]); }
     } catch { /* 舊版 git 沒有 --stdin 時不略過，寧可多報 */ }
   }
   const res = scanFiles(items, { rules, map, tokenFiles, extraTokens, ignore: o.ignore, tokenPathList, skillDir, siblings, vendored, explicit: !!o.files });
-  for (const p of unreadable) res.skipped.push({ file: p, why: '讀不到檔案內容（子模組 / 型別改變 / 路徑對不上），沒有掃' });
+  // 讀不到內容的檔：先過與 scanFiles 同一組排除（vendor、--ignore 等不算數），剩下看名稱判得出是畫面檔的，才是「沒掃完整」
+  const unreadableScreen = [];
+  let unreadCount = 0;
+  for (const x of unreadable) {
+    const ex = excludeReason(x, null, { ignore: o.ignore, tokenPathList, skillDir, vendored, explicit: !!o.files });
+    if (ex) { res.skipped.push({ file: x, why: ex }); continue; }
+    unreadCount++;
+    res.skipped.push({ file: x, why: '讀不到檔案內容（子模組 / 型別改變 / 路徑對不上），沒有掃' });
+    if (judgeScreen(x, { rules, mapTypes: map.types }).screen) unreadableScreen.push(x);
+  }
+  if (unreadCount) notes.push(`diff 裡有 ${unreadCount} 個檔讀不到內容、沒有掃（子模組、型別改變或路徑對不上；見 skipped）`);
   const allTokens = [...extraTokens, ...Object.values(tokenFiles).flat()];
-  // 讀不到的檔裡有畫面檔（看名稱判得出來的）：這輪沒掃完整，不能讓呼叫端記成「已掃、0 命中」
-  const unreadableScreen = unreadable.filter((x) => judgeScreen(x, { rules, mapTypes: map.types }).screen);
   const summary = {
     ok: res.hits.length === 0 && unreadableScreen.length === 0,
     hits: res.hits,
@@ -985,18 +997,23 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     notes,
     unreadable_screen: unreadableScreen,
   };
-  return { result: true, code: unreadableScreen.length ? 2 : res.hits.length ? 1 : 0, out: o.json ? JSON.stringify(summary, null, 2) : format(summary) };
+  // 離開碼優先序：有命中 = 1（讀不到的檔另外列在輸出裡）；沒有命中、但有畫面檔讀不到 = 2（沒掃完整）；都沒有 = 0
+  return { result: true, code: res.hits.length ? 1 : unreadableScreen.length ? 2 : 0, out: o.json ? JSON.stringify(summary, null, 2) : format(summary) };
 }
 
 /** 給人看的輸出：一行摘要、每筆命中一段、最後一行判讀提醒。 */
 function format(s) {
   const L = [];
   const tk = s.tokens.files.length ? `token 檔 ${s.tokens.files.join('、')}（色值 ${s.tokens.colors} 個、字型 ${s.tokens.fonts} 個）` : '沒有 token 檔（沒地圖也沒給 --tokens），建議欄留空';
-  L.push(s.unreadable_screen.length
-    ? `寫死值掃描：有 ${s.unreadable_screen.length} 個畫面檔讀不到、沒掃（${s.unreadable_screen.slice(0, 3).join('、')}${s.unreadable_screen.length > 3 ? '…' : ''}）；其餘掃了 ${s.scanned.length} 個畫面檔，${s.hits.length} 筆命中`
+  const unread = s.unreadable_screen.length
+    ? `有 ${s.unreadable_screen.length} 個畫面檔讀不到、沒掃（${s.unreadable_screen.slice(0, 3).join('、')}${s.unreadable_screen.length > 3 ? '…' : ''}）`
+    : '';
+  L.push(unread && !s.hits.length
+    ? `寫死值掃描：${unread}；其餘掃了 ${s.scanned.length} 個畫面檔，0 筆命中`
     : s.scanned.length
     ? `寫死值掃描：${s.hits.length} 筆命中；掃了 ${s.scanned.length} 個畫面檔的新增行；${tk}`
     : `寫死值掃描：沒有畫面檔（改動的 ${s.skipped.length} 個檔都不是畫面檔或被略過），0 筆命中`);
+  if (unread && s.hits.length) L.push(`  注意：另${unread}；這輪仍以命中處理（exit 1），讀不到的檔要一起寫進報告`);
   if (s.hits.length) {
     // 命中多時先看分布：同一個值重複出現幾十次，通常是同一個決定（該補 token 或該區慣例），不是幾十個問題
     const byKind = {};
@@ -1019,7 +1036,7 @@ const USAGE = `node hardcoded-values.mjs [<range>] [--tokens <檔>]… [--map <�
 node hardcoded-values.mjs --diff <檔|-> [--tokens <檔>]… [--json]
 node hardcoded-values.mjs --files <檔>… [--tokens <檔>]… [--json]
   <range>：省略 = HEAD 到工作區；<base> = base 到工作區；<a>..<b> / <a>...<b> = commit 範圍
-exit：0 沒有命中、1 有命中、2 用法錯誤 / 沒跑成 / 有畫面檔讀不到（沒掃完整）`;
+exit：0 沒有命中、1 有命中（另有畫面檔讀不到時也是 1，讀不到的檔列在輸出裡）、2 用法錯誤 / 沒跑成 / 沒有命中但有畫面檔讀不到（沒掃完整）`;
 
 // 直接執行才跑 CLI；被 import（自測、契約 P26）時只匯出函式
 if (process.argv[1] && /hardcoded-values\.mjs$/.test(process.argv[1].replace(/\\/g, '/'))) {
