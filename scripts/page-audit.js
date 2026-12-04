@@ -116,11 +116,12 @@ async () => {
     /**
      * 在無障礙樹裡：自己與祖先都沒有 display:none / visibility:hidden。
      * 不看尺寸與 opacity——sr-only 標題、opacity 0 的自訂勾選框仍會被螢幕閱讀器讀到。
+     * 不直接用 checkVisibility：display:contents 的元素沒有框，它會回 false，但元素仍在無障礙樹裡。
      */
     function rendered(el) {
-      if (el.checkVisibility) return el.checkVisibility({ visibilityProperty: true });
+      if (cs(el).visibility !== 'visible') return false;
       for (let e = el; e && e !== docEl; e = e.parentElement) if (cs(e).display === 'none') return false;
-      return cs(el).visibility === 'visible';
+      return true;
     }
     /** sr-only：刻意只給螢幕閱讀器的文字（1px 方塊、clip、clip-path inset 50%）。 */
     function srOnly(el) {
@@ -372,6 +373,7 @@ async () => {
       const controls = on('contrast-nontext') ? new Set([...document.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea')].filter((el) => shown(el) && !inertish(el))) : new Set();
       const unmeasuredBg = [];
       let noHit = 0;   // 量測點打不到文字本身（pointer-events:none、被別的層完全蓋住）
+      const ctrlNoHit = [];   // 同上，欄位版
       const step = Math.max(200, Math.floor(innerHeight * 0.8));
       for (let y = 0, i = 0; i < 80 && (pendingText.size || controls.size); y += step, i++) {
         scrollTo(0, y); await frame();
@@ -418,7 +420,7 @@ async () => {
           if (cy < 0 || cy >= innerHeight) continue;
           controls.delete(el);
           const stack = document.elementsFromPoint(Math.max(0, Math.min(cx, innerWidth - 1)), cy);
-          const idx = stack.indexOf(el); if (idx < 0) continue;
+          const idx = stack.indexOf(el); if (idx < 0) { ctrlNoHit.push(el); continue; }
           // 欄位的邊界可能畫在自己身上，也可能畫在緊包著它的外框（label / wrapper）上：往上看兩層、只看高度不超過欄位 2.5 倍的外框
           let best = 0, desc = '', shadow = false;
           for (let e = el, k = 0; e && k < 3; e = e.parentElement, k++) {
@@ -444,6 +446,12 @@ async () => {
         const why = [left.length && `${left.length} 段文字一直不在視窗內（橫向在畫面外、被固定標頭擋住、或頁面超過 80 段捲動），例 ${left.slice(0, 3).map((t) => sel(t.el)).join('、')}`,
           noHit && `${noHit} 段文字的量測點打不到字本身（pointer-events:none 或被別的層完全蓋住）`].filter(Boolean).join('；');
         for (const id of ids) skipped.push({ id, reason: `${why}；這些沒量到對比與重疊` });
+      }
+      // 沒量到的欄位同樣照實列出，不能當成邊界對比及格
+      const ctrlLeft = [...controls];
+      if (on('contrast-nontext') && (ctrlLeft.length || ctrlNoHit.length)) {
+        skipped.push({ id: 'contrast-nontext', reason: [ctrlLeft.length && `${ctrlLeft.length} 個欄位一直不在視窗內，例 ${ctrlLeft.slice(0, 3).map(sel).join('、')}`,
+          ctrlNoHit.length && `${ctrlNoHit.length} 個欄位的中心點打不到欄位本身（pointer-events:none 或被別的層蓋住），例 ${ctrlNoHit.slice(0, 3).map(sel).join('、')}`].filter(Boolean).join('；') + '；這些沒量到邊界對比' });
       }
     }
 
@@ -618,11 +626,15 @@ async () => {
     const results = kept.sort((a, b) => (a.level === b.level ? 0 : a.level === 'FAIL' ? -1 : 1))
       .filter((r) => (perCheck[r.id] = (perCheck[r.id] || 0) + 1) <= cfg.maxPerCheck)
       .map(({ id, level, target, measured, threshold, fix_hint }) => ({ id, level, target, measured, threshold, fix_hint }));
+    // 同一個 id 可能從不同原因各記一筆（例：圖片背景＋視窗外的文字）：合成一筆，runner 才不會把一項算成兩項
+    const skippedById = new Map();
+    for (const k of skipped) skippedById.set(k.id, skippedById.has(k.id) ? `${skippedById.get(k.id)}；${k.reason}` : k.reason);
+    const skippedMerged = [...skippedById].map(([id, reason]) => ({ id, reason }));
     return {
       version: VERSION, url: location.href, viewport: { width: innerWidth, height: innerHeight },
       checks: CHECK_IDS.filter(on),
       summary: { fail: kept.filter((r) => r.level === 'FAIL').length, warn: kept.filter((r) => r.level === 'WARN').length, waivers_used: used.size, by_check: byCheck, truncated: kept.length > results.length },
-      results, waived, skipped, config_errors: configErrors,
+      results, waived, skipped: skippedMerged, config_errors: configErrors,
     };
   };
   window.__pageAudit = (c) => audit(c || window.__PAGE_AUDIT__);

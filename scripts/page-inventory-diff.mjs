@@ -5,7 +5,7 @@
  *
  * 判定（少了就 FAIL、多了列為資訊；以下是例外，降為 WARN 要人確認）：
  *   - 連結：同一個 href 還在、只是名稱變了 → WARN「改名」；href 是 javascript: / # 的只能靠名稱認，不做改名判斷
- *   - 欄位：tag / type / name / id 都對得上、只有 label 變了 → WARN（同 key 多個欄位時比 label 的多重集合，例：同名的一組 radio）
+ *   - 欄位：tag / type / name / id 都對得上、label 變了 → WARN（同 key 多個欄位時比 label 的多重集合，例：同名的一組 radio；數量增減都比，消失的 label 比少掉的欄位多才報）
  *   - 標題：同樣文字還在、只是層級變了 → WARN（該文字在改版後的總數不少於改版前才算；少了照樣 FAIL）
  *   - 數字：文案改了數字也會變，少了列 WARN
  *   - 東西還在但從看得到變成看不到（連結 / 欄位 / 按鈕）→ WARN
@@ -63,8 +63,14 @@ export function diffInventory(before, after) {
   /** key → 排序後的 label 清單；同 key 有多個欄位（同名 radio）時不能只留最後一個。 */
   const labelsBy = (fields) => { const m = new Map(); for (const f of fields || []) { const k = fieldKey(f); if (!m.has(k)) m.set(k, []); m.get(k).push(f.label || ''); } for (const v of m.values()) v.sort(); return m; };
   const bl = labelsBy(before.fields), al = labelsBy(after.fields);
-  // 數量不同時 compare 已經報了少欄位，這裡只比數量相同的 key
-  for (const [k, lb] of bl) { const la = al.get(k); if (la && la.length === lb.length && JSON.stringify(la) !== JSON.stringify(lb)) push('warn', 'fields', k, lb.join('、'), la.join('、'), 'label 變了'); }
+  // 不管數量增減都比：改版前有、改版後沒有的 label（多重集合差）。數量變少時，少掉的那幾個已經報 FAIL，
+  // 只有「消失的 label 比少掉的欄位多」才另報 WARN（是/否 → Yes/No/Maybe：數量變多，但原本兩個 label 都不見了）
+  for (const [k, lb] of bl) {
+    const la = al.get(k); if (!la) continue;
+    const rest = [...la], gone = [];
+    for (const x of lb) { const i = rest.indexOf(x); if (i >= 0) rest.splice(i, 1); else gone.push(x); }
+    if (gone.length > Math.max(0, lb.length - la.length)) push('warn', 'fields', k, lb.join('、'), la.join('、'), `label 變了（不見的：${gone.join('、')}）`);
+  }
   visibility('fields', fieldKey);
 
   /** 按鈕以 role ＋ 名稱為 key。 */

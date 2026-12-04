@@ -1,5 +1,5 @@
 {
-  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。",
+  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）；broken_skipped 是必須照實列進 skipped 的 id（量不到不能當及格）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。",
   "broken": [
     "overflow-x",
     "text-clipped",
@@ -44,6 +44,11 @@
       "id": "target-size",
       "contains": "div.tiny",
       "why": "可捲動但 role=button 的 16px 控制項照報"
+    },
+    {
+      "id": "name-missing",
+      "contains": "button.contents-btn",
+      "why": "display:contents 的圖示按鈕沒有框但在無障礙樹裡，照報缺名稱"
     }
   ],
   "inventory": {
@@ -239,6 +244,123 @@
       "fail": [],
       "warn": [],
       "info": []
+    },
+    {
+      "name": "同名 radio 數量變多且原本的 label 都不見（是/否 → Yes/No/Maybe）",
+      "before": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "fields": [
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "agree",
+            "id": "",
+            "label": "是",
+            "visible": true
+          },
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "agree",
+            "id": "",
+            "label": "否",
+            "visible": true
+          }
+        ]
+      },
+      "after": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "fields": [
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "agree",
+            "id": "",
+            "label": "Yes",
+            "visible": true
+          },
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "agree",
+            "id": "",
+            "label": "No",
+            "visible": true
+          },
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "agree",
+            "id": "",
+            "label": "Maybe",
+            "visible": true
+          }
+        ]
+      },
+      "fail": [],
+      "warn": [
+        "fields input[type=radio] name=agree id="
+      ],
+      "info": [
+        "fields input[type=radio] name=agree id="
+      ]
+    },
+    {
+      "name": "同名 radio 少一個、其餘 label 不變（只報 FAIL）",
+      "before": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "fields": [
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "月繳",
+            "visible": true
+          },
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "年繳",
+            "visible": true
+          }
+        ]
+      },
+      "after": {
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "fields": [
+          {
+            "tag": "input",
+            "type": "radio",
+            "name": "plan",
+            "id": "",
+            "label": "月繳",
+            "visible": true
+          }
+        ]
+      },
+      "fail": [
+        "fields input[type=radio] name=plan id="
+      ],
+      "warn": [],
+      "info": []
     }
+  ],
+  "broken_skipped": [
+    "contrast-nontext"
   ]
 }

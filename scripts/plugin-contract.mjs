@@ -1030,7 +1030,8 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 // P25b 注入形狀：兩支注入腳本整檔是「無參數 async 箭頭函式」（browser_evaluate 不能傳參數；改成有參數或改成陳述式，runner 貼上去就壞）。
 // P25c 功能清單比對：diffInventory 對瀏覽器實際擷取的兩份 fixture JSON 跑，結果與 expected.json 相等（少連結、少欄位 FAIL；改名 WARN；新增 INFO）；
 //      expected.json inventory_cases 的手寫小案例（同文字標題少一個、同名 radio 的 label）逐一相等。這段是純 node，真的有跑。
-// P25f base 檔名：frontend-test 記 base、runner 找 base、execute-plan 指向的檔名都是 `<頁名>-<WxH>.json`——三處對不上，比對會一直找不到 base。
+// P25f base 檔名：frontend-test 記 base、runner 找 base、execute-plan 指向的檔名都是 `<頁名>-<WxH>.json`——三處對不上，比對會一直找不到 base；
+//      頁名規則要跳脫分隔字元（不同網址不撞名）；runner 自己的輸出檔名另帶 scenario（同頁同視口兩個 scenario 不互相覆蓋）。
 // P25d hand-off：page_audit / inventory_diff 由 frontend-test 產、verify-done 抄、finish-branch 讀；ui_review 四值由 request-review 產、finish-branch 讀、receive-review 讀輪數。
 // P25e 介面：rules.md §Tier 表 T2 / T3 review 欄、request-review §畫面審查 錨點；文件引用的三支腳本存在；腳本檔頭的參考來源都在 THIRD_PARTY_NOTICES.md。
 {
@@ -1111,7 +1112,10 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   for (const [doc, text] of [['frontend-test §頁面量測與功能比對', section2(ftMd, /^## §頁面量測與功能比對[^\n]*\n/m)], ['frontend-e2e-runner §功能清單', runnerInv], ['execute-plan', exMd]]) {
     if (!text.includes(BASE_NAME)) bad.push(`${doc} 沒寫 base 檔名 ${BASE_NAME}（三處要同一個名字，runner 才找得到 base）`);
   }
-  if (/inventory-<scenario>|同 scenario、同視口的 base/.test(runnerInv)) bad.push('runner §功能清單 仍用 scenario 找 base；base 是依 <頁名>-<WxH> 存的');
+  if (/同 scenario、同視口的 base/.test(runnerInv)) bad.push('runner §功能清單 仍用 scenario 找 base；base 是依 <頁名>-<WxH> 存的');
+  // runner 自己的輸出放在共用的 output_dir：檔名要帶 scenario，同一頁同視口的兩個 scenario 才不會互相蓋掉證據
+  for (const out of ['inventory-<scenario>-<頁名>-<WxH>.json', 'inventory-diff-<scenario>-<頁名>-<WxH>.txt']) if (!runnerInv.includes(out)) bad.push(`runner §功能清單 輸出檔名要是 ${out}（帶 scenario，避免互相覆蓋）`);
+  if (!/encodeURIComponent/.test(section2(ftMd, /^## §頁面量測與功能比對[^\n]*\n/m))) bad.push('frontend-test 頁名規則要跳脫分隔字元（encodeURIComponent），否則 /a/b 與 /a_b、不同查詢字串會撞名');
   const notices2 = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   let cited2 = 0;
   for (const f of ['scripts/page-audit.js', 'scripts/page-inventory.js', 'scripts/page-inventory-diff.mjs']) {

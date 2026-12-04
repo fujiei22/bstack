@@ -4,15 +4,19 @@
  *   PLAYWRIGHT_MODULE=<playwright 或 playwright-core 套件目錄> node scripts/page-audit-selftest.mjs
  *   PAGE_AUDIT_SCRIPT=<別的 page-audit.js> …   # 突變測試：拿改壞的版本跑，確認會變紅
  * exit 0 = 全過；1 = 有不符；2 = 略過（找不到 Playwright 或瀏覽器，訊息會說怎麼裝）。
+ * 找 Playwright 的順序：PLAYWRIGHT_MODULE → 目前目錄 / 本檔目錄的 node_modules → npx 快取
+ * （Windows：%LOCALAPPDATA%/npm-cache/_npx/<雜湊>/node_modules/；其他：~/.npm/_npx/<雜湊>/node_modules/），逐一試到瀏覽器起得來為止。
  *
  * 做什麼：起一個只服務 scripts/test-fixtures/page-audit/ 的本機伺服器，在 1280×720 與 390×844 兩個視口，
  * 用和 Playwright MCP browser_evaluate 相同的方式（整檔原文當函式字串）注入 scripts/page-audit.js，核對 expected.json：
  *   - clean.html：零 FAIL 零 WARN
  *   - broken.html：出現的檢查 id 恰為 expected.broken（不多不少）
  *   - broken_targets：指定的缺陷都有被抓到（id 相同，target 或 measured 含指定字串）
+ *   - broken_skipped：指定的 id 有列進 skipped（量不到不能當及格）；skipped 每個 id 只出現一次
  */
 import { createServer } from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, extname, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,22 +26,49 @@ const FX = join(HERE, 'test-fixtures', 'page-audit');
 const VIEWPORTS = [[1280, 720], [390, 844]];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
-/** 找 Playwright：環境變數指定的目錄優先，其次從目前目錄與本檔目錄解析 playwright / playwright-core。找不到回 null。 */
-function loadPlaywright() {
-  const tries = [];
-  if (process.env.PLAYWRIGHT_MODULE) tries.push(() => createRequire(join(process.cwd(), 'x.js'))(resolve(process.env.PLAYWRIGHT_MODULE)));
-  for (const base of [join(process.cwd(), 'x.js'), join(HERE, 'x.js')]) for (const name of ['playwright', 'playwright-core']) tries.push(() => createRequire(base)(name));
-  for (const t of tries) { try { const m = t(); if (m && m.chromium) return m; } catch { /* 試下一個 */ } }
-  return null;
+/** npx 快取裡的 playwright / playwright-core 套件目錄，新的在前。 */
+function npxCandidates() {
+  const roots = [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'npm-cache', '_npx'), join(homedir(), '.npm', '_npx')].filter(Boolean);
+  const out = [];
+  for (const root of roots) {
+    let dirs = []; try { dirs = readdirSync(root); } catch { continue; }
+    for (const d of dirs) for (const name of ['playwright', 'playwright-core']) {
+      const dir = join(root, d, 'node_modules', name);
+      try { out.push({ dir, mtime: statSync(join(dir, 'package.json')).mtimeMs }); } catch { /* 這個快取沒有 */ }
+    }
+  }
+  return out.sort((a, b) => b.mtime - a.mtime).map((x) => x.dir);
 }
 
-/** 只服務 fixture 目錄的靜態伺服器；路徑跳出目錄一律 404。回傳 { server, base }。 */
-function serve() {
+/**
+ * 依序試每個 Playwright 來源，回傳第一個瀏覽器起得來的 { browser, from }；都不行回 { browser: null, tried }。
+ * 逐一試到能啟動為止：npx 快取裡常有版本對不上已下載瀏覽器的套件。
+ */
+async function launchBrowser() {
+  const loaders = [];
+  if (process.env.PLAYWRIGHT_MODULE) loaders.push([process.env.PLAYWRIGHT_MODULE, () => createRequire(join(process.cwd(), 'x.js'))(resolve(process.env.PLAYWRIGHT_MODULE))]);
+  for (const base of [process.cwd(), HERE]) for (const name of ['playwright', 'playwright-core']) loaders.push([`${name}（從 ${base} 解析）`, () => createRequire(join(base, 'x.js'))(name)]);
+  for (const dir of npxCandidates()) loaders.push([dir, () => createRequire(join(dir, 'x.js'))(dir)]);
+  const tried = [];
+  for (const [from, load] of loaders) {
+    let pw; try { pw = load(); } catch { continue; }
+    if (!pw || !pw.chromium) continue;
+    try { return { browser: await pw.chromium.launch(), from }; } catch (e) { tried.push(`${from}：${e.message.split('\n')[0]}`); }
+  }
+  return { browser: null, tried };
+}
+
+/** 只服務 fixture 目錄的靜態伺服器：編碼不合法回 400，跳出目錄、不存在或是目錄回 404，任何錯誤都不讓程序停掉。回傳 { server, base }。 */
+export function serve() {
   const server = createServer((req, res) => {
-    const p = normalize(join(FX, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
-    if (!p.startsWith(FX + sep) || !existsSync(p)) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': TYPES[extname(p)] || 'application/octet-stream' });
-    res.end(readFileSync(p));
+    try {
+      let rel; try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); res.end(); return; }
+      const p = normalize(join(FX, rel));
+      let ok = false; try { ok = p.startsWith(FX + sep) && statSync(p).isFile(); } catch { /* 不存在 */ }
+      if (!ok) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': TYPES[extname(p)] || 'application/octet-stream' });
+      res.end(readFileSync(p));
+    } catch { if (!res.headersSent) res.writeHead(500); res.end(); }
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, base: `http://127.0.0.1:${server.address().port}/` })));
 }
@@ -56,10 +87,18 @@ async function auditPage(browser, url, [width, height], src) {
 
 /** 主流程：回傳 exit code。 */
 async function main() {
-  const pw = loadPlaywright();
-  if (!pw) { console.log('SKIP  找不到 Playwright。裝法：npm i -D playwright（或設 PLAYWRIGHT_MODULE 指到已裝的 playwright / playwright-core 目錄）'); return 2; }
-  let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP  Chromium 起不來：${e.message.split('\n')[0]}（npx playwright install chromium）`); return 2; }
+  const { browser, from, tried } = await launchBrowser();
+  if (!browser) {
+    console.log('SKIP  找不到能啟動瀏覽器的 Playwright。');
+    for (const t of tried) console.log(`      試過 ${t}`);
+    console.log('      做法一：在任一目錄 npm i -D playwright && npx playwright install chromium，再從那裡執行本檔');
+    console.log('      做法二：已用過 npx playwright（或 Playwright MCP）的機器，npx 快取裡就有一份，指給本檔用：');
+    console.log('        Windows（Git Bash）：PLAYWRIGHT_MODULE="$(ls -d "$LOCALAPPDATA"/npm-cache/_npx/*/node_modules/playwright-core | head -1)" node scripts/page-audit-selftest.mjs');
+    console.log('        macOS / Linux：PLAYWRIGHT_MODULE="$(ls -d ~/.npm/_npx/*/node_modules/playwright-core | head -1)" node scripts/page-audit-selftest.mjs');
+    console.log('      瀏覽器版本對不上時換另一個快取目錄，或在該目錄執行 npx playwright install chromium');
+    return 2;
+  }
+  console.log(`Playwright：${from}`);
   const src = readFileSync(process.env.PAGE_AUDIT_SCRIPT ? resolve(process.env.PAGE_AUDIT_SCRIPT) : join(HERE, 'page-audit.js'), 'utf8');
   const expected = JSON.parse(readFileSync(join(FX, 'expected.json'), 'utf8'));
   const { server, base } = await serve();
@@ -76,6 +115,11 @@ async function main() {
       for (const t of expected.broken_targets || []) {
         if (!broken.results.some((r) => r.id === t.id && (String(r.target).includes(t.contains) || String(r.measured).includes(t.contains)))) bad.push(`${tag} broken.html 沒抓到 ${t.id}「${t.contains}」（${t.why}）`);
       }
+      for (const id of expected.broken_skipped || []) if (!broken.skipped.some((k) => k.id === id)) bad.push(`${tag} broken.html 的 skipped 沒列 ${id}（量不到的不能當及格）`);
+      for (const [name, r] of [['clean', clean], ['broken', broken]]) {
+        const ids = r.skipped.map((k) => k.id), dup = ids.filter((id, i) => ids.indexOf(id) !== i);
+        if (dup.length) bad.push(`${tag} ${name}.html 的 skipped 有重複 id：${[...new Set(dup)].join(', ')}`);
+      }
       if (clean.config_errors.length + broken.config_errors.length) bad.push(`${tag} 出現 config_errors：${[...clean.config_errors, ...broken.config_errors].join('；')}`);
       console.log(`${tag}  clean FAIL ${clean.summary.fail} / WARN ${clean.summary.warn}；broken FAIL ${broken.summary.fail} / WARN ${broken.summary.warn}、命中 ${got.length} 項`);
     }
@@ -86,4 +130,5 @@ async function main() {
   return 0;
 }
 
-main().then((code) => { process.exitCode = code; }, (e) => { console.error(e); process.exitCode = 1; });
+// 被 import 時（測伺服器）不跑主流程；Windows 上磁碟代號大小寫可能不同，比對前轉小寫
+if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) main().then((code) => { process.exitCode = code; }, (e) => { console.error(e); process.exitCode = 1; });
