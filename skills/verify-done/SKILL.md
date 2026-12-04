@@ -12,7 +12,7 @@ description: |
 2. **依 tier 跑驗證套餐**（§Verify 套餐；T0 不進本 skill——rules.md §Tier 表 T0 全跳，直接實作後進 finish-branch）。
 2.5 **跑 §漏網複查 的觸發判斷**（**全 tier 都跑**，成本是 1 個 `git diff`）。
 2.6 **寫 §安全依據**（T2+）。
-2.7 **跑 §寫死值掃描**（全 tier；本 branch 沒有畫面檔改動時腳本自己回「沒有畫面檔」，照樣記一行）。
+2.7 **跑 §寫死值掃描**（全 tier；本 branch 沒有畫面檔改動時腳本第一行印「寫死值掃描：沒有畫面檔（…），0 筆命中」、exit 0，照樣記 `ran: true, hits: 0`）。
 3. **每項 verify 印 command + output**（讓 user 看得到）。
 4. 全綠 → 交棒 request-review。
 5. 非綠 → 走 §verify 失敗處置。

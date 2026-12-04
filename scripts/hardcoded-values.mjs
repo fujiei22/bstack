@@ -101,12 +101,13 @@ const TEST_FILE = /\.(test|spec)\.|(^|\/)(__tests__|tests|e2e)\//;
 // 不是這個專案的介面：vendor 與產物（design-language §首次偵測 第 2 步）＋壓縮檔（§首次偵測 3a 也排除 .min.）
 const VENDOR = /(^|\/)(node_modules|dist|build|vendor|design-demos)\//;
 /**
- * 檔名是不是打包工具加的雜湊：Vite 是 8 字 base64url（`index-BGVj11vq.css`、`index-Dzc_OtC-.js`，至少 2 個大寫），
+ * 檔名是不是打包工具加的雜湊：Vite 是 8 字 base64url（`index-BGVj11vq.css`、`index-Dzc_OtC-.js`，至少 2 個大寫、且帶數字或 _ -——
+ * 只看大寫會把 `nav-MenuItem.js`、`app-HeroCard.css` 這種 PascalCase 元件名當成產物整檔不掃；沒有數字的真雜湊約四分之一，靠內容長度規則補），
  * webpack 是 8–20 字小寫十六進位（`main.3f2a9c1b.js`，至少 2 個數字）。`card-variant2.css` 這種正常檔名兩條都不中。
  */
 function hashedName(name) {
   const vite = name.match(/[.-]([A-Za-z0-9_-]{8})\.(js|mjs|cjs|css)$/);
-  if (vite && (vite[1].match(/[A-Z]/g) || []).length >= 2) return true;
+  if (vite && (vite[1].match(/[A-Z]/g) || []).length >= 2 && /[0-9_-]/.test(vite[1])) return true;
   const hex = name.match(/[.-]([0-9a-f]{8,20})\.(js|mjs|cjs|css)$/);
   return !!hex && (hex[1].match(/\d/g) || []).length >= 2 && /[a-f]/.test(hex[1]);
 }
@@ -150,18 +151,44 @@ export function judgeScreen(path, { rules, mapTypes = [], content = null, siblin
 /** 反引號裡的內容；沒有反引號就回整格（去空白）。 */
 const ticks = (cell) => { const m = [...cell.matchAll(/`([^`]+)`/g)].map((x) => x[1].trim()); return m.length ? m : [cell.trim()].filter((x) => x && x !== '—'); };
 
-/** glob（`**`、`*`、`{a,b}`、`?`）轉成整段比對的 RegExp。 */
+/**
+ * glob（`**`、`*`、`{a,b}`、`?`）轉成整段比對的 RegExp。大括號可巢狀、各段走同一套轉換（`{src/**,app/*.vue}`）；
+ * 沒有收尾的 `{` 當一般字元（地圖是人寫的，打錯一個括號不能讓掃描卡死或整支掛掉）。
+ */
 export function globToRe(glob) {
-  let s = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === '*' && glob[i + 1] === '*') { s += '.*'; i++; if (glob[i + 1] === '/') i++; }
-    else if (c === '*') s += '[^/]*';
-    else if (c === '?') s += '[^/]';
-    else if (c === '{') { const j = glob.indexOf('}', i); s += '(' + glob.slice(i + 1, j).split(',').map((x) => x.replace(/[.+^$()|[\]\\]/g, '\\$&')).join('|') + ')'; i = j; }
-    else s += c.replace(/[.+^$()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp('^' + s + '$');
+  const esc = (c) => c.replace(/[.+^$()|[\]\\{}]/g, '\\$&');
+  /** 找與 i 位置 `{` 配對的 `}`，順便記錄頂層逗號；沒有配對回 null。 */
+  const close = (g, i) => {
+    let depth = 0; const commas = [];
+    for (let k = i; k < g.length; k++) {
+      if (g[k] === '{') depth++;
+      else if (g[k] === '}') { depth--; if (depth === 0) return { end: k, commas }; }
+      else if (g[k] === ',' && depth === 1) commas.push(k);
+    }
+    return null;
+  };
+  const body = (g) => {
+    let s = '';
+    for (let i = 0; i < g.length; i++) {
+      const c = g[i];
+      if (c === '*' && g[i + 1] === '*') {
+        // `**/` 可以是零層目錄（`src/**/a.vue` 要比得到 `src/a.vue`）
+        if (g[i + 2] === '/') { s += '(?:.*/)?'; i += 2; } else { s += '.*'; i++; }
+      } else if (c === '*') s += '[^/]*';
+      else if (c === '?') s += '[^/]';
+      else if (c === '{') {
+        const m = close(g, i);
+        if (!m) { s += esc(c); continue; }
+        const cuts = [i, ...m.commas, m.end];
+        const parts = [];
+        for (let k = 0; k < cuts.length - 1; k++) parts.push(body(g.slice(cuts[k] + 1, cuts[k + 1])));
+        s += '(?:' + parts.join('|') + ')';
+        i = m.end;
+      } else s += esc(c);
+    }
+    return s;
+  };
+  return new RegExp('^' + body(glob) + '$');
 }
 
 /** 解析 design-map.md：區塊表（區塊 / 檔案範圍 globs / token 來源）與「本專案畫面檔類型」段。 */
@@ -434,17 +461,8 @@ const HERO_SEL = /hero|banner|masthead|splash|jumbotron|cover|landing|key-?visua
 // 這些屬性的值是網址或 id，裡面的 #abc 是錨點不是顏色
 const URLISH_ATTR = /(?:^|[\s(,{])(?:[:@]|v-bind:)?(href|src|srcset|id|for|action|formaction|xlink:href|to|target|name|aria-[\w-]+|data-[\w-]*(?:target|href|toggle|parent|id))\s*=\s*\{?\s*(["'`])[^"'`]*$/i;
 
-/** 一行（已遮罩）裡 pos 位置是不是在 CSS 宣告的「值」裡（不是選擇器）。 */
-function inCssValue(line, pos) {
-  const before = line.slice(0, pos);
-  const cut = Math.max(before.lastIndexOf(';'), before.lastIndexOf('{'), before.lastIndexOf('}'));
-  const seg = before.slice(cut + 1);
-  if (!seg.includes(':')) return false;
-  const after = line.slice(pos);
-  const brace = after.indexOf('{'), semi = after.indexOf(';'), close = after.indexOf('}');
-  if (brace >= 0 && (semi < 0 || brace < semi) && (close < 0 || brace < close) && after[brace - 1] !== '#') return false;
-  return !/url\(\s*['"]?[^)]*$/i.test(before);
-}
+/** 一行（已遮罩）裡 pos 位置之前是不是在 url( 裡（`url(#id)`、`url(a.svg#x)` 的 # 不是顏色）。 */
+const inUrl = (line, pos) => /url\(\s*['"]?[^)]*$/i.test(line.slice(0, pos));
 
 /** 非樣式脈絡（markup 屬性、程式字串）裡的 hex 算不算顏色：整個引號字串就是色值、引號字串裡像 CSS（`color:#fff`）、Tailwind `[#fff]`。 */
 function hexInCode(line, pos, len) {
@@ -478,9 +496,10 @@ export function scanContent(path, content, added, ctx) {
   for (const l of lines) { offsets.push(off); off += l.length + 1; }
   const rawLines = content.replace(/\r\n?/g, '\n').split('\n');
   // 每行開頭的「目前選擇器」與 @font-face 深度：逐字走一遍樣式脈絡的大括號
+  // Sass 插值 `#{…}` 的大括號不是規則塊：記深度、配對的 } 跳過（不然會把外層的 @font-face / hero 選擇器彈掉）
   const selAt = [], fontFaceAt = [];
   {
-    const stack = []; let buf = '';
+    const stack = []; let buf = '', interp = 0;
     for (let li = 0; li < lines.length; li++) {
       selAt.push(stack.length ? stack[stack.length - 1] : '');
       fontFaceAt.push(stack.some((s) => /@font-face/i.test(s)));
@@ -488,7 +507,10 @@ export function scanContent(path, content, added, ctx) {
       for (let i = 0; i < l.length; i++) {
         if (!css[base + i] && lang.mode !== 'css') { continue; }
         const c = l[i];
-        if (c === '{' && l[i - 1] !== '#') { stack.push(buf.trim()); buf = ''; }
+        if (c === '{' && l[i - 1] === '#') { interp++; buf += c; }
+        else if (c === '{' && interp) { interp++; buf += c; }
+        else if (c === '}' && interp) { interp--; buf += c; }
+        else if (c === '{') { stack.push(buf.trim()); buf = ''; }
         else if (c === '}') { stack.pop(); buf = ''; }
         else if (c === ';') buf = '';
         else buf += c;
@@ -496,6 +518,40 @@ export function scanContent(path, content, added, ctx) {
       buf += ' ';
     }
   }
+  /**
+   * 全文位置 g 是不是在 CSS 宣告的「值」裡（跨行判斷：`box-shadow:` 換行續寫、`--x:` 換行接色值）。
+   * 往回找到上一個 ; { }（不跨出樣式脈絡），中間要有冒號；往後到下一個 ; { } 之前不能先遇到 {（那是選擇器，`a:hover #id {`）。
+   * 縮排 Sass 沒有 ; 與大括號，換行就是宣告的邊界。回 {seg} 或 null；seg = 宣告開頭到 g 的文字（判斷是不是在定義變數用）。
+   */
+  const inStyle = (k) => lang.mode === 'css' || css[k] === 1;
+  /** 從全文位置 g 起連續樣式脈絡的結尾：style="…" 是屬性值結尾、<style> 是塊結尾、樣式檔是檔尾。 */
+  const styleEnd = (g) => { if (lang.mode === 'css') return text.length; let k = g; while (k < text.length && css[k] === 1) k++; return k; };
+  const stops = lang.indented ? ';{}\n' : ';{}';
+  const declAt = (g) => {
+    // 往回：Sass 插值 #{…} 的大括號不是規則邊界，整段跳過
+    let a = g - 1;
+    for (; a >= 0 && inStyle(a); a--) {
+      const c = text[a];
+      if (c === '}') {
+        let d = 0, b = a;
+        for (; b >= 0; b--) { if (text[b] === '}') d++; else if (text[b] === '{' && --d === 0) break; }
+        if (b > 0 && text[b - 1] === '#') { a = b - 1; continue; }
+        break;
+      }
+      if (stops.includes(c)) break;
+    }
+    const seg = text.slice(a + 1, g);
+    if (!seg.includes(':')) return null;
+    // 往後：到宣告結束前先遇到規則的 { 就是選擇器
+    let interp = 0;
+    for (let k = g; k < text.length && inStyle(k); k++) {
+      const c = text[k];
+      if (c === '{') { if (text[k - 1] === '#' || interp) { interp++; continue; } return null; }
+      if (c === '}' && interp) { interp--; continue; }
+      if (c === ';' || c === '}' || (lang.indented && c === '\n')) break;
+    }
+    return { seg };
+  };
   // 這個檔沒有任何 token 來源（地圖沒涵蓋、也沒給 --tokens）：檔內自己用 --x / $x / @x 定義的變數就是它的 token——
   // 不報這些定義，並拿來當建議。實測一個 Laravel 專案的獨立文件頁與後台 Blade 頁各自在 :root 定義整套色票，
   // 照「token 檔以外定義變數」報會有 114 筆，全是該頁自己的 token。只抽 CSS 變數（假檔名 .css），不抽 JS 物件屬性：
@@ -513,7 +569,8 @@ export function scanContent(path, content, added, ctx) {
     const isCss = (i) => lang.mode === 'css' || css[offsets[li] + i] === 1;
     const selector = (i) => { const b = line.slice(0, i); const k = b.lastIndexOf('{'); return k >= 0 ? b.slice(0, k).split(/[;}]/).pop().trim() : selAt[li]; };
     // 這個值是在定義變數嗎：同一個宣告裡，冒號左邊是 --x / $x / @x
-    const varDef = (i) => /(?:^|[;{\s])(--[\w-]+|\$[\w-]+|@[\w-]+)\s*:[^;:{}]*$/.test(line.slice(0, i));
+    const varDef = (i) => { const d = declAt(offsets[li] + i); return !!d && /(?:^|[;{\s])(--[\w-]+|\$[\w-]+|@[\w-]+)\s*:[^;:{}]*$/.test(' ' + d.seg); };
+    const inCssValue = (_line, i) => !!declAt(offsets[li] + i) && !inUrl(line, i);
 
     // 色值
     const colorHit = (i, value, rgba) => {
@@ -569,7 +626,7 @@ export function scanContent(path, content, added, ctx) {
       if (!isCss(m.index) && !m[2]) continue;
       const n = parseFloat(m[4]), sel = selector(m.index), hero = HERO_SEL.test(sel);
       if (!hero && n < 90) continue;
-      if (isCss(m.index) && overriddenByDvh(text, offsets[li] + m.index, `${m[1] || ''}height`)) continue;
+      if (isCss(m.index) && overriddenByDvh(text, offsets[li] + m.index, `${m[1] || ''}height`, styleEnd(offsets[li] + m.index))) continue;
       add(li, m.index, 'vh', `${m[1] || ''}height: ${m[3].trim()}`,
         hero ? `hero（${sel.slice(0, 40)}）用 vh：手機網址列伸縮時底部會被遮住或跳動` : '滿版高度用 vh：手機網址列會遮住底部',
         '改 `100dvh`（要相容舊瀏覽器就先寫 vh、下一行再寫 dvh 蓋過）');
@@ -580,9 +637,9 @@ export function scanContent(path, content, added, ctx) {
 }
 
 /** vh 宣告之後、同一個規則塊結束前，有沒有同屬性改用 dvh / svh / lvh 覆寫（相容舊瀏覽器的寫法，不報）。 */
-function overriddenByDvh(text, pos, prop) {
-  let depth = 0, end = text.length;
-  for (let i = pos; i < text.length; i++) { if (text[i] === '{') depth++; else if (text[i] === '}') { if (depth === 0) { end = i; break; } depth--; } }
+function overriddenByDvh(text, pos, prop, limit = text.length) {
+  let depth = 0, end = limit;
+  for (let i = pos; i < limit; i++) { if (text[i] === '{') depth++; else if (text[i] === '}') { if (depth === 0) { end = i; break; } depth--; } }
   const re = new RegExp(`(^|[;{\\s])${prop}\\s*:\\s*[^;}]*\\d[ds]vh\\b|(^|[;{\\s])${prop}\\s*:\\s*[^;}]*\\dlvh\\b`, 'i');
   const rest = text.slice(pos, end);
   const first = rest.indexOf(';');
@@ -594,9 +651,18 @@ function overriddenByDvh(text, pos, prop) {
 /** 解析 unified diff：回 [{path, added:Set<行號>, lines:Map<行號, 內容>}]（lines 只有 hunk 裡看得到的新側行）。 */
 export function parseDiff(diffText) {
   const files = [];
-  let cur = null, newLine = 0;
+  // hunk 裡的行以 + - 空白 開頭，內容本身可能是「++ x」「-- x」，加上前綴就長得跟檔頭一樣；
+  // 所以照 @@ 標的行數數完才回到檔頭狀態，檔頭狀態才認 diff --git / --- / +++
+  let cur = null, newLine = 0, oldLeft = 0, newLeft = 0;
   const unq = (p) => (p.startsWith('"') ? JSON.parse(p) : p);
   for (const raw of diffText.split(/\r?\n/)) {
+    if (oldLeft > 0 || newLeft > 0) {
+      if (raw.startsWith('\\')) continue;   // \ No newline at end of file
+      if (raw.startsWith('+')) { cur.added.add(newLine); cur.lines.set(newLine, raw.slice(1)); newLine++; newLeft--; }
+      else if (raw.startsWith('-')) oldLeft--;
+      else { cur.lines.set(newLine, raw.startsWith(' ') ? raw.slice(1) : raw); newLine++; newLeft--; oldLeft--; }
+      continue;
+    }
     if (raw.startsWith('diff --git ')) { cur = null; continue; }
     if (raw.startsWith('+++ ')) {
       const p = unq(raw.slice(4).replace(/\t.*$/, ''));
@@ -605,12 +671,8 @@ export function parseDiff(diffText) {
       continue;
     }
     if (raw.startsWith('--- ')) continue;
-    const h = raw.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
-    if (h) { newLine = Number(h[1]); continue; }
-    if (!cur || !newLine) continue;
-    if (raw.startsWith('+')) { cur.added.add(newLine); cur.lines.set(newLine, raw.slice(1)); newLine++; }
-    else if (raw.startsWith(' ')) { cur.lines.set(newLine, raw.slice(1)); newLine++; }
-    else if (raw === '') { cur.lines.set(newLine, ''); newLine++; }
+    const h = raw.match(/^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+    if (h && cur) { oldLeft = h[1] == null ? 1 : Number(h[1]); newLine = Number(h[2]); newLeft = h[3] == null ? 1 : Number(h[3]); continue; }
   }
   return files.filter((f) => f.added.size);
 }
@@ -691,13 +753,14 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
   try { rules = loadScreenRules(); } catch (e) { return { code: 2, out: `讀不到畫面檔判斷規則：${e.message}` }; }
 
   let root = cwd, git = null, headRef = null, items = [];
-  const notes = [];
+  const notes = [], unreadable = [];
   if (!o.files && !o.diff) {
     try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
     catch { return { code: 2, out: '不是 git repo（或 git 不在 PATH）；不在 repo 裡請用 --diff 或 --files' }; }
     git = gitIn(root);
   }
-  const readAt = (p) => (headRef && git ? (() => { try { return git('show', `${headRef}:${p}`); } catch { return null; } })() : readMaybe(join(root, p)));
+  // 用 cat-file blob 不用 show：show 遇到子模組（gitlink）會印出那個 commit，被當成檔案內容掃
+  const readAt = (p) => (headRef && git ? (() => { try { return git('cat-file', 'blob', `${headRef}:${p}`); } catch { return null; } })() : readMaybe(join(root, p)));
 
   // 地圖與 token 檔（range 模式從 head 讀，跟被掃的內容同一個版本）
   try {
@@ -711,7 +774,8 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
   const mapRel = o.map || 'docs/reference/design-map.md';
   const mapText = o.map ? readMaybe(join(root, o.map)) ?? readMaybe(o.map) : readAt(mapRel);
   if (o.map && mapText == null) return { code: 2, out: `--map 指定的 ${o.map} 讀不到` };
-  const map = parseMap(mapText);
+  let map;
+  try { map = parseMap(mapText); } catch (e) { return { code: 2, out: `設計地圖 ${mapRel} 解析失敗：${e.message}` }; }
   const tokenFiles = {};
   for (const r of map.regions) for (const f of r.tokenFiles) {
     const t = readAt(f);
@@ -750,13 +814,15 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
       args = [o.range];
     }
     let diff;
-    try { diff = git('diff', '-U0', '--no-color', '--no-ext-diff', '--diff-filter=AMR', '-M', ...args, '--'); }
+    // 前綴寫死：使用者設了 diff.mnemonicPrefix（w/ i/ c/）或 diff.noprefix 時，parseDiff 剝 b/ 會剝錯、讀不到檔
+    try { diff = git('diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--diff-filter=AMR', '-M', ...args, '--'); }
     catch (e) { return { code: 2, out: `git diff 失敗：${(e.stderr || e.message || '').toString().split('\n')[0]}` }; }
     for (const f of parseDiff(diff)) {
       const content = readAt(f.path);
-      if (content == null) continue;
+      if (content == null) { unreadable.push(f.path); continue; }
       items.push({ path: f.path, content, added: f.added });
     }
+    if (unreadable.length) notes.push(`diff 裡有 ${unreadable.length} 個檔讀不到內容、沒有掃（子模組、型別改變或路徑對不上；見 skipped）`);
     if (!headRef && o.untracked) {
       for (const p of git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean)) {
         const t = readMaybe(join(root, p));
@@ -791,6 +857,7 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     } catch { /* 舊版 git 沒有 --stdin 時不略過，寧可多報 */ }
   }
   const res = scanFiles(items, { rules, map, tokenFiles, extraTokens, ignore: o.ignore, tokenPathList, skillDir, siblings, vendored, explicit: !!o.files });
+  for (const p of unreadable) res.skipped.push({ file: p, why: '讀不到檔案內容（子模組 / 型別改變 / 路徑對不上），沒有掃' });
   const allTokens = [...extraTokens, ...Object.values(tokenFiles).flat()];
   const summary = {
     ok: res.hits.length === 0,
@@ -807,7 +874,9 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
 function format(s) {
   const L = [];
   const tk = s.tokens.files.length ? `token 檔 ${s.tokens.files.join('、')}（色值 ${s.tokens.colors} 個、字型 ${s.tokens.fonts} 個）` : '沒有 token 檔（沒地圖也沒給 --tokens），建議欄留空';
-  L.push(`寫死值掃描：${s.hits.length} 筆命中；掃了 ${s.scanned.length} 個畫面檔的新增行；${tk}`);
+  L.push(s.scanned.length
+    ? `寫死值掃描：${s.hits.length} 筆命中；掃了 ${s.scanned.length} 個畫面檔的新增行；${tk}`
+    : `寫死值掃描：沒有畫面檔（改動的 ${s.skipped.length} 個檔都不是畫面檔或被略過），0 筆命中`);
   if (s.hits.length) {
     // 命中多時先看分布：同一個值重複出現幾十次，通常是同一個決定（該補 token 或該區慣例），不是幾十個問題
     const byKind = {};

@@ -1179,6 +1179,9 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   for (const [k, text] of Object.entries(wired)) if (!text) bad.push(`找不到 ${k} 這節`); else if (!text.includes('hardcoded-values.mjs')) bad.push(`${k} 沒寫 hardcoded-values.mjs（接線斷了：這一關不會跑掃描）`);
   if (!/^\s+hardcoded_values: \{ran: /m.test(section2(vdMd, /^## §hand-off state[^\n]*\n/m))) bad.push('verify-done §hand-off state 缺 verify_results.hardcoded_values');
   if (!fbMd.includes('state.verify_results.hardcoded_values')) bad.push('finish-branch PR 模板沒讀 state.verify_results.hardcoded_values');
+  // verify-done 寫的「沒有畫面檔」那句要真的是腳本會印的字（第 3 批審查：文件寫一句、腳本印另一句，照文件判讀的人對不上）
+  const NO_SCREEN = '寫死值掃描：沒有畫面檔';
+  if (!vdMd.includes(NO_SCREEN) || !(exists(hv) && rd(hv).includes(NO_SCREEN))) bad.push(`verify-done 與 hardcoded-values.mjs 要寫同一句「${NO_SCREEN}」`);
   // P26c
   // 範本在 fence 裡、自己帶 `## 設計意圖` 等標題，section2 會在第一個就截斷；改取到下一個 `## §` 標題為止
   const recipe = (dlMd.match(/^## §設計配方[^\n]*\n([\s\S]*?)(?=^## §)/m) || ['', ''])[1];

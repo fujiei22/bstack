@@ -34,7 +34,7 @@ function check(name, ok, detail = '') {
 
 /** 跑 CLI，回 {code, out, json}（加了 --json 時解析 stdout）。 */
 function cli(args, cwd) {
-  const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', timeout: 60000 });
   let json = null;
   if (args.includes('--json')) { try { json = JSON.parse(r.stdout); } catch { /* 留 null，下面比對會紅 */ } }
   return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), json };
@@ -133,14 +133,84 @@ function sameHits(label, hits, want) {
   // 同一行同一個值出現兩次只報一筆；不同值各報一筆
   const dd = M.scanContent('a.css', '.x { background-image: linear-gradient(#262223, #262223), linear-gradient(#3a8dff, #41b8b8); }\n', new Set([1]), { tokens: [] });
   check('同一行同種同值只報一筆、不同值各報', dd.length === 3, JSON.stringify(dd.map((h) => h.value)));
+
+  // ── 第 3 批審查退回的回歸案例（每項正反兩面）──
+  // R1 glob：沒收尾的 { 不能卡死（舊版 indexOf 回 -1 → 無限迴圈，要在子程序裡跑、設逾時）；大括號裡的 ** / * 照轉；可巢狀
+  const hang = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `const M = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); const r = M.globToRe('src/{a'); console.log(r.test('src/{a') ? 'ok' : 'nomatch');`], { encoding: 'utf8', timeout: 10000 });
+  check('R1 globToRe：沒收尾的 { 當一般字元，10 秒內結束且比得到字面路徑', hang.status === 0 && /ok/.test(hang.stdout || ''), `status=${hang.status} signal=${hang.signal} ${String(hang.stderr || '').split('\n')[0]}`);
+  let gb = [];
+  try {
+    const g1 = M.globToRe('{src/**,app/*.vue}');
+    if (!g1.test('src/a/b.css') || !g1.test('app/x.vue') || g1.test('app/a/x.vue') || g1.test('lib/x.vue')) gb.push('{src/**,app/*.vue} 比對錯');
+    const g2 = M.globToRe('{src,lib}/{a,b}/*.css');
+    if (!g2.test('lib/b/x.css') || g2.test('lib/c/x.css') || g2.test('lib/b/c/x.css')) gb.push('巢狀相鄰大括號比對錯');
+    const g3 = M.globToRe('src/**/*.vue');
+    if (!g3.test('src/a.vue') || !g3.test('src/a/b/c.vue') || g3.test('srcx/a.vue') || g3.test('src/a.vuex')) gb.push('src/**/*.vue：零層與多層目錄都要比得到、別的目錄不行');
+    const g4 = M.globToRe('a.{css,scss}');
+    if (!g4.test('a.scss') || g4.test('aXcss')) gb.push('大括號裡的 . 要跳脫');
+  } catch (e) { gb.push(`丟錯：${e.message}`); }
+  check('R1 globToRe：大括號各段走同一套轉換（**、*、. 跳脫）、可巢狀；原本的 ** / * 行為不變', gb.length === 0, gb.join('；'));
+
+  // R8 parseDiff：新增行內容以「++ 」開頭時變成「+++ 」，不能被當成新檔頭；不是 git 產的多檔 unified diff 照樣分得開
+  const pd = M.parseDiff(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -0,0 +1,3 @@', '+.a{color:#ff0000}', '+++ 這行內容是 ++ 開頭', '+.b{color:#00ff00}', ''].join('\n'));
+  const pdOk = pd.length === 1 && pd[0].path === 'a.css' && [...pd[0].added].join(',') === '1,2,3';
+  const pd2 = M.parseDiff(['--- a/x.css', '+++ b/x.css', '@@ -1,2 +1,2 @@', ' .k{}', '--- 被刪的一行內容是 -- 開頭', '+.n{color:#123456}', '--- a/y.css', '+++ b/y.css', '@@ -0,0 +1 @@', '+.y{color:#654321}', ''].join('\n'));
+  const pd2Ok = pd2.map((f) => `${f.path}:${[...f.added].join(',')}`).join(' ') === 'x.css:2 y.css:1';
+  check('R8 parseDiff：hunk 裡的「+++ 」「--- 」是內容不是檔頭；沒有 diff --git 的多檔 diff 照樣分開', pdOk && pd2Ok, JSON.stringify({ pd: pd.map((f) => [f.path, [...f.added]]), pd2: pd2.map((f) => [f.path, [...f.added]]) }));
+
+  // R3 Sass 插值 #{…}：配對的 } 不能把外層的 @font-face / hero 選擇器彈掉
+  const si = M.scanContent('a.scss', ['@font-face {', '  font-family: "X#{$v}";', '  font-family: "Brand", serif;', '}', '.hero {', '  width: calc(#{$w} * 1px);', '  height: 60vh;', '}', '.plain {', '  margin: #{$m};', '  height: 60vh;', '  font-family: "Other", serif;', '}'].join('\n'),
+    new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]), { tokens: [{ name: '--t', ref: 'var(--t)', value: '#000', rgba: [0, 0, 0, 1], font: null }] });
+  const siKinds = si.map((h) => `${h.line}:${h.kind}`).join(' ');
+  check('R3 Sass #{…}：@font-face 裡的字型不報、.hero 裡的 60vh 照報；非 hero 的 60vh 不報、一般規則的寫死字型照報', siKinds === '7:vh 12:font', siKinds);
+
+  // R4 宣告值換行續寫：續行裡的色值照報；選擇器（含換行的 a:hover\n #id）不報；--x: 換行接色值算定義變數
+  const tk1 = [{ name: '--t', ref: 'var(--t)', value: '#000', rgba: [0, 0, 0, 1], font: null }];
+  const ml = M.scanContent('a.css', ['.card {', '  box-shadow: 0 1px 2px', '    #ff0000,', '    0 0 0 1px rgba(1, 2, 3, 0.5);', '  background: linear-gradient(', '    #00ff00,', '    #0000ff', '  );', '  --brand:', '    #123456;', '}', '#main {', '  color: var(--x);', '}', 'a:hover', '  #id { color: inherit; }', '.z { color: #abcdef }'].join('\n'),
+    new Set(Array.from({ length: 17 }, (_, i) => i + 1)), { tokens: tk1 });
+  const mlGot = ml.map((h) => `${h.line}:${h.kind}:${h.value}`).join(' ');
+  const mlWant = '3:color-literal:#ff0000 4:color-literal:rgba(1, 2, 3, 0.5) 6:color-literal:#00ff00 7:color-literal:#0000ff 10:color-var-def:#123456 17:color-literal:#abcdef';
+  check('R4 多行宣告值：box-shadow / gradient 續行與 --x: 換行的色值都報；#main、換行後的 #id 選擇器不報', mlGot === mlWant, mlGot);
+  const sa = M.scanContent('a.sass', ['.a', '  color: #ff0000', '#nav', '  border: 1px solid #00ff00'].join('\n'), new Set([1, 2, 3, 4]), { tokens: tk1 });
+  check('R4 縮排 Sass：每行各自是宣告，#nav 選擇器不報', sa.map((h) => h.value).join(' ') === '#ff0000 #00ff00', JSON.stringify(sa.map((h) => h.value)));
+  const sty = M.scanContent('a.html', ['<style>', '.a {', '  box-shadow: 0 0 1px', '    #ff0000;', '}', '</style>', '<p>#00ff00 不是樣式</p>'].join('\n'), new Set([1, 2, 3, 4, 5, 6, 7]), { tokens: tk1 });
+  check('R4 <style> 裡的續行照報；<style> 外的文字不算樣式', sty.map((h) => h.value).join(' ') === '#ff0000', JSON.stringify(sty.map((h) => h.value)));
+
+  // R5 雜湊檔名：PascalCase 元件名不是 Vite 雜湊；真的雜湊照略過（上面 isBuiltArtifact 那組也還在）
+  const hn = [['nav-MenuItem.js', false], ['app-HeroCard.css', false], ['use-DataGrid.js', false], ['index-BGVj11vq.css', true], ['index-Dzc_OtC-.js', true], ['vendor-C3xY9aQz.js', true]];
+  const hb = hn.filter(([n, want]) => M.isBuiltArtifact(n, null) !== want).map(([n, want]) => `${n} 應為 ${want}`);
+  check('R5 雜湊檔名：nav-MenuItem / app-HeroCard / use-DataGrid 照掃；index-BGVj11vq 等真雜湊照略過', hb.length === 0, hb.join('；'));
+
+  // R6 style 屬性裡的 vh 只看屬性值本身：後面不相干的 dvh 規則不能豁免它；屬性值內自己有 dvh 覆寫照樣不報；<style> 塊內的覆寫照樣不報
+  const sv6 = M.scanContent('a.html', ['<div style="min-height: 100vh">a</div>', '<div style="min-height: 100vh; min-height: 100dvh">b</div>', '<style>.x { min-height: 100vh; min-height: 100dvh; }</style>'].join('\n'), new Set([1, 2, 3]), { tokens: tk1 });
+  check('R6 style 屬性的 vh：第 1 行照報；第 2 行屬性內覆寫、第 3 行規則塊內覆寫都不報', sv6.map((h) => `${h.line}:${h.kind}`).join(' ') === '1:vh', JSON.stringify(sv6.map((h) => [h.line, h.kind])));
 }
 
 // ── 2. 臨時 git repo，四種模式 ─────────────────────────────────────────────
 const tmp = mkdtempSync(join(tmpdir(), 'bstack-hv-'));
 const repo = join(tmp, 'repo');
 mkdirSync(repo);
+// 臨時 repo 的 git 一律關掉簽章與 hooks：貢獻者全域設了 commit.gpgsign 或 core.hooksPath 時，commit 會要密碼或被 hook 擋，selftest 與契約 P26 跟著變紅
+const NO_HOOKS = join(tmp, 'no-hooks');
+mkdirSync(NO_HOOKS);
+/** 在 cwd 跑 git（關簽章、關 hooks、固定作者與換行）；env 可覆寫（測惡意全域設定用）。 */
+const gitAt = (cwd, env) => (...a) => execFileSync('git', ['-c', 'user.name=selftest', '-c', 'user.email=selftest@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', `core.hooksPath=${NO_HOOKS}`, ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: env || process.env });
 try {
-  const git = (...a) => execFileSync('git', ['-c', 'user.name=selftest', '-c', 'user.email=selftest@example.invalid', '-c', 'core.autocrlf=false', ...a], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  // R7：全域設定要求簽章、hooksPath 指到一定失敗的 pre-commit，包裝過的 git 照樣 commit 得了
+  {
+    const hostile = join(tmp, 'hostile');
+    mkdirSync(join(hostile, 'hooks'), { recursive: true });
+    writeFileSync(join(hostile, 'hooks', 'pre-commit'), '#!/bin/sh\necho blocked-by-hook >&2\nexit 1\n', { mode: 0o755 });
+    writeFileSync(join(hostile, 'gitconfig'), `[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = ${join(hostile, 'no-such-gpg').replace(/\\/g, '/')}\n[core]\n\thooksPath = ${join(hostile, 'hooks').replace(/\\/g, '/')}\n`);
+    const r7dir = join(tmp, 'r7');
+    mkdirSync(r7dir);
+    const g7 = gitAt(r7dir, { ...process.env, GIT_CONFIG_GLOBAL: join(hostile, 'gitconfig') });
+    let r7 = 'ok';
+    try { g7('init', '-q'); writeFileSync(join(r7dir, 'a.css'), '.a{}\n'); g7('add', '-A'); g7('commit', '-q', '-m', 'x'); } catch (e) { r7 = String(e.stderr || e.message).split('\n')[0]; }
+    check('R7 臨時 repo 的 commit 不受全域 commit.gpgsign / core.hooksPath 影響', r7 === 'ok', r7);
+  }
+  const git = gitAt(repo);
   git('init', '-q');
   git('config', 'core.autocrlf', 'false');
   cpSync(join(FX, 'base'), repo, { recursive: true });
@@ -192,6 +262,47 @@ try {
   sameHits('--files 沒給 token 檔（precedent=false）：版內 :root 就是它的 token，只報沒經過變數的色值', r10.json?.hits, [
     { file: 'docs/work/feat/x/design-demos/table-first.html', kind: 'color-literal', value: '#ffffff', at: '.btn' },
   ]);
+
+  // R2：使用者設了 diff.mnemonicPrefix / diff.noprefix，路徑前綴不同，結果要跟預設一樣
+  for (const [k, v] of [['diff.mnemonicPrefix', 'true'], ['diff.noprefix', 'true']]) {
+    git('config', k, v);
+    sameHits(`R2 ${k}=${v}：a..b 結果與預設相同`, cli(['HEAD~1..HEAD', '--json'], repo).json?.hits, expected.range_hits);
+    sameHits(`R2 ${k}=${v}：<base> 模式（含未追蹤檔）結果與預設相同`, cli(['HEAD~1', '--json'], repo).json?.hits, [...expected.range_hits, ...expected.untracked_hits]);
+    git('config', '--unset', k);
+  }
+
+  // R1（CLI）：地圖的檔案範圍寫成 {a/**,b/**} 或有打錯的大括號，掃描照常結束、區塊對得上，不 exit 1 冒充命中
+  {
+    const r1dir = join(tmp, 'r1');
+    mkdirSync(join(r1dir, 'docs', 'reference'), { recursive: true });
+    mkdirSync(join(r1dir, 'src'), { recursive: true });
+    const g1 = gitAt(r1dir);
+    g1('init', '-q');
+    writeFileSync(join(r1dir, 'src', 'tokens.css'), ':root { --c-red: #ff0000; }\n');
+    writeFileSync(join(r1dir, 'docs', 'reference', 'design-map.md'), '# 設計語言區塊地圖\n\n| 區塊 | 檔案範圍 | 選擇器範圍 | token 來源 | dark 機制 | 框架 | CSS 方案 |\n|---|---|---|---|---|---|---|\n| 前台 | `{src/**,web/**}` | — | `src/tokens.css` | 無 | 無 | 純 CSS |\n| 壞的 | `old/{a` | — | `src/tokens.css` | 無 | 無 | 純 CSS |\n');
+    g1('add', '-A'); g1('commit', '-q', '-m', 'base');
+    writeFileSync(join(r1dir, 'src', 'a.css'), '.a { color: #ff0000; }\n');
+    const rr = cli(['--json'], r1dir);
+    const h = rr.json?.hits || [];
+    check('R1 CLI：地圖用 {src/**,web/**} 與打錯的 {，照常掃完、exit 1 且建議取到該區 token', rr.code === 1 && h.length === 1 && /var\(--c-red\)/.test(h[0].suggest || '') && (rr.json?.scanned || [])[0]?.region === '前台',
+      `code=${rr.code} ${rr.out.slice(0, 300)}`);
+  }
+
+  // R2：diff 裡有、卻讀不到內容的檔（例：gitlink）要列進略過並說明，不能靜默消失
+  {
+    const sha = git('rev-parse', 'HEAD').trim();
+    git('update-index', '--add', '--cacheinfo', `160000,${sha},src/sub.css`);
+    git('commit', '-q', '-m', 'gitlink');
+    const rg = cli(['HEAD~1..HEAD', '--json'], repo);
+    const sk = (rg.json?.skipped || []).find((x) => x.file === 'src/sub.css');
+    check('R2 讀不到內容的檔列進 skipped（原因含「讀不到」），並在注意事項提一筆', !!sk && /讀不到/.test(sk.why) && (rg.json?.notes || []).some((n) => /讀不到/.test(n)), JSON.stringify({ sk, notes: rg.json?.notes }));
+    git('reset', '-q', '--hard', 'HEAD~1');
+  }
+
+  // R9：沒有畫面檔可掃時，可讀輸出明說「沒有畫面檔」（verify-done 照這句寫）；有畫面檔時不出現
+  const r9a = cli(['--files', 'README.md'], repo);
+  const r9b = cli(['--files', 'src/components/Card.vue'], repo);
+  check('R9 掃了 0 個畫面檔時輸出含「沒有畫面檔」、exit 0；有畫面檔時不含', r9a.code === 0 && r9a.out.includes('沒有畫面檔') && !r9b.out.includes('沒有畫面檔'), r9a.out.slice(0, 200));
 
   const r8 = cli(['HEAD~1..HEAD'], repo);
   check('可讀輸出：每筆有 檔:行、為什麼、原文，結尾有判讀提醒', /src\/components\/Card\.vue:\d+ {2}\[/.test(r8.out) && r8.out.includes('為什麼：') && r8.out.includes('原文：') && r8.out.includes('命中不一定錯'), r8.out.slice(0, 400));
