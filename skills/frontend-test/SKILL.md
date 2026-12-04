@@ -29,7 +29,7 @@ verify-done 的「UI / browser e2e」子流程，**Mode A 架構**：規劃 / us
 4. **解析 `<branch-name>`**（§branch-name fallback 鏈）、建 `docs/work/<branch-name>/test-reports/<YYYYMMDD-HHmm>/screenshots/`。
 5. **規劃測試矩陣 table**（含 scenario / viewport / steps / expected 4 欄）。
 6. **Spawn `frontend-e2e-runner` agent**（見 §Dispatch）。
-7. **收 agent summary**（M PASS / F FAIL / I INCONCLUSIVE + report.md path + 每個 scenario 的 Visual review 與找毛病結果），照 §證據分級 整理成 `evidence` 欄位。
+7. **收 agent summary**（M PASS / F FAIL / I INCONCLUSIVE + report.md path + 每個 scenario 的 Visual review 與找毛病結果），照 §證據分級 整理成 `evidence` 欄位；`visual_review` 的合併規則見該節。
 8. **Path 展開**：agent 回的相對路徑（如 `screenshots/login-step3.png`）→ repo-relative（如 `docs/work/<branch-name>/test-reports/<ts>/screenshots/login-step3.png`），寫進 hand-off state。
 9. **處置 §Result handling**（8a-8d 分支）。
 10. 寫 hand-off state、交回 verify-done。
@@ -105,11 +105,12 @@ Agent:
 8a. 全 PASS（無 FAIL / INCONCLUSIVE）→ 直接 hand-off
 headless 時 8b-8d 一律 B 類 `frontend-test/fail`（`headless-mode`）。
 8b. 有 FAIL（不論是否同時有 INCONCLUSIVE）→ AskUserQuestion：
-      1. retry（單純偶發 / async race、補 wait 條件重跑）
-      2. adjust + retry（AI 提具體 fix：補 selector / wait / viewport / 改 spec）
-      3. rollback（回前一 commit、放棄此次前端改動）
-      4. 回 execute-plan 改實作
-      5. escalate（user 接手）
+      1. retry（單純偶發 / async race、原樣重跑）
+      2. adjust + retry（**只限**補 wait 條件、修過時的 selector——元素還在、只是寫法變了；不動 viewport / expected / 矩陣）
+      3. 改檢查標準，需 user 判斷（改 viewport、改 expected、拿掉 scenario、加豁免；AI 列出改前 / 改後與理由。依 §證據分級 這是「改檢查器」，只有 user 選這項才能做）
+      4. rollback（回前一 commit、放棄此次前端改動）
+      5. 回 execute-plan 改實作
+      6. escalate（user 接手）
 8c. 僅 INCONCLUSIVE（無 FAIL）→ AskUserQuestion（**純環境問題**處置）：
       1. retry（等 dev server 起 / 重跑）
       2. 跳該 scenario、其餘照常 hand-off
@@ -137,12 +138,14 @@ PASS 只代表「矩陣裡的斷言過了」，不代表畫面沒問題。回報
 
 **`visual_review` 只能是 `not_requested / passed / failed / skipped`**：`passed` / `failed` 必須寫是誰看的（`model` / `human`）並附找毛病結果；沒開圖就是 `skipped`（附原因）或 `not_requested`，**不准寫 `passed`**。**沒跑到的檢查不算通過**——`skipped` 照實進 PR body。
 
+**多個 scenario 合併成一個 `visual_review`**：任一 `failed` → `failed`；否則任一 `skipped` → `skipped`，`visual_note` 列出是哪幾個 scenario 與原因；全部 `passed` → `passed`；矩陣本來就沒要求目視 → `not_requested`。`visual_reviewer` 取實際看圖的一方，混合時寫 `human`（有人看過的那幾張另在 `visual_note` 註明）。
+
 > 為什麼：「截圖存在」常被講成「看過沒問題」，「斷言全過」常被講成「畫面正常」。四件事成本不同、抓得到的問題也不同；混在一起寫，reviewer 以為有人看過，其實沒有。
 
-**禁止為過關而改**：為了讓檢查變綠而做下列任何一件，等於造假——藏溢出（在 `body` 或容器加 `overflow: hidden` 蓋掉橫捲）、裁內容（截斷、`display: none`、刪文字）、把字縮到可讀性底線以下、刪元素、改檢查器（放寬斷言、改 expected、從矩陣拿掉失敗的 scenario、換 viewport 避開）、讓頁面偵測無頭瀏覽器或測試環境走另一條路。只有兩條路：修真正的原因，或照實回報缺口。
+**禁止為過關而改**：為了讓檢查變綠而做下列任何一件，等於造假——藏溢出（在 `body` 或內容容器加 `overflow: hidden` / `clip` 蓋掉橫捲；唯一例外是 design-direction `references/motion.md` §4 寫的動畫起點裁切）、裁內容（截斷、`display: none`、刪文字）、把字縮到可讀性底線以下、刪元素、改檢查器（放寬斷言、改 expected、從矩陣拿掉失敗的 scenario、換 viewport 避開）、讓頁面偵測無頭瀏覽器或測試環境走另一條路。只有兩條路：修真正的原因，或照實回報缺口。
 > 為什麼：檢查過了但畫面還是壞的，比檢查沒過更糟——後面不會再有人看。
 
-**修正輪數上限**：同一個 FAIL（或同一個目視毛病）AI 自己修最多 **2 輪**（一輪＝改 → 重拍 / 重跑），8b 選 retry / adjust + retry 也算輪數。兩輪後仍不過就停，把缺口照實列出走 8b。與 rules.md §Fail handling「同前提連敗不准修第三次」同一個道理。
+**修正輪數上限**：同一個 FAIL（或同一個目視毛病）AI 自己修最多 **2 輪**（一輪＝改 → 重拍 / 重跑），8b 選 1–3 也算輪數。兩輪後仍不過就停，把缺口照實列出走 8b。與 rules.md §Fail handling「同前提連敗不准修第三次」同一個道理。
 
 **豁免**：某項檢查對某個目標不適用（刻意橫捲的寬表格、sr-only 文字、裝飾性疊放、刻意的「…」截斷）→ 寫一筆 `{check, target, reason}`，`reason` 至少 12 個字、說明**為什麼不適用**（「不重要」「之後再修」不是理由）。豁免由 AI 提出、寫進 report.md 與 PR body 讓 user 看；**超過 5 筆本身算 FAIL** 走 8b——代表檢查標準跟這個專案不合，或在用豁免躲問題，要 user 決定。
 

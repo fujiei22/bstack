@@ -293,13 +293,17 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
 - [ ] **3 表單**：必填標示、錯誤訊息的位置與樣式、錯誤與欄位的關聯做法，跟該區既有表單一致嗎？
 - [ ] **4 dark mode**：該區有第二套值嗎（依 §設計語言抽取 的三機制判定）？有 → 新增的色彩必須同時補第二套；沒有 → 不要單獨為這次改動引入一套。
 - [ ] **5 動態效果與減少動態**：這次新增或改動的動畫 / 過場，用的是該區既有的動畫 class 或時長 / 緩動 token 嗎？是 → 確認該區對它有 `prefers-reduced-motion: reduce` 的退路即可；否（新寫的）→ 位移與縮放只用 `transform` / `opacity`（顏色過渡可以）、時長與緩動照該區既有值（沒有就照 `motion.md` §3）、減少動態時停掉或直接顯示完成狀態、超過 5 秒的循環能暫停嗎？
-- [ ] **6 互動與無障礙底線**：這次新增或改動的可點元素、dialog、表單、自訂 Enter 送出、長字串容器，過了 `interaction-floor.md` 對應段（§1–§4）嗎？再對這次 diff 的新增行跑一遍該檔 §6 收尾偵測，命中的逐條說明是「該區刻意且一致的慣例」還是要修。
+- [ ] **6 互動與無障礙底線**：這次新增或改動的可點元素、dialog、表單、自訂 Enter 送出、長字串容器，過了 `interaction-floor.md` 對應段（§1–§4）嗎？再對這次 diff 的新增行跑該檔 §6 的合併 grep（**本項是否 N/A 都要跑**），命中的逐條說明是「該區刻意且一致的慣例」還是要修。
 
 **細則在哪**（第 1、5、6 項；只在該項不是 N/A 時讀，讀對應那一段就好）：`<plugin 根>/skills/design-direction/references/` 底下的 `app-screens.md`（第 1 項，§2 狀態；改到表格 / 圖表且該區沒有慣例時加讀 §3 §5）、`motion.md`（第 5 項）、`interaction-floor.md`（第 6 項）。plugin 根 = 本 skill 的 Base directory 往上兩層。
 
 **N/A 出口（六項通用）**：該區客觀上沒有這個維度時**標 N/A 並寫明依據**（檔名＋grep 結果），不算沒讀夠，例：`斷點：N/A（依據：docs/css/styles.css 全檔 @media 與 @container 皆零命中）`。第 5、6 項看的是**這次改動**而不是整區：
-- 第 5 項 N/A：這次 diff 的新增行沒有 `transition` / `animation` / `@keyframes` / 捲動觸發（`IntersectionObserver`、`scroll` 監聽）/ `autoplay`，例 `動態：N/A（依據：git diff -U0 新增行 grep -iE 'transition|animation|@keyframes|IntersectionObserver|autoplay' 零命中）`（`-i`：Vue 的 `<Transition>`、React 動畫元件是大寫開頭）。
-- 第 6 項 N/A：這次只改樣式值（色彩、間距、字級）、沒新增或改動任何可點元素、表單欄位、dialog、鍵盤處理或文字容器寬度。
+- 第 5 項 N/A：這次 diff 的新增行沒有任何動畫或捲動觸發——CSS 過渡與動畫（`transition` `animation` `@keyframes`、Tailwind `animate-*`）、元件動畫（Vue `<Transition>`、framer-motion 的 `motion.` `whileHover` `whileInView`、GSAP / `ScrollTrigger`）、手寫逐格（`requestAnimationFrame`）、捲動觸發（`IntersectionObserver`、`scroll` 監聽、`onScroll` / `@scroll`）、自動播放（`autoplay`）。依據用這行，清單與上句一一對應：
+  ```bash
+  git diff -U0 <base> -- . | grep '^+' | grep -ciE 'transition|animation|@keyframes|animate-|motion\.|whileHover|whileInView|gsap|ScrollTrigger|requestAnimationFrame|IntersectionObserver|scroll|autoplay'
+  ```
+  （`-i`：Vue 的 `<Transition>`、React 動畫元件是大寫開頭）回 0 才能寫 `動態：N/A（依據：新增行動態 grep 0 筆）`；有命中就逐條判斷是不是動畫（例 `overflow-y: scroll` 不是），判完沒有才 N/A。
+- 第 6 項 N/A 要**兩個條件都成立**：① 這次沒新增或改動任何可點元素、表單欄位、dialog、鍵盤處理或文字容器寬度 ② `interaction-floor.md` §6 的合併 grep 對新增行 0 筆。**§6 那行不論如何都要跑**——只改樣式值也可能新增 `outline: none`、`width: 100vw`、px 行高、沒包的 `:hover`、`body { overflow: hidden }`；有命中就不能 N/A，逐條說明是慣例還是要修。
 
 > 為什麼第 5、6 項看改動不看整區：該區有沒有動畫、有沒有表單是整區的事，這次有沒有碰到才是這次要回答的；看整區的話，有一個輪播的專案每次改按鈕顏色都得答動畫題。
 > 為什麼加這兩項（2026-12-04）：原本四項全是「跟既有一致嗎」，沒有一項問「有沒有過底線」——該區本來就沒做 focus、沒做減少動態時，照抄既有只會把缺口複製一份。

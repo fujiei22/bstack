@@ -953,19 +953,24 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 // P24d hand-off：visual_review 四值在 frontend-test 產、verify-done 抄、finish-branch PR 範本讀，三端一致。
 {
   const bad = [];
-  const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  /** 1–99 轉中文數字（六、十、十二、二十三）；比對完整的數字詞，不是單一字元，項數到兩位數也對得上。 */
+  const D = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  const zh = (k) => (k < 10 ? D[k] : `${k >= 20 ? D[Math.floor(k / 10)] : ''}十${k % 10 ? D[k % 10] : ''}`);
   const dlList = section2(rd('skills/design-language/SKILL.md'), /^## §對齊檢查清單[^\n]*\n/m);
   const items = (dlList.match(/^- \[ \] \*\*\d+ /gm) || []).length;
-  const word = NUM[items] || String(items);
+  const word = items > 0 && items < 100 ? zh(items) : String(items);
+  const Z = '([零一二三四五六七八九十]+)';
   const countSites = {
-    'rules.md §設計語言對齊': [section(rulesMd, /^### §設計語言對齊[^\n]*\n/m), /(.)項對齊檢查/g],
-    'design-language 描述': [frontmatter(rd('skills/design-language/SKILL.md')), /(.)項對齊檢查/g],
-    'design-language N/A 出口': [dlList, /N\/A 出口（(.)項通用）/g],
-    'execute-plan': [rd('skills/execute-plan/SKILL.md'), /對齊檢查清單` (.)項/g],
-    'verify-done': [rd('skills/verify-done/SKILL.md'), /對齊檢查清單` (.)項對齊檢查/g],
-    'brainstorm spec 範本': [rd('skills/brainstorm/SKILL.md'), /施工中追加：(.)項對齊檢查/g],
-    'docs/js/data.js': [rd('docs/js/data.js'), /(.)項對齊/g],
+    'rules.md §設計語言對齊': [section(rulesMd, /^### §設計語言對齊[^\n]*\n/m), new RegExp(`${Z}項對齊檢查`, 'g')],
+    'design-language 描述': [frontmatter(rd('skills/design-language/SKILL.md')), new RegExp(`${Z}項對齊檢查`, 'g')],
+    'design-language N/A 出口': [dlList, new RegExp(`N/A 出口（${Z}項通用）`, 'g')],
+    'execute-plan': [rd('skills/execute-plan/SKILL.md'), new RegExp(`對齊檢查清單\` ${Z}項`, 'g')],
+    'verify-done': [rd('skills/verify-done/SKILL.md'), new RegExp(`對齊檢查清單\` ${Z}項對齊檢查`, 'g')],
+    'brainstorm spec 範本': [rd('skills/brainstorm/SKILL.md'), new RegExp(`施工中追加：${Z}項對齊檢查`, 'g')],
+    'docs/js/data.js': [rd('docs/js/data.js'), new RegExp(`${Z}項對齊`, 'g')],
   };
+  // 自我檢查轉換函式：壞掉時所有比對一起偏，會假綠或全紅
+  if (zh(6) !== '六' || zh(10) !== '十' || zh(12) !== '十二' || zh(20) !== '二十' || zh(23) !== '二十三') bad.push('P24 中文數字轉換函式壞了');
   const minHits = { 'execute-plan': 2, 'docs/js/data.js': 2 };
   for (const [k, [text, re]] of Object.entries(countSites)) {
     const got = [...text.matchAll(re)].map((m) => m[1]);
@@ -997,7 +1002,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   let cited = 0;
   for (const p of srcFiles) {
     for (const line of rd(p).split(/\r?\n/).filter((l) => /來源：/.test(l))) {
-      for (const m of line.matchAll(/([\w.-]+\/[\w.-]+) (?:tag v[\d.]+[^@\n]*?)?@([0-9a-f]{7,40})/g)) {
+      for (const m of line.matchAll(/([\w.-]+\/[\w.-]+)[ \t]*(?:tag v[\d.]+[^@\n]*?)?@([0-9a-f]{7,40})/g)) {
         cited++;
         const row = notices.split(/\r?\n/).find((l) => l.includes(`[${m[1]}]`));
         if (!row) bad.push(`${p} 引用 ${m[1]}，THIRD_PARTY_NOTICES.md 沒列`);
@@ -1011,7 +1016,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   const ftState = (rd('skills/frontend-test/SKILL.md').match(/## §hand-off state[\s\S]*?```[\s\S]*?```/) || [''])[0];
   if (!ftState.includes(`visual_review: ${VR}`)) bad.push(`frontend-test §hand-off state 沒有 visual_review: ${VR}`);
   if (!/evidence: \{[^}]*visual_review/.test(vdState)) bad.push('verify-done §hand-off state 的 frontend_test 沒抄 evidence.visual_review');
-  if (!/目視 <passed（model \| human）\| failed \| skipped：原因 \| not_requested>/.test(fbMd)) bad.push('finish-branch PR 範本的「目視」欄與 visual_review 四值不一致');
+  if (!/目視 <passed（model \| human）\| failed（model \| human）\| skipped：原因 \| not_requested>/.test(fbMd)) bad.push('finish-branch PR 範本的「目視」欄與 visual_review 四值不一致');
 
   check(`P24 設計規則：對齊清單 ${items} 項與各處「${word}項」一致、design-direction references 路由與磁碟一致、跨 skill 細則檔存在、借用來源 ${cited} 處與 THIRD_PARTY_NOTICES 一致、visual_review 三端一致`,
     bad.length === 0, bad.join('；') + '（後果：清單加項沒同步會只跑舊項數；路由漏列的 reference 沒人讀；來源與聲明對不上違反授權義務；PR 把沒看過的畫面寫成看過；改處：design-language §對齊檢查清單 與各引用處、design-direction §References 路由、THIRD_PARTY_NOTICES.md、frontend-test / verify-done / finish-branch hand-off）');

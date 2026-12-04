@@ -68,14 +68,19 @@ input.addEventListener('keydown', (e) => {
 
 ## 6. 收尾偵測（對 diff grep）
 
-小改收尾時對**這次 diff 的新增行**跑一遍；命中是「要看一下」，不是自動判錯。
+小改收尾時對**這次 diff 的新增行**跑一遍，**不論 design-language 對齊清單第 6 項其餘部分是不是 N/A 都要跑**——只改樣式值也可能新增 `outline: none`、`100vw`、px 行高；命中是「要看一下」，不是自動判錯。下面這行把表中能逐行比對的 pattern 合成一次（表格最後兩欄的判斷要人看）：
+
+```bash
+# <base> = 本 branch 起點（verify-done §漏網複查 的取法）；只取新增行
+git diff -U0 <base> -- . | grep '^+' | grep -niE 'outline:\s*(none|0)|<div[^>]*(onclick|@click|v-on:click)|tabindex="[1-9]|draggable|dragstart|<img\b|<button\b|maximum-scale=1|user-scalable=no|width:\s*100vw|height:\s*100vh|h-screen|break-all|line-height:\s*[0-9.]+px|:hover|keydown|keyup|paste|disabled=|transition:\s*all|transition-all|overflow:\s*(hidden|clip)'
+```
 
 > **校準**：該區**刻意且一致**的慣例只算偏好，不算問題——例如全專案統一用 `100vh` 且是桌面後台、或整套元件庫自己處理了 focus。判斷依據：同一寫法在該區既有檔案裡一致出現、且有替代做法（例：拿掉 outline 但另有 `box-shadow` focus 樣式）。只有這次新寫、該區其他地方不這樣做的，才算問題。
 
 | pattern（大致） | 問題 | 底線出處 |
 |---|---|---|
-| `outline:\s*(none|0)` 且同區無 `:focus-visible` | 焦點看不見 | §1 |
-| `<div[^>]*(onClick|@click|v-on:click)` | 鍵盤點不到 | §1 |
+| `outline:\s*(none\|0)` 且同區無 `:focus-visible` | 焦點看不見 | §1 |
+| `<div[^>]*(onClick\|@click\|v-on:click)` | 鍵盤點不到 | §1 |
 | `tabindex="[1-9]` | 打亂 Tab 順序 | §1 |
 | `draggable` / `@dragstart` / `onDragStart` / 拖曳函式庫 | 有沒有不用拖曳的做法 | §1 |
 | `<img` 沒有 `alt=` | 圖片沒有替代文字 | §1 |
@@ -91,4 +96,4 @@ input.addEventListener('keydown', (e) => {
 | `disabled` 綁在表單是否填完（`:disabled="!valid"`） | 送出鈕預先停用 | §3 |
 | `transition:\s*all` / `transition-all` | 動到沒想到的屬性 | `motion.md` §4 |
 | 數字欄沒有 `tabular-nums` | 位數對不齊 | `app-screens.md` §3 |
-| `overflow:\s*hidden` 加在 `body` / `html` | 用藏溢出掩蓋橫捲 | frontend-test §證據分級 |
+| `overflow:\s*(hidden\|clip)` 加在 `body` / `html` / 內容容器 | 用藏溢出掩蓋橫捲（唯一例外：`motion.md` §4 的動畫起點裁切） | frontend-test §證據分級 |

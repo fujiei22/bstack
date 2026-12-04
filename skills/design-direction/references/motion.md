@@ -47,7 +47,7 @@
 - **該區已有刻意的版面動畫手法**（例：用 `grid-template-rows: 0fr → 1fr` 做展開收合，並寫了減少動態的退路）→ 沿用它，不要另寫一套；本條管的是新寫的動畫。
 - **禁 `transition: all`**：會連帶動到你沒想到的屬性（顏色、陰影、版面），也會讓焦點框跟著淡入。明列屬性：`transition: opacity 150ms, transform 150ms`。
 - **焦點框不做動畫**：鍵盤使用者按 Tab 的當下就要看到框，淡入 150ms 等於這段時間不知道焦點在哪。
-- **動畫不能撐寬頁面**：滑入動畫的起點在視窗外時，要在外層 `overflow: clip`，否則手機上出現橫向捲軸。
+- **動畫不能撐寬頁面**：滑入動畫的起點在視窗外時，手機上會出現橫向捲軸。可以在**那個動畫元素的直接外層**加 `overflow: clip`，但只限兩個條件都成立：① 量測確認橫捲來源就是這個動畫元素（拿掉動畫或停在終點時 `scrollWidth` 不再大於視窗寬）② 外層只包這個動畫元素，不是 `body`、`html` 或整個內容區。不符合的就不是動畫問題，是內容太寬——加 `overflow` 蓋掉等於藏溢出（frontend-test §證據分級 禁止的為過關而改），要改版面。
 - **動畫不能永久藏內容**：用 `opacity: 0` 等待捲動觸發的內容，JS 沒跑、觀察器沒觸發、或使用者直接跳到錨點時，必須仍然看得到（預設可見、加 class 才隱藏，或設 fallback）。**為什麼**：「載入後內容還是隱藏的」是最難發現的壞法——截圖看起來只是空白區塊。
 
 ## 5. 減少動態與可暫停
@@ -85,7 +85,7 @@
 | pattern | 問題 |
 |---|---|
 | `transition:\s*all` / `transition-all` | 動到沒想到的屬性 |
-| `transition[^;]*(width|height|top|left|margin)` | 動版面屬性，會重排（該區既有的展開收合手法除外，見 §4） |
+| `transition[^;]*(width\|height\|top\|left\|margin)` | 動版面屬性，會重排（該區既有的展開收合手法除外，見 §4） |
 | `@keyframes` 或 `animation:` 但全專案沒有 `prefers-reduced-motion` | 沒有減少動態的退路 |
 | `animation[^;]*infinite` | 無限循環：要能暫停、或 ≤5 秒 |
 | `autoplay` 但同一標籤沒有 `muted` / `playsinline` | iOS 不播或跳全螢幕 |
