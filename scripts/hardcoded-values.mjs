@@ -1,0 +1,842 @@
+/**
+ * 寫死值掃描：只看 diff 的**新增行**、只看畫面檔，抓繞過 token 的寫死色值與幾個常見的版面陷阱。
+ *
+ * 抓什麼（每筆附「為什麼」與建議）：
+ *   color-literal   hex / rgb() / hsl() / hwb() / lab() / lch() / oklab() / oklch() / color() 色值
+ *   color-var-def   在 token 檔以外用色值定義變數（`--x: #fff`、`$x: #fff`）——等於私下新增 token
+ *   font            寫死的 font-family（含 `font:` 簡寫、JS 的 fontFamily、Tailwind `font-[…]`）
+ *   transition-all  `transition: all`、`transition-property: all`、Tailwind `transition-all`
+ *   100vw           寬度用 100vw（有直向捲軸時多出橫捲）、Tailwind `w-screen`
+ *   vh              hero 或滿版高度用 vh（手機網址列會遮住底部，建議 dvh）、Tailwind `h-screen`
+ * 不報：token 檔本身、`var(--x, 後備值)` 的後備值、`<script>` 內容、註解、`currentColor` / `transparent` / `inherit` 這類關鍵字、
+ *   px（原版連 px 都報，太吵）、非畫面檔、沒改到的舊行、`@font-face` 裡的 font-family（那是在定義字型）、
+ *   同一個規則塊後面緊接 dvh / svh 覆寫的 vh（相容舊瀏覽器的寫法）。
+ *
+ * 畫面檔怎麼判：照 `skills/design-language/SKILL.md` §畫面檔判斷 三層。清單與數行 pattern **執行時從那份文件讀**，
+ * 不在本檔重抄一份——那份是唯一真相，抄一份就會有兩份漂移（讀不到就 exit 2，不猜）。
+ *
+ * token 白名單從哪來：`<repo>/docs/reference/design-map.md`（或 `--map`）的「token 來源」欄，依「檔案範圍」選該區的 token 檔——
+ * 不拿別區的 token 當建議（design-language 禁止跨區頂替）；`--tokens <檔>` 另外指定的 token 檔對所有檔都適用。
+ * 值剛好等於某個 token 的寫死值**照報**，建議欄寫「同值」：要防的正是 token 改了這裡沒跟著變。
+ *
+ * 用法（在被施工的專案裡跑）：
+ *   node <plugin 根>/scripts/hardcoded-values.mjs [<range>] [選項]
+ *     <range> 省略     → HEAD 到工作區（含未追蹤檔）：execute-plan 改完、還沒 commit 時用
+ *     <base>           → base 到工作區（含未追蹤檔）：verify-done 用 branch 起點
+ *     <a>..<b>         → 只看 commit 範圍，例 `abc123^..abc123`
+ *     <a>...<b>        → 從 merge-base(a,b) 到 b
+ *   選項：
+ *     --tokens <檔>    額外的 token 檔（可重複）
+ *     --map <檔>       設計地圖路徑（預設 docs/reference/design-map.md）
+ *     --ignore <前綴>  略過這個路徑前綴（可重複；例 public/css/ 這類編譯產物）
+ *     --no-untracked   不看未追蹤檔
+ *     --diff <檔|->    不跑 git，直接讀一份 unified diff（`-` = stdin）；只知道 hunk 裡的行，判斷註解 / script 的範圍以 hunk 為準
+ *     --files <檔…>    不看 diff，整檔都當新增行（給 design-direction 三版 demo 這類不進版控的檔）；收到下一個 -- 選項為止
+ *     --json           輸出 JSON
+ * exit code：0 = 沒有命中；1 = 有命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、讀不到 design-language 清單）。
+ * 判讀：命中不一定錯——每筆要改成 token，或附理由才能留（例「第三方元件要求的固定色」）；規則見呼叫它的 skill。
+ *
+ * 參考來源（只借檢查項目與思路，程式自行撰寫，沒有移植原始碼）：
+ *   nextlevelbuilder/ui-ux-pro-max-skill @b37ebc7a（design-system/scripts/validate-tokens.cjs、html-token-validator.py：抓 hex / rgb / hsl 與寫死字型、略過 var() 後備值與 script）
+ *   google-labs-code/stitch-skills @74b8bcf（react-components/scripts/validate.js：只掃 className 的 hex 的思路）
+ *   Nutlope/hallmark @04977e1（sloplint.mjs 靜態段：transition: all、100vw、hero 用 vh）
+ */
+import { execFileSync } from 'node:child_process';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { dirname, join, posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DL_PATH = join(HERE, '..', 'skills', 'design-language', 'SKILL.md');
+
+// ───────────────────────────── 畫面檔判斷（清單從 design-language 讀） ─────────────────────────────
+
+/** 取「標記文字」之後第一個 fenced block 的內容（與契約 P11 同一種切法；檔案可能是 CRLF、fence 可能縮排）。 */
+function fenceAfter(seg, label) {
+  const k = seg.indexOf(label);
+  if (k < 0) return '';
+  const m = seg.slice(k).match(/```[^\n]*\r?\n([\s\S]*?)\r?\n[ \t]*```/);
+  return m ? m[1].trim() : '';
+}
+
+/**
+ * 讀 design-language §畫面檔判斷，回傳三層判斷要用的清單與數行 pattern。
+ * 任一項讀不到就丟錯——寧可 exit 2 也不要用空清單默默判成「沒有畫面檔、0 筆命中」。
+ */
+export function loadScreenRules(text = readFileSync(DL_PATH, 'utf8')) {
+  const start = text.search(/^## §畫面檔判斷/m);
+  if (start < 0) throw new Error('design-language/SKILL.md 找不到「## §畫面檔判斷」');
+  const rest = text.slice(start + 1);
+  const end = rest.search(/^## /m);
+  const sec = end < 0 ? rest : rest.slice(0, end);
+  const l3 = sec.slice(sec.indexOf('### 第 3 層'));
+  const words = (s) => s.split(/\s+/).filter(Boolean);
+  const r = {
+    layer1: words(fenceAfter(sec, '### 第 1 層')),
+    tplInner: words(fenceAfter(l3, '內層段名稱')),
+    named: words(fenceAfter(l3, '**樣式 / 樣板語言')),
+    doc: words(fenceAfter(l3, '**文件 / 資料類型')),
+    code: words(fenceAfter(l3, '**程式碼類型')),
+    pattern: fenceAfter(l3, 'count 模式'),
+    codeThreshold: Number((l3.match(/命中 (\d+) 行以上/) || [])[1]),
+    otherThreshold: Number((l3.match(/命中 (\d+) 行就算/) || [])[1]),
+  };
+  const empty = Object.entries(r).filter(([, v]) => (Array.isArray(v) ? v.length === 0 : !v));
+  if (empty.length) throw new Error(`design-language §畫面檔判斷 讀不到：${empty.map(([k]) => k).join(', ')}（文件格式改了？）`);
+  r.re = new RegExp(r.pattern);
+  return r;
+}
+
+/** 依 §畫面檔判斷 第 2 層的定義取「類型」段落：兩個以上的點且倒數第二段英文字母開頭 → 最後兩段，否則最後一段。 */
+export function typeSegs(name) {
+  const p = name.replace(/^\.+/, '').split('.');
+  if (p.length < 2) return [];
+  return p.length >= 3 && /^[A-Za-z]/.test(p.at(-2)) ? p.slice(-2) : p.slice(-1);
+}
+
+// 第 3 層第 1 條的排除（文字規則，不是清單，所以寫在這裡；契約 P26 用 fixture 守）
+const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|svg|woff2?|ttf|otf|eot|mp4|webm|mov|m4v|mp3|wav|ogg|flac|zip|gz|tgz|tar|7z|rar|pdf|psd|ai|sketch|fig|xd)$/i;
+const HARD_RULE = /(^|\/)(\.env(\..*)?|[^/]*\.key|[^/]*\.pem|credentials\.[^/]*|\.dockerignore|\.gitlab-ci\.yml|Dockerfile|docker-compose\.ya?ml|\.bashrc|\.zshrc|\.npmrc|\.gitconfig)$|(^|\/)\.github\/workflows\/|(^|\/)migrations\/|(^|\/)prisma\/migrations\/|(^|\/)alembic\/versions\/|(^|\/)terraform\/[^/]*\.tf$/i;
+const TEST_FILE = /\.(test|spec)\.|(^|\/)(__tests__|tests|e2e)\//;
+// 不是這個專案的介面：vendor 與產物（design-language §首次偵測 第 2 步）＋壓縮檔（§首次偵測 3a 也排除 .min.）
+const VENDOR = /(^|\/)(node_modules|dist|build|vendor|design-demos)\//;
+/**
+ * 檔名是不是打包工具加的雜湊：Vite 是 8 字 base64url（`index-BGVj11vq.css`、`index-Dzc_OtC-.js`，至少 2 個大寫），
+ * webpack 是 8–20 字小寫十六進位（`main.3f2a9c1b.js`，至少 2 個數字）。`card-variant2.css` 這種正常檔名兩條都不中。
+ */
+function hashedName(name) {
+  const vite = name.match(/[.-]([A-Za-z0-9_-]{8})\.(js|mjs|cjs|css)$/);
+  if (vite && (vite[1].match(/[A-Z]/g) || []).length >= 2) return true;
+  const hex = name.match(/[.-]([0-9a-f]{8,20})\.(js|mjs|cjs|css)$/);
+  return !!hex && (hex[1].match(/\d/g) || []).length >= 2 && /[a-f]/.test(hex[1]);
+}
+
+/**
+ * 是不是壓縮過的產物：檔名帶 .min. 或打包雜湊，或內容平均每行超過 500 字（超過 5000 字的檔才看，免得誤殺短檔）。
+ * 實測一個 Vue 專案把另一個子專案的打包結果 commit 進 public/，40 個 commit 裡 641 筆命中全來自這種檔。
+ */
+export function isBuiltArtifact(name, content) {
+  if (/\.min\./i.test(name) || hashedName(name)) return true;
+  if (!content || content.length <= 5000) return false;
+  return content.length / content.split(/\n/).length > 500;
+}
+
+/**
+ * 判一個檔是不是畫面檔。content = 判斷用的檔案內容（可為 null）；siblings() 在新檔或空檔時回傳同目錄同類型既有檔的內容（最多 3 個）。
+ * 回 {screen, how, why}：how = 'name'（看名稱判到）| 'count'（數行判到）| null。
+ */
+export function judgeScreen(path, { rules, mapTypes = [], content = null, siblings = () => [] }) {
+  const name = path.split('/').pop();
+  const lower = name.toLowerCase();
+  if (rules.layer1.some((e) => lower.endsWith(e))) return { screen: true, how: 'name', why: '第 1 層內建副檔名' };
+  if (mapTypes.some((t) => lower.endsWith(t.toLowerCase()))) return { screen: true, how: 'name', why: '第 2 層地圖類型' };
+  const segs = typeSegs(name);
+  const last = '.' + (segs.at(-1) || '').toLowerCase();
+  if (!segs.length || BINARY.test(lower) || lower.endsWith('.map') || HARD_RULE.test(path) || /\.lock$|-lock\./i.test(lower) || TEST_FILE.test(path)) {
+    return { screen: false, how: null, why: '第 3 層第 1 條排除' };
+  }
+  if (segs.length === 2 && rules.code.includes(last) && rules.tplInner.includes(segs[0].toLowerCase())) return { screen: true, how: 'name', why: '樣板複合類型' };
+  if (rules.named.includes(last)) return { screen: true, how: 'name', why: '樣式 / 樣板語言' };
+  if (rules.doc.includes(last)) return { screen: false, how: null, why: '文件 / 資料類型' };
+  const th = rules.code.includes(last) ? rules.codeThreshold : rules.otherThreshold;
+  const count = (t) => (t || '').split(/\r?\n/).filter((l) => rules.re.test(l)).length;
+  const samples = content && content.trim() ? [content] : siblings();
+  const hit = samples.some((t) => count(t) >= th);
+  return hit ? { screen: true, how: 'count', why: `數行 ≥${th}` } : { screen: false, how: null, why: `數行未達 ${th}` };
+}
+
+// ───────────────────────────── 設計地圖與 token ─────────────────────────────
+
+/** 反引號裡的內容；沒有反引號就回整格（去空白）。 */
+const ticks = (cell) => { const m = [...cell.matchAll(/`([^`]+)`/g)].map((x) => x[1].trim()); return m.length ? m : [cell.trim()].filter((x) => x && x !== '—'); };
+
+/** glob（`**`、`*`、`{a,b}`、`?`）轉成整段比對的 RegExp。 */
+export function globToRe(glob) {
+  let s = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') { s += '.*'; i++; if (glob[i + 1] === '/') i++; }
+    else if (c === '*') s += '[^/]*';
+    else if (c === '?') s += '[^/]';
+    else if (c === '{') { const j = glob.indexOf('}', i); s += '(' + glob.slice(i + 1, j).split(',').map((x) => x.replace(/[.+^$()|[\]\\]/g, '\\$&')).join('|') + ')'; i = j; }
+    else s += c.replace(/[.+^$()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp('^' + s + '$');
+}
+
+/** 解析 design-map.md：區塊表（區塊 / 檔案範圍 globs / token 來源）與「本專案畫面檔類型」段。 */
+export function parseMap(text) {
+  const regions = [], types = [];
+  if (!text) return { regions, types };
+  const lines = text.split(/\r?\n/);
+  let inTypes = false, header = null;
+  for (const line of lines) {
+    if (/^## /.test(line)) { inTypes = /^## 本專案畫面檔類型/.test(line); header = null; continue; }
+    if (!line.startsWith('|')) continue;
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+    if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
+    if (inTypes) { if (/^類型$/.test(cells[0])) continue; const t = ticks(cells[0])[0]; if (t && t.startsWith('.')) types.push(t); continue; }
+    if (!header) { header = cells; continue; }
+    const col = (name) => cells[header.indexOf(name)] || '';
+    if (!header.includes('token 來源')) continue;
+    regions.push({ name: col('區塊'), globs: ticks(col('檔案範圍')).map(globToRe), tokenFiles: ticks(col('token 來源')) });
+  }
+  return { regions, types };
+}
+
+// token 檔的檔名慣例：這些檔改了是在「定義」token，不掃（design-language §首次偵測 第 1 步的具名檔）
+const TOKEN_NAME = /^_?(tokens?|design-tokens|variables?|vars|colou?rs?|theme|palette)([.-][\w-]+)*\.(css|scss|sass|less|styl|ts|js|mjs|cjs|json)$/i;
+
+/** 從 token 檔內容抽出 token：CSS 自訂屬性、Sass / Less 變數、JS / TS 物件屬性。回 [{name, ref, value, rgba|null, font|null}]。 */
+export function parseTokens(text, file) {
+  const out = [];
+  const isJs = /\.(ts|js|mjs|cjs)$/.test(file);
+  const push = (name, ref, value) => {
+    // 去掉 Sass 行尾註解與旗標；整個值就是一個色值才算色彩 token——漸層、陰影裡夾的色值不算
+    // （實測一個 Sass 專案的 `$linear: linear-gradient(90deg, #3A8DFF …)` 被拿去建議給實心 background-color，用途錯）
+    value = value.replace(/\s+\/\/.*$/, '').trim().replace(/\s*!default$/, '').replace(/\s*!important$/, '');
+    const rgba = parseColor(value);
+    const looksFont = (/font|family|typeface/i.test(name) && !/size|weight|height|spacing|style|feature/i.test(name) && /[a-z]/i.test(value) && !/^\d/.test(value))
+      || (/,/.test(value) && /(^|,)\s*(['"][^'"]+['"]|serif|sans-serif|monospace|system-ui|cursive)\s*(,|$)/i.test(value) && !/\(/.test(value));
+    const font = looksFont ? normFont(value) : null;
+    if (rgba || font) out.push({ name, ref, value, rgba, font, file });
+  };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\/\*.*?\*\//g, '');
+    for (const m of line.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)) push(m[1], `var(${m[1]})`, m[2]);
+    const sv = line.match(/^\s*(\$[\w-]+)\s*:\s*([^;]+)/); if (sv) push(sv[1], sv[1], sv[2]);
+    const lv = line.match(/^\s*(@[\w-]+)\s*:\s*([^;]+)/); if (lv) push(lv[1], lv[1], lv[2]);
+    if (isJs) for (const m of line.matchAll(/(?:^|[\s{,])['"]?([\w-]+)['"]?\s*:\s*(['"`])([^'"`]+)\2/g)) push(m[1], m[1], m[3]);
+  }
+  return out;
+}
+
+// ───────────────────────────── 色值解析與距離 ─────────────────────────────
+
+const HEX_RE = /(?<![\w&#$-])#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
+const FN_RE = /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(\s*([^()]*(?:\([^()]*\)[^()]*)*)\)/gi;
+
+/** 一段值裡的第一個色值字串（hex 或色彩函式），沒有回 null。 */
+function firstColor(v) {
+  HEX_RE.lastIndex = 0; FN_RE.lastIndex = 0;
+  const a = HEX_RE.exec(v), b = FN_RE.exec(v);
+  HEX_RE.lastIndex = 0; FN_RE.lastIndex = 0;
+  if (a && b) return a.index < b.index ? a[0] : b[0];
+  return (a || b || [null])[0];
+}
+
+/** 色彩函式的參數是不是「寫死的數字」：第一個參數以數字開頭；含 var( / $ / @ 代表用了變數，不算寫死。 */
+function literalArgs(fn, args) {
+  if (/var\(|\$|@|calc\(|env\(/i.test(args)) return false;
+  if (fn.toLowerCase() === 'color') return /^\s*(srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65)\s+[\d.]/i.test(args);
+  return /^\s*[-+]?[\d.]/.test(args);
+}
+
+/** 把數字字串轉成 0–1：帶 % 的除以 100，否則除以 scale。 */
+const unit = (s, scale) => (String(s).trim().endsWith('%') ? parseFloat(s) / 100 : parseFloat(s) / scale);
+/** 角度字串轉成度：支援 deg / rad / grad / turn，沒單位當度。 */
+const deg = (s) => { const v = parseFloat(s); return /rad$/.test(s) ? (v * 180) / Math.PI : /grad$/.test(s) ? v * 0.9 : /turn$/.test(s) ? v * 360 : v; };
+/** 線性 sRGB 分量轉回 gamma 編碼的 sRGB（0–1，超出色域就夾住）。 */
+const gam = (x) => Math.min(1, Math.max(0, x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055));
+/** gamma 編碼的 sRGB 分量（0–1）轉線性。 */
+const lin = (x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+
+/** OKLab → sRGB（0–1）。 */
+function oklabToRgb(L, a, b) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [gam(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), gam(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), gam(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)];
+}
+
+/** sRGB（0–1）→ OKLab，用來算兩色的感知距離。 */
+function rgbToOklab([r, g, b]) {
+  const [R, G, B] = [lin(r), lin(g), lin(b)];
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+
+/** HSL（h 度、s / l 0–1）→ sRGB（0–1）。 */
+function hslToRgb(h, s, l) {
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))));
+}
+
+/**
+ * 解析一個色值字串成 [r, g, b, a]（皆 0–1）；hex / rgb / hsl / hwb / oklab / oklch 可換算，lab / lch / color() 回 {unconvertible:true}。
+ * 不是色值回 null。
+ */
+export function parseColor(str) {
+  if (!str) return null;
+  const s = str.trim();
+  const hex = s.match(/^#([0-9a-f]{3,8})$/i);
+  if (hex) {
+    let h = hex[1];
+    if (h.length === 3 || h.length === 4) h = [...h].map((c) => c + c).join('');
+    if (h.length !== 6 && h.length !== 8) return null;
+    const n = (i) => parseInt(h.slice(i, i + 2), 16) / 255;
+    return [n(0), n(2), n(4), h.length === 8 ? n(6) : 1];
+  }
+  const fn = s.match(/^([a-z]+)\(\s*(.*)\)$/i);
+  if (!fn) return null;
+  const name = fn[1].toLowerCase();
+  const parts = fn[2].replace(/\s*\/\s*/, ' / ').split(/\s*,\s*|\s+/).filter(Boolean);
+  const slash = parts.indexOf('/');
+  const alphaStr = slash >= 0 ? parts[slash + 1] : parts.length === 4 ? parts[3] : null;
+  const p = slash >= 0 ? parts.slice(0, slash) : parts.slice(0, 3);
+  const alpha = alphaStr == null ? 1 : unit(alphaStr, 1);
+  if (p.length < 3 || p.some((x) => x === 'none')) return null;
+  if (name === 'rgb' || name === 'rgba') return [unit(p[0], 255), unit(p[1], 255), unit(p[2], 255), alpha];
+  if (name === 'hsl' || name === 'hsla') return [...hslToRgb(deg(p[0]), unit(p[1], 100), unit(p[2], 100)), alpha];
+  if (name === 'hwb') { const w = unit(p[1], 100), b = unit(p[2], 100); const rgb = hslToRgb(deg(p[0]), 1, 0.5); return [...rgb.map((c) => c * (1 - w - b) + w), alpha]; }
+  if (name === 'oklab') return [...oklabToRgb(unit(p[0], 1), parseFloat(p[1]) * (p[1].endsWith('%') ? 0.004 : 1), parseFloat(p[2]) * (p[2].endsWith('%') ? 0.004 : 1)), alpha];
+  if (name === 'oklch') { const L = unit(p[0], 1), C = p[1].endsWith('%') ? parseFloat(p[1]) * 0.004 : parseFloat(p[1]), H = (deg(p[2]) * Math.PI) / 180; return [...oklabToRgb(L, C * Math.cos(H), C * Math.sin(H)), alpha]; }
+  return { unconvertible: true };
+}
+
+/** 兩色的 OKLab 歐氏距離（含透明度差）；約 0.02 是人眼剛好分得出的差距。 */
+export function colorDist(a, b) {
+  const [x, y] = [rgbToOklab(a), rgbToOklab(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2], (a[3] - b[3]) * 0.5);
+}
+
+/** 在 token 清單裡找最接近的色值 token，回一句建議。tokens 為空回 null。 */
+export function suggestColor(rgba, tokens) {
+  const colors = tokens.filter((t) => Array.isArray(t.rgba));
+  if (!colors.length) return null;
+  if (!Array.isArray(rgba)) return `無法換算這種色彩空間；該區 token 有 ${colors.length} 個色值，請人工對照`;
+  let best = null;
+  for (const t of colors) { const d = colorDist(rgba, t.rgba); if (!best || d < best.d) best = { t, d }; }
+  const ref = `\`${best.t.ref}\``;
+  if (best.d < 1e-4) return `${ref}（同值，用途要對得上）`;
+  if (best.d < 0.02) return `${ref}（幾乎同色，差 ${best.d.toFixed(3)}）`;
+  if (best.d < 0.08) return `${ref}（最接近，差 ${best.d.toFixed(3)}；色階不同要先問）`;
+  return `沒有接近的 token（最接近 ${ref}，差 ${best.d.toFixed(3)}）：可能是新顏色，先問要不要新增 token`;
+}
+
+/** 字型堆疊正規化：去引號、去空白、小寫，用來比對兩個 font-family 是不是同一組。 */
+const normFont = (v) => v.split(',').map((x) => x.trim().replace(/^['"]|['"]$/g, '').toLowerCase()).filter(Boolean).join(',');
+const GENERIC_FONT = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|emoji|math|fangsong|inherit|initial|unset|revert|revert-layer)$/;
+
+/** 字型的建議：同一組堆疊 → 同值；主字型相同 → 同主字型；否則列出該區的字型 token。 */
+export function suggestFont(value, tokens) {
+  const fonts = tokens.filter((t) => t.font);
+  if (!fonts.length) return null;
+  const n = normFont(value);
+  const same = fonts.find((t) => t.font === n);
+  if (same) return `\`${same.ref}\`（同值，用途要對得上）`;
+  const head = fonts.find((t) => t.font.split(',')[0] === n.split(',')[0]);
+  if (head) return `\`${head.ref}\`（主字型相同）`;
+  return `該區字型 token：${fonts.slice(0, 3).map((t) => `\`${t.ref}\``).join('、')}`;
+}
+
+// ───────────────────────────── 內容遮罩（註解 / script / 樣式範圍） ─────────────────────────────
+
+/** 依副檔名決定掃描模式：css（整檔都是樣式）/ markup（標籤＋<style>＋style 屬性）/ js（程式，色值要在字串裡才算）。 */
+export function langOf(path, mapTypes = []) {
+  const n = path.toLowerCase();
+  const tpl = /\.blade\.php$/.test(n) ? 'blade' : /\.(erb|ejs)$/.test(n) ? 'erb' : /\.(twig|njk|jinja2?|j2)$/.test(n) ? 'twig' : null;
+  if (tpl) return { mode: 'markup', tpl };
+  if (/\.(css|pcss|postcss)$/.test(n)) return { mode: 'css', line: false };
+  if (/\.(scss|less|styl|stylus)$/.test(n)) return { mode: 'css', line: true };
+  if (/\.sass$/.test(n)) return { mode: 'css', line: true, indented: true };
+  if (/\.(tsx|jsx|js|mjs|cjs|ts)$/.test(n)) return { mode: 'js' };
+  if (/\.(pug|jade)$/.test(n)) return { mode: 'markup', lineComment: true };
+  if (/\.(html?|xhtml|vue|svelte|astro)$/.test(n) || mapTypes.some((t) => n.endsWith(t.toLowerCase()))) return { mode: 'markup' };
+  const segs = typeSegs(n);
+  if (segs.length === 2 || /\.(twig|erb|hbs|handlebars|mustache|ejs|liquid|njk|jinja2?|j2|tpl|phtml|haml|slim|cshtml|razor|jsp|aspx|gohtml|marko)$/.test(n)) return { mode: 'markup' };
+  return { mode: 'js' };
+}
+
+/**
+ * 把內容裡「不該掃」的部分換成空白（保留換行與欄位位置），並標出哪些字元在樣式脈絡裡。
+ * 回 {text, css}：css[i]=1 代表第 i 個字元在樣式裡（css 檔、<style> 內、style="…" 值）。
+ * 遮掉：所有註解、markup 的 <script>…</script>、Blade {{-- --}}、ERB <%# %>、Twig {# #}。
+ */
+export function maskContent(content, lang) {
+  const src = content.replace(/\r\n?/g, '\n');
+  const out = src.split('');
+  const css = new Uint8Array(src.length);
+  const blank = (a, b) => { for (let i = a; i < b && i < out.length; i++) if (out[i] !== '\n') out[i] = ' '; };
+  const setCss = (a, b) => { for (let i = a; i < b; i++) css[i] = 1; };
+
+  /** 在 [a,b) 範圍內遮掉樣式註解；lineComments=true 時 // 也算（前一字元是行首、空白或 ; { } , 才算，避開 https://）。 */
+  const maskCss = (a, b, lineComments) => {
+    let i = a, q = null;
+    while (i < b) {
+      const c = src[i];
+      if (q) { if (c === '\\') { i += 2; continue; } if (c === q || c === '\n') q = null; i++; continue; }
+      if (c === '"' || c === "'") { q = c; i++; continue; }
+      if (c === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); const end = e < 0 || e >= b ? b : e + 2; blank(i, end); i = end; continue; }
+      if (lineComments && c === '/' && src[i + 1] === '/' && (i === a || /[\s;{},]/.test(src[i - 1]))) { const e = src.indexOf('\n', i); const end = e < 0 || e > b ? b : e; blank(i, end); i = end; continue; }
+      i++;
+    }
+  };
+  /** 在 [a,b) 範圍內遮掉程式註解（/* *\/ 與 //），跳過字串與樣板字串內容。 */
+  const maskJs = (a, b) => {
+    let i = a, q = null;
+    while (i < b) {
+      const c = src[i];
+      if (q) { if (c === '\\') { i += 2; continue; } if (c === q || (c === '\n' && q !== '`')) q = null; i++; continue; }
+      if (c === '"' || c === "'" || c === '`') { q = c; i++; continue; }
+      if (c === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); const end = e < 0 || e >= b ? b : e + 2; blank(i, end); i = end; continue; }
+      if (c === '/' && src[i + 1] === '/' && (i === a || /[\s;{}(),]/.test(src[i - 1]))) { const e = src.indexOf('\n', i); const end = e < 0 || e > b ? b : e; blank(i, end); i = end; continue; }
+      i++;
+    }
+  };
+
+  if (lang.mode === 'css') { setCss(0, src.length); maskCss(0, src.length, lang.line); return { text: out.join(''), css }; }
+  if (lang.mode === 'js') { maskJs(0, src.length); return { text: out.join(''), css }; }
+
+  // markup：先遮樣板註解，再處理 <script> / <style>，最後標 style 屬性。
+  // 樣板註解只在對應的樣板語言才遮：Svelte 的 `{#if}` 長得像 Twig 註解開頭，全部套用會把整個檔遮掉
+  const commentRes = [/<!--[\s\S]*?(-->|$)/g];
+  if (lang.tpl === 'blade') commentRes.push(/\{\{--[\s\S]*?(--\}\}|$)/g);
+  if (lang.tpl === 'erb') commentRes.push(/<%#[\s\S]*?(%>|$)/g);
+  if (lang.tpl === 'twig') commentRes.push(/\{#[\s\S]*?(#\}|$)/g);
+  for (const re of commentRes) {
+    for (const m of src.matchAll(re)) blank(m.index, m.index + m[0].length);
+  }
+  if (lang.lineComment) for (const m of src.matchAll(/^[ \t]*\/\/.*$/gm)) blank(m.index, m.index + m[0].length);
+  const masked0 = out.join('');
+  for (const m of masked0.matchAll(/<script\b[^>]*>[\s\S]*?(<\/script\s*>|$)/gi)) blank(m.index, m.index + m[0].length);
+  for (const m of masked0.matchAll(/<style\b([^>]*)>([\s\S]*?)(<\/style\s*>|$)/gi)) {
+    const a = m.index + m[0].indexOf('>') + 1, b = a + m[2].length;
+    setCss(a, b);
+    maskCss(a, b, /lang=["']?(scss|less|sass|stylus)/i.test(m[1]));
+  }
+  const masked1 = out.join('');
+  for (const m of masked1.matchAll(/(?<![\w:-])style\s*=\s*(["'])([\s\S]*?)\1/gi)) {
+    const a = m.index + m[0].indexOf(m[1]) + 1;
+    setCss(a, a + m[2].length);
+  }
+  return { text: out.join(''), css };
+}
+
+/** 把一行裡 var(--x, 後備值) 的後備值換成空白（括號配對，後備值裡可以再有函式）。 */
+export function maskVarFallback(line) {
+  const out = line.split('');
+  let i = 0;
+  while ((i = line.indexOf('var(', i)) >= 0) {
+    let depth = 0, comma = -1, j = i + 3;
+    for (; j < line.length; j++) {
+      if (line[j] === '(') depth++;
+      else if (line[j] === ')') { depth--; if (depth === 0) break; }
+      else if (line[j] === ',' && depth === 1 && comma < 0) comma = j;
+    }
+    if (comma >= 0) for (let k = comma + 1; k < j; k++) out[k] = ' ';
+    i = j > i ? j : i + 4;
+  }
+  return out.join('');
+}
+
+// ───────────────────────────── 規則 ─────────────────────────────
+
+const HERO_SEL = /hero|banner|masthead|splash|jumbotron|cover|landing|key-?visual|\bkv\b/i;
+// 這些屬性的值是網址或 id，裡面的 #abc 是錨點不是顏色
+const URLISH_ATTR = /(?:^|[\s(,{])(?:[:@]|v-bind:)?(href|src|srcset|id|for|action|formaction|xlink:href|to|target|name|aria-[\w-]+|data-[\w-]*(?:target|href|toggle|parent|id))\s*=\s*\{?\s*(["'`])[^"'`]*$/i;
+
+/** 一行（已遮罩）裡 pos 位置是不是在 CSS 宣告的「值」裡（不是選擇器）。 */
+function inCssValue(line, pos) {
+  const before = line.slice(0, pos);
+  const cut = Math.max(before.lastIndexOf(';'), before.lastIndexOf('{'), before.lastIndexOf('}'));
+  const seg = before.slice(cut + 1);
+  if (!seg.includes(':')) return false;
+  const after = line.slice(pos);
+  const brace = after.indexOf('{'), semi = after.indexOf(';'), close = after.indexOf('}');
+  if (brace >= 0 && (semi < 0 || brace < semi) && (close < 0 || brace < close) && after[brace - 1] !== '#') return false;
+  return !/url\(\s*['"]?[^)]*$/i.test(before);
+}
+
+/** 非樣式脈絡（markup 屬性、程式字串）裡的 hex 算不算顏色：整個引號字串就是色值、引號字串裡像 CSS（`color:#fff`）、Tailwind `[#fff]`。 */
+function hexInCode(line, pos, len) {
+  const before = line.slice(0, pos), after = line.slice(pos + len);
+  if (URLISH_ATTR.test(before)) return false;
+  const q = before.at(-1);
+  if ((q === '"' || q === "'" || q === '`') && after[0] === q) return true;
+  if (/\[$/.test(before) && after[0] === ']') return true;
+  if (/[\w-]\s*:\s*$/.test(before) && /["'`][^"'`]*$/.test(before)) return true;
+  return false;
+}
+
+/** 這一段 value（CSS 宣告值）是不是寫死的字型堆疊。 */
+function hardFont(value) {
+  const v = value.trim().replace(/\s*!important$/, '');
+  if (!v || /var\(|\$|@|theme\(|#\{/.test(v)) return false;
+  const fams = normFont(v).split(',');
+  return !fams.every((f) => GENERIC_FONT.test(f));
+}
+
+/**
+ * 掃一個檔：content = 完整內容（或從 hunk 重建的內容），added = 新增行行號（1 起算）的 Set。
+ * ctx = {tokens, lang}；回傳命中陣列。
+ */
+export function scanContent(path, content, added, ctx) {
+  const lang = ctx.lang || langOf(path, ctx.mapTypes);
+  const { text, css } = maskContent(content, lang);
+  const lines = text.split('\n');
+  const hits = [];
+  const offsets = []; let off = 0;
+  for (const l of lines) { offsets.push(off); off += l.length + 1; }
+  const rawLines = content.replace(/\r\n?/g, '\n').split('\n');
+  // 每行開頭的「目前選擇器」與 @font-face 深度：逐字走一遍樣式脈絡的大括號
+  const selAt = [], fontFaceAt = [];
+  {
+    const stack = []; let buf = '';
+    for (let li = 0; li < lines.length; li++) {
+      selAt.push(stack.length ? stack[stack.length - 1] : '');
+      fontFaceAt.push(stack.some((s) => /@font-face/i.test(s)));
+      const l = lines[li], base = offsets[li];
+      for (let i = 0; i < l.length; i++) {
+        if (!css[base + i] && lang.mode !== 'css') { continue; }
+        const c = l[i];
+        if (c === '{' && l[i - 1] !== '#') { stack.push(buf.trim()); buf = ''; }
+        else if (c === '}') { stack.pop(); buf = ''; }
+        else if (c === ';') buf = '';
+        else buf += c;
+      }
+      buf += ' ';
+    }
+  }
+  // 這個檔沒有任何 token 來源（地圖沒涵蓋、也沒給 --tokens）：檔內自己用 --x / $x / @x 定義的變數就是它的 token——
+  // 不報這些定義，並拿來當建議。實測一個 Laravel 專案的獨立文件頁與後台 Blade 頁各自在 :root 定義整套色票，
+  // 照「token 檔以外定義變數」報會有 114 筆，全是該頁自己的 token。只抽 CSS 變數（假檔名 .css），不抽 JS 物件屬性：
+  // 否則 `style={{ color: '#c5221f' }}` 會被當成名叫 color 的 token，建議變成「同值」。
+  const own = ctx.tokens.length ? null : parseTokens(content, 'own.css');
+  const tokens = own || ctx.tokens;
+  const seen = new Set();
+  const add = (li, col, kind, value, reason, suggest) => !seen.has(`${li}|${kind}|${value}`) && seen.add(`${li}|${kind}|${value}`) && hits.push({ file: path, line: li + 1, col: col + 1, kind, value, reason, suggest: suggest || null, text: rawLines[li].trim().slice(0, 160) });
+
+  for (const li0 of [...added].sort((a, b) => a - b)) {
+    const li = li0 - 1;
+    if (li < 0 || li >= lines.length) continue;
+    const line = maskVarFallback(lines[li]);
+    if (!line.trim()) continue;
+    const isCss = (i) => lang.mode === 'css' || css[offsets[li] + i] === 1;
+    const selector = (i) => { const b = line.slice(0, i); const k = b.lastIndexOf('{'); return k >= 0 ? b.slice(0, k).split(/[;}]/).pop().trim() : selAt[li]; };
+    // 這個值是在定義變數嗎：同一個宣告裡，冒號左邊是 --x / $x / @x
+    const varDef = (i) => /(?:^|[;{\s])(--[\w-]+|\$[\w-]+|@[\w-]+)\s*:[^;:{}]*$/.test(line.slice(0, i));
+
+    // 色值
+    const colorHit = (i, value, rgba) => {
+      const def = isCss(i) && varDef(i);
+      if (def && own) return;
+      add(li, i, def ? 'color-var-def' : 'color-literal', value,
+        def ? '在 token 檔以外用色值定義變數（等於私下新增 token）' : '寫死色值，沒經過 token（換主題 / dark mode 時這裡不會跟著變）',
+        suggestColor(rgba, tokens));
+    };
+    for (const m of line.matchAll(HEX_RE)) {
+      const ok = isCss(m.index) ? inCssValue(line, m.index) : hexInCode(line, m.index, m[0].length);
+      if (ok) colorHit(m.index, m[0], parseColor(m[0]));
+    }
+    for (const m of line.matchAll(FN_RE)) {
+      if (!literalArgs(m[1], m[2])) continue;
+      if (isCss(m.index) ? !inCssValue(line, m.index) : !/["'`][^"'`]*$/.test(line.slice(0, m.index))) continue;
+      colorHit(m.index, m[0], parseColor(m[0]));
+    }
+
+    // 字型
+    for (const m of line.matchAll(/(?<![\w-])(font-family|font)\s*:\s*([^;{}]+)/gi)) {
+      if (!isCss(m.index) || fontFaceAt[li] || /@font-face/i.test(line.slice(0, m.index))) continue;
+      let v = m[2];
+      if (m[1].toLowerCase() === 'font') {
+        // font 簡寫（`700 .8rem/1.2 "JetBrains Mono", monospace`）：字族從第一個引號開始；
+        // 沒有引號時是第一個逗號前的最後一個字（`12px Arial, sans-serif` → Arial）。都沒有就不是在寫字族
+        if (!/["',]/.test(v)) continue;
+        const q = v.search(/["']/);
+        if (q >= 0) v = v.slice(q);
+        else { const c = v.indexOf(','), head = v.slice(0, c).trim(); v = head.slice(head.lastIndexOf(' ') + 1) + v.slice(c); }
+      }
+      if (hardFont(v)) add(li, m.index, 'font', v.trim(), '寫死字型，沒經過字型 token', suggestFont(v, tokens));
+    }
+    for (const m of line.matchAll(/\bfontFamily\s*:\s*(["'`])([^"'`]+)\1/g)) if (!isCss(m.index) && hardFont(m[2])) add(li, m.index, 'font', m[2], '寫死字型，沒經過字型 token', suggestFont(m[2], tokens));
+    for (const m of line.matchAll(/(?<![\w-])font-\[(['"]?)([^\]]+?)\1\]/g)) if (hardFont(m[2].replace(/_/g, ' '))) add(li, m.index, 'font', m[0], '寫死字型，沒經過字型 token', suggestFont(m[2].replace(/_/g, ' '), tokens));
+
+    // transition: all
+    for (const m of line.matchAll(/(?<![\w-])transition(-property)?\s*:\s*(["'`]?)([^;{}"'`]+)/gi)) {
+      if (!isCss(m.index) && !m[2]) continue;
+      if (/(^|,)\s*all(\s|,|$)/i.test(m[3])) add(li, m.index, 'transition-all', `transition${m[1] || ''}: ${m[3].trim()}`, 'transition: all 會連帶過渡到沒想到的屬性（版面、顏色），也比較耗效能', '列出要過渡的屬性，例 `transition: color .15s, background-color .15s`');
+    }
+    for (const m of line.matchAll(/(?<![\w-])transition-all(?![\w-])/g)) if (!isCss(m.index)) add(li, m.index, 'transition-all', m[0], 'transition-all 會連帶過渡到沒想到的屬性', '改 `transition-colors` / `transition-opacity` / `transition-transform`');
+
+    // 100vw
+    for (const m of line.matchAll(/(?<![\w-])(min-)?width\s*:\s*(["'`]?)([^;{}"'`]*\b100vw\b[^;{}"'`]*)/gi)) {
+      if (!isCss(m.index) && !m[2]) continue;
+      add(li, m.index, '100vw', `${m[1] || ''}width: ${m[3].trim()}`, '100vw 含捲軸寬度，有直向捲軸時會多出橫捲', '`width: 100%`（左右留白交給容器 padding）');
+    }
+    for (const m of line.matchAll(/(?<![\w-])(min-)?w-(screen|\[100vw\])(?![\w-])/g)) if (!isCss(m.index)) add(li, m.index, '100vw', m[0], 'w-screen = 100vw，有直向捲軸時會多出橫捲', '`w-full`');
+
+    // vh
+    for (const m of line.matchAll(/(?<![\w-])(min-)?height\s*:\s*(["'`]?)([^;{}"'`]*?(\d+(?:\.\d+)?)vh\b[^;{}"'`]*)/gi)) {
+      if (!isCss(m.index) && !m[2]) continue;
+      const n = parseFloat(m[4]), sel = selector(m.index), hero = HERO_SEL.test(sel);
+      if (!hero && n < 90) continue;
+      if (isCss(m.index) && overriddenByDvh(text, offsets[li] + m.index, `${m[1] || ''}height`)) continue;
+      add(li, m.index, 'vh', `${m[1] || ''}height: ${m[3].trim()}`,
+        hero ? `hero（${sel.slice(0, 40)}）用 vh：手機網址列伸縮時底部會被遮住或跳動` : '滿版高度用 vh：手機網址列會遮住底部',
+        '改 `100dvh`（要相容舊瀏覽器就先寫 vh、下一行再寫 dvh 蓋過）');
+    }
+    for (const m of line.matchAll(/(?<![\w-])(min-)?h-(screen|\[100vh\])(?![\w-])/g)) if (!isCss(m.index)) add(li, m.index, 'vh', m[0], 'h-screen = 100vh：手機網址列會遮住底部', `\`${m[1] || ''}h-dvh\``);
+  }
+  return hits;
+}
+
+/** vh 宣告之後、同一個規則塊結束前，有沒有同屬性改用 dvh / svh / lvh 覆寫（相容舊瀏覽器的寫法，不報）。 */
+function overriddenByDvh(text, pos, prop) {
+  let depth = 0, end = text.length;
+  for (let i = pos; i < text.length; i++) { if (text[i] === '{') depth++; else if (text[i] === '}') { if (depth === 0) { end = i; break; } depth--; } }
+  const re = new RegExp(`(^|[;{\\s])${prop}\\s*:\\s*[^;}]*\\d[ds]vh\\b|(^|[;{\\s])${prop}\\s*:\\s*[^;}]*\\dlvh\\b`, 'i');
+  const rest = text.slice(pos, end);
+  const first = rest.indexOf(';');
+  return first >= 0 && re.test(rest.slice(first + 1));
+}
+
+// ───────────────────────────── diff 取得 ─────────────────────────────
+
+/** 解析 unified diff：回 [{path, added:Set<行號>, lines:Map<行號, 內容>}]（lines 只有 hunk 裡看得到的新側行）。 */
+export function parseDiff(diffText) {
+  const files = [];
+  let cur = null, newLine = 0;
+  const unq = (p) => (p.startsWith('"') ? JSON.parse(p) : p);
+  for (const raw of diffText.split(/\r?\n/)) {
+    if (raw.startsWith('diff --git ')) { cur = null; continue; }
+    if (raw.startsWith('+++ ')) {
+      const p = unq(raw.slice(4).replace(/\t.*$/, ''));
+      cur = p === '/dev/null' ? null : { path: p.replace(/^b\//, ''), added: new Set(), lines: new Map() };
+      if (cur) files.push(cur);
+      continue;
+    }
+    if (raw.startsWith('--- ')) continue;
+    const h = raw.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
+    if (h) { newLine = Number(h[1]); continue; }
+    if (!cur || !newLine) continue;
+    if (raw.startsWith('+')) { cur.added.add(newLine); cur.lines.set(newLine, raw.slice(1)); newLine++; }
+    else if (raw.startsWith(' ')) { cur.lines.set(newLine, raw.slice(1)); newLine++; }
+    else if (raw === '') { cur.lines.set(newLine, ''); newLine++; }
+  }
+  return files.filter((f) => f.added.size);
+}
+
+/** 用 hunk 看得到的新側行重建內容（看不到的行留空）。 */
+const rebuild = (f) => { const max = Math.max(0, ...f.lines.keys()); const arr = []; for (let i = 1; i <= max; i++) arr.push(f.lines.get(i) ?? ''); return arr.join('\n'); };
+
+/** 執行 git（cwd = repo 根），回 stdout 字串；失敗丟錯。 */
+function gitIn(root) {
+  return (...a) => execFileSync('git', ['-c', 'core.quotepath=off', ...a], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+// ───────────────────────────── 主流程 ─────────────────────────────
+
+/**
+ * 掃一組 {path, content, added}：先剔除 skill 定義目錄、vendor、壓縮檔、--ignore、token 檔，再判畫面檔，最後套規則。
+ * opts = {rules, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, siblings(path)→string[]}
+ * 回 {hits, scanned[], skipped[]}。
+ */
+export function scanFiles(items, opts) {
+  const { rules, map = { regions: [], types: [] }, extraTokens = [], ignore = [] } = opts;
+  const tokenPaths = new Set([...(opts.tokenPathList || [])]);
+  const hits = [], scanned = [], skipped = [];
+  for (const it of items) {
+    const p = it.path, name = p.split('/').pop();
+    const skip = (why) => skipped.push({ file: p, why });
+    if (ignore.some((x) => p.startsWith(x))) { skip('--ignore'); continue; }
+    if (opts.skillDir && opts.skillDir(p)) { skip('skill 定義目錄（工具範本，不是專案介面）'); continue; }
+    if (opts.vendored && opts.vendored.has(p)) { skip('vendor：.gitattributes 標了 linguist-vendored / linguist-generated'); continue; }
+    // --files 明列的檔照掃：design-direction 的三版 demo 就放在 design-demos/ 底下，路徑規則會把它當產物
+    if (!opts.explicit && (VENDOR.test(p) || isBuiltArtifact(name, it.content))) { skip('vendor / 產物 / 壓縮檔'); continue; }
+    if (tokenPaths.has(p) || (!opts.explicit && TOKEN_NAME.test(name))) { skip('token 檔（在這裡定義 token 是正常的）'); continue; }
+    const j = judgeScreen(p, { rules, mapTypes: map.types, content: it.content, siblings: () => (opts.siblings ? opts.siblings(p) : []) });
+    if (!j.screen) { skip(`不是畫面檔（${j.why}）`); continue; }
+    const region = map.regions.find((r) => r.globs.some((g) => g.test(p)));
+    const tokens = [...extraTokens, ...(region ? region.tokenFiles.flatMap((f) => (opts.tokenFiles && opts.tokenFiles[f]) || []) : [])];
+    scanned.push({ file: p, how: j.how, region: region ? region.name : null, tokens: tokens.length });
+    hits.push(...scanContent(p, it.content, it.added, { tokens, mapTypes: map.types }));
+  }
+  return { hits, scanned, skipped };
+}
+
+/** 解析命令列參數；格式不對丟 {usage} 錯。 */
+export function parseArgs(argv) {
+  const o = { range: null, tokens: [], map: null, ignore: [], untracked: true, diff: null, files: null, json: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const need = () => { if (i + 1 >= argv.length || (argv[i + 1].startsWith('--') && argv[i + 1] !== '-')) throw Object.assign(new Error(`${a} 後面要接值`), { usage: true }); return argv[++i]; };
+    if (a === '--tokens') o.tokens.push(need());
+    else if (a === '--map') o.map = need();
+    else if (a === '--ignore') o.ignore.push(need());
+    else if (a === '--no-untracked') o.untracked = false;
+    else if (a === '--diff') o.diff = need();
+    else if (a === '--json') o.json = true;
+    else if (a === '--files') {
+      // 收到下一個 -- 選項為止，後面還可以接 --tokens / --json
+      o.files = [];
+      while (i + 1 < argv.length && !argv[i + 1].startsWith('--')) o.files.push(argv[++i]);
+      if (!o.files.length) throw Object.assign(new Error('--files 後面要接檔名'), { usage: true });
+    }
+    else if (a === '-h' || a === '--help') throw Object.assign(new Error('help'), { usage: true, help: true });
+    else if (a.startsWith('--')) throw Object.assign(new Error(`不認得的選項 ${a}`), { usage: true });
+    else if (o.range) throw Object.assign(new Error(`只能給一個 range，多了「${a}」`), { usage: true });
+    else o.range = a;
+  }
+  if ([o.diff, o.files, o.range].filter((x) => x != null).length > 1) throw Object.assign(new Error('<range>、--diff、--files 只能擇一'), { usage: true });
+  return o;
+}
+
+/** 讀檔（相對 cwd 或絕對）；不存在回 null。 */
+const readMaybe = (p) => { try { return statSync(p).isFile() ? readFileSync(p, 'utf8') : null; } catch { return null; } };
+
+/** 整個 CLI 流程（可被測試直接呼叫）：回 {code, out}。 */
+export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
+  let o;
+  try { o = parseArgs(argv); } catch (e) { return { code: 2, out: e.help ? USAGE : `用法錯誤：${e.message}\n\n${USAGE}` }; }
+  let rules;
+  try { rules = loadScreenRules(); } catch (e) { return { code: 2, out: `讀不到畫面檔判斷規則：${e.message}` }; }
+
+  let root = cwd, git = null, headRef = null, items = [];
+  const notes = [];
+  if (!o.files && !o.diff) {
+    try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+    catch { return { code: 2, out: '不是 git repo（或 git 不在 PATH）；不在 repo 裡請用 --diff 或 --files' }; }
+    git = gitIn(root);
+  }
+  const readAt = (p) => (headRef && git ? (() => { try { return git('show', `${headRef}:${p}`); } catch { return null; } })() : readMaybe(join(root, p)));
+
+  // 地圖與 token 檔（range 模式從 head 讀，跟被掃的內容同一個版本）
+  try {
+    if (git && o.range && /\.\./.test(o.range)) {
+      const m = o.range.match(/^(.+?)(\.\.\.?)(.*)$/);
+      headRef = m[3] || 'HEAD';
+      git('rev-parse', '--verify', '--quiet', `${headRef}^{commit}`);
+      git('rev-parse', '--verify', '--quiet', `${m[1]}^{commit}`);
+    }
+  } catch { return { code: 2, out: `range「${o.range}」裡的 commit 不存在` }; }
+  const mapRel = o.map || 'docs/reference/design-map.md';
+  const mapText = o.map ? readMaybe(join(root, o.map)) ?? readMaybe(o.map) : readAt(mapRel);
+  if (o.map && mapText == null) return { code: 2, out: `--map 指定的 ${o.map} 讀不到` };
+  const map = parseMap(mapText);
+  const tokenFiles = {};
+  for (const r of map.regions) for (const f of r.tokenFiles) {
+    const t = readAt(f);
+    tokenFiles[f] = t == null ? [] : parseTokens(t, f);
+    if (t == null) notes.push(`地圖的 token 來源 ${f} 讀不到（地圖可能過期，見 design-language §失效檢查）`);
+  }
+  const extraTokens = [];
+  for (const f of o.tokens) {
+    const t = readMaybe(join(root, f)) ?? readMaybe(f);
+    if (t == null) return { code: 2, out: `--tokens 指定的 ${f} 讀不到` };
+    extraTokens.push(...parseTokens(t, f));
+  }
+  const tokenPathList = [...map.regions.flatMap((r) => r.tokenFiles), ...o.tokens.map((f) => f.replace(/\\/g, '/').replace(/^\.\//, ''))];
+
+  // 要掃的內容
+  if (o.files) {
+    for (const f of o.files) {
+      const t = readMaybe(join(root, f)) ?? readMaybe(f);
+      if (t == null) return { code: 2, out: `--files 的 ${f} 讀不到` };
+      const n = t.replace(/\r\n?/g, '\n').split('\n').length;
+      items.push({ path: f.replace(/\\/g, '/'), content: t, added: new Set(Array.from({ length: n }, (_, i) => i + 1)) });
+    }
+  } else if (o.diff) {
+    const t = o.diff === '-' ? stdin : readMaybe(join(root, o.diff)) ?? readMaybe(o.diff);
+    if (t == null) return { code: 2, out: `--diff 的 ${o.diff} 讀不到` };
+    items = parseDiff(t).map((f) => ({ path: f.path, content: rebuild(f), added: f.added }));
+  } else {
+    let args;
+    if (!o.range) args = ['HEAD'];
+    else if (headRef) {
+      const m = o.range.match(/^(.+?)(\.\.\.?)(.*)$/);
+      const base = m[2] === '...' ? git('merge-base', m[1], headRef).trim() : m[1];
+      args = [base, headRef];
+    } else {
+      try { git('rev-parse', '--verify', '--quiet', `${o.range}^{commit}`); } catch { return { code: 2, out: `「${o.range}」不是存在的 commit / branch` }; }
+      args = [o.range];
+    }
+    let diff;
+    try { diff = git('diff', '-U0', '--no-color', '--no-ext-diff', '--diff-filter=AMR', '-M', ...args, '--'); }
+    catch (e) { return { code: 2, out: `git diff 失敗：${(e.stderr || e.message || '').toString().split('\n')[0]}` }; }
+    for (const f of parseDiff(diff)) {
+      const content = readAt(f.path);
+      if (content == null) continue;
+      items.push({ path: f.path, content, added: f.added });
+    }
+    if (!headRef && o.untracked) {
+      for (const p of git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean)) {
+        const t = readMaybe(join(root, p));
+        if (t == null || t.includes('\0')) continue;
+        const n = t.replace(/\r\n?/g, '\n').split('\n').length;
+        items.push({ path: p, content: t, added: new Set(Array.from({ length: n }, (_, i) => i + 1)) });
+      }
+    }
+  }
+
+  // skill 定義目錄：路徑裡有 skills/<name>/，且那一層有 SKILL.md
+  const skillDir = (p) => {
+    const m = p.match(/^(.*?(?:^|\/)skills\/[^/]+\/)/);
+    if (!m) return false;
+    return existsSync(join(root, m[1], 'SKILL.md')) || (git && headRef ? (() => { try { git('cat-file', '-e', `${headRef}:${m[1]}SKILL.md`); return true; } catch { return false; } })() : false);
+  };
+  // 新檔 / 空檔數行時找同目錄同類型既有檔（最多 3 個）
+  const siblings = (p) => {
+    if (!git) return [];
+    const dir = posix.dirname(p), segs = typeSegs(p.split('/').pop()).join('.');
+    let list = [];
+    try { list = (headRef ? git('ls-tree', '--name-only', headRef, dir === '.' ? '' : dir + '/') : git('ls-files', '--', dir === '.' ? '.' : dir)).split('\n').filter(Boolean); } catch { return []; }
+    return list.filter((x) => x !== p && posix.dirname(x) === dir && typeSegs(x.split('/').pop()).join('.') === segs).slice(0, 3).map((x) => readAt(x) || '');
+  };
+
+  // 專案用 .gitattributes 標成第三方 / 產生的檔（GitHub linguist 慣例）：照標記略過。讀的是工作區的 .gitattributes
+  const vendored = new Set();
+  if (items.length) {   // --diff / --files 模式只要 cwd 在 repo 裡也照樣讀
+    try {
+      const out = execFileSync('git', ['check-attr', '--stdin', 'linguist-vendored', 'linguist-generated'], { cwd: root, input: items.map((i) => i.path).join('\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+      for (const l of out.split(/\r?\n/)) { const m = l.match(/^(.*): linguist-(?:vendored|generated): (?:set|true)$/); if (m) vendored.add(m[1]); }
+    } catch { /* 舊版 git 沒有 --stdin 時不略過，寧可多報 */ }
+  }
+  const res = scanFiles(items, { rules, map, tokenFiles, extraTokens, ignore: o.ignore, tokenPathList, skillDir, siblings, vendored, explicit: !!o.files });
+  const allTokens = [...extraTokens, ...Object.values(tokenFiles).flat()];
+  const summary = {
+    ok: res.hits.length === 0,
+    hits: res.hits,
+    scanned: res.scanned,
+    skipped: res.skipped,
+    tokens: { map: mapText != null ? mapRel : null, files: [...new Set(tokenPathList)], colors: allTokens.filter((t) => Array.isArray(t.rgba)).length, fonts: allTokens.filter((t) => t.font).length },
+    notes,
+  };
+  return { code: res.hits.length ? 1 : 0, out: o.json ? JSON.stringify(summary, null, 2) : format(summary) };
+}
+
+/** 給人看的輸出：一行摘要、每筆命中一段、最後一行判讀提醒。 */
+function format(s) {
+  const L = [];
+  const tk = s.tokens.files.length ? `token 檔 ${s.tokens.files.join('、')}（色值 ${s.tokens.colors} 個、字型 ${s.tokens.fonts} 個）` : '沒有 token 檔（沒地圖也沒給 --tokens），建議欄留空';
+  L.push(`寫死值掃描：${s.hits.length} 筆命中；掃了 ${s.scanned.length} 個畫面檔的新增行；${tk}`);
+  if (s.hits.length) {
+    // 命中多時先看分布：同一個值重複出現幾十次，通常是同一個決定（該補 token 或該區慣例），不是幾十個問題
+    const byKind = {};
+    for (const h of s.hits) byKind[h.kind] = (byKind[h.kind] || 0) + 1;
+    const distinct = new Set(s.hits.map((h) => `${h.kind}|${h.value.toLowerCase()}`)).size;
+    L.push(`  分布：${Object.entries(byKind).map(([k, n]) => `${k} ${n}`).join('、')}；不同的值 ${distinct} 個`);
+  }
+  for (const n of s.notes) L.push(`  注意：${n}`);
+  for (const h of s.hits) {
+    L.push(`${h.file}:${h.line}  [${h.kind}]  ${h.value}`);
+    L.push(`    為什麼：${h.reason}`);
+    if (h.suggest) L.push(`    建議：${h.suggest}`);
+    L.push(`    原文：${h.text}`);
+  }
+  if (s.hits.length) L.push('判讀：命中不一定錯。每筆改成 token，或在施工紀錄 / verify 結果寫一句理由才能留（例：第三方元件指定色、該區刻意且一致的慣例）。');
+  return L.join('\n');
+}
+
+const USAGE = `node hardcoded-values.mjs [<range>] [--tokens <檔>]… [--map <檔>] [--ignore <前綴>]… [--no-untracked] [--json]
+node hardcoded-values.mjs --diff <檔|-> [--tokens <檔>]… [--json]
+node hardcoded-values.mjs --files <檔>… [--tokens <檔>]… [--json]
+  <range>：省略 = HEAD 到工作區；<base> = base 到工作區；<a>..<b> / <a>...<b> = commit 範圍
+exit：0 沒有命中、1 有命中、2 用法錯誤`;
+
+// 直接執行才跑 CLI；被 import（自測、契約 P26）時只匯出函式
+if (process.argv[1] && /hardcoded-values\.mjs$/.test(process.argv[1].replace(/\\/g, '/'))) {
+  const argv = process.argv.slice(2);
+  const stdin = argv.includes('-') ? readFileSync(0, 'utf8') : '';
+  const r = run(argv, { stdin });
+  if (r.out) (r.code === 2 ? console.error : console.log)(r.out);
+  process.exitCode = r.code;
+}

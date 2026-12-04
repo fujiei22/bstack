@@ -1,0 +1,12 @@
+:root {
+  --c-primary: #1a73e8;
+  --c-text: #202124;
+  --c-surface: #ffffff;
+  --c-muted: #5f6368;
+  --font-body: "Noto Sans TC", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+[data-theme="dark"] {
+  --c-text: #e8eaed;
+  --c-surface: #202124;
+}
