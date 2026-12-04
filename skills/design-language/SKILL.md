@@ -374,7 +374,7 @@ done
 node <plugin 根>/scripts/hardcoded-values.mjs <base>   # <base> = 本 branch 起點（verify-done §漏網複查 的取法）；含還沒 commit 的改動與未追蹤檔
 ```
 
-它只看畫面檔（§畫面檔判斷）的新增行，抓寫死的色值、字型、`transition: all`、`100vw`、hero / 滿版用 vh，每筆附「為什麼」與該區最接近的 token。**命中不一定錯**：每筆改成 token，或在施工紀錄寫一句理由才能留（例：第三方元件要求的固定色、該區刻意且一致的慣例——判斷方法同 `interaction-floor.md` §6 的校準）。建議欄標「同值，用途要對得上」時先對配方的 token 用途表——數值一樣但用途不同（拿底色 token 當白字）是 token 缺口，列進配方 Known Gaps 或問 user，不硬套；標「色階不同要先問」「沒有接近的 token」時不准為了湊數字新增 token，問 user。第 4 項（dark mode）的「新增的色彩」以這份清單為準。
+它只看畫面檔（§畫面檔判斷）的新增行，抓寫死的色值、字型、`transition: all`、`100vw`、hero / 滿版用 vh，每筆附「為什麼」與該區最接近的 token。**命中不一定錯**：每筆改成 token，或在施工紀錄寫一句理由才能留（例：第三方元件要求的固定色、該區刻意且一致的慣例——判斷方法同 `interaction-floor.md` §6 的校準）。建議欄標「同值，用途要對得上」時先對配方的 token 用途表——數值一樣但用途不同（拿底色 token 當白字）是 token 缺口，列進配方 Known Gaps 或問 user，不硬套；標「色階不同要先問」「沒有接近的 token」時不准為了湊數字新增 token，問 user。第 4 項（dark mode）的「新增的色彩」以這份清單為準。exit 1 時也看第一行有沒有「另有 N 個畫面檔讀不到、沒掃」（子模組、型別改變）：那些檔沒被掃，六項要對它們人工看過，並在施工紀錄寫下檔名。
 
 - [ ] **1 元件與資料區塊狀態**：新增或改動的互動元件，`default / hover / focus / active / disabled / loading / error / success` 八態有漏嗎？新增或改動「去拿資料再顯示」的區塊（列表、表格、圖表、KPI），載入中 / 空 / 錯誤 / 正常四態有漏嗎？對照該區既有同類元件；缺哪態補哪態，該區本來就沒有的態不強加。
 - [ ] **2 斷點**：沿用該區現有斷點了嗎？不得自行發明新斷點值；該區若用 container queries 就跟著用，不要混進 media query。

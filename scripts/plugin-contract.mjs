@@ -1179,6 +1179,9 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   for (const [k, text] of Object.entries(wired)) if (!text) bad.push(`找不到 ${k} 這節`); else if (!text.includes('hardcoded-values.mjs')) bad.push(`${k} 沒寫 hardcoded-values.mjs（接線斷了：這一關不會跑掃描）`);
   if (!/^\s+hardcoded_values: \{ran: /m.test(section2(vdMd, /^## §hand-off state[^\n]*\n/m))) bad.push('verify-done §hand-off state 缺 verify_results.hardcoded_values');
   if (!fbMd.includes('state.verify_results.hardcoded_values')) bad.push('finish-branch PR 模板沒讀 state.verify_results.hardcoded_values');
+  // 讀不到的畫面檔：verify-done 寫進 hardcoded_values.unreadable_screen、PR 模板抄出來——一端改名，PR 就漏寫哪些檔沒掃
+  if (!/^\s+hardcoded_values: \{[^\n]*unreadable_screen: \[/m.test(section2(vdMd, /^## §hand-off state[^\n]*\n/m))) bad.push('verify-done hardcoded_values 缺 unreadable_screen 欄位');
+  if (!fbMd.includes('`unreadable_screen`')) bad.push('finish-branch PR 模板沒抄 hardcoded_values.unreadable_screen');
   // verify-done 寫的「沒有畫面檔」那句要真的是腳本會印的字（第 3 批審查：文件寫一句、腳本印另一句，照文件判讀的人對不上）
   for (const phrase of ['寫死值掃描：沒有畫面檔', '個畫面檔讀不到、沒掃']) {
     if (!vdMd.includes(phrase) || !(exists(hv) && rd(hv).includes(phrase))) bad.push(`verify-done 與 hardcoded-values.mjs 要寫同一句「${phrase}」`);

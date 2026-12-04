@@ -34,7 +34,7 @@
  *     --files <檔…>    不看 diff，整檔都當新增行（給 design-direction 三版 demo 這類不進版控的檔）；收到下一個 -- 選項為止
  *     --json           輸出 JSON
  * exit code：0 = 沒有命中；1 = 有命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、讀不到 design-language 清單、地圖或 diff 解析失敗）或沒掃完整（沒有命中、但有畫面檔讀不到內容）。
- *   有命中時一律 1，就算同時有畫面檔讀不到——讀不到的檔另外列在輸出（unreadable_screen / 注意事項），呼叫端照命中處理並一起寫進報告。
+ *   有命中時一律 1，就算同時有畫面檔讀不到——讀不到的檔另外列在輸出（第一行與 unreadable_screen），呼叫端照命中處理並記進 hardcoded_values.unreadable_screen。
  * 判讀：命中不一定錯——每筆要改成 token，或附理由才能留（例「第三方元件要求的固定色」）；規則見呼叫它的 skill。
  *
  * 參考來源（只借檢查項目與思路，程式自行撰寫，沒有移植原始碼）：
@@ -719,28 +719,32 @@ function splitGitHeader(rest) {
 
 /**
  * 從舊路徑（diff --git 第一個、或 --- 那行）與 +++ 的新路徑推出實際前綴，剝掉後回 repo 相對路徑。
- * 只認兩邊第一層都是「單一字元且不同」的前綴（預設 a/ b/、mnemonicPrefix 的 c/ w/ i/ o/）；兩邊相同 = --no-prefix。
- * 其他情況一律不剝（第 3 批第三輪：「去掉第一層後相同就剝」會把 --no-prefix 的改名 lib/x.css → src/x.css 剝成 x.css）。
- * 多字元的自訂前綴（--src-prefix=old/）不支援，記為已知限制。
+ * git 格式（gitFormat = 整份有 diff --git 行）：只認兩邊第一層都是「單一字元且不同」的前綴（預設 a/ b/、mnemonicPrefix 的 c/ w/ i/ o/）；
+ *   兩邊相同 = --no-prefix；其他一律不剝（「去掉第一層後相同就剝」會把 --no-prefix 的改名 lib/x.css → src/x.css 剝成 x.css）。
+ * 非 git 格式（diff -ruN 等，檔頭只有 --- / +++）：沒有改名，兩邊去掉第一層後相同就剝（app.orig/src/x.css、app/src/x.css → src/x.css）。
+ * git 格式的多字元自訂前綴（--src-prefix=old/）不剝，記為已知限制。
  */
-function stripPrefix(oldPath, newPath) {
+function stripPrefix(oldPath, newPath, gitFormat = true) {
   if (oldPath == null) return newPath.replace(/^b\//, '');   // 沒有任何舊路徑可對照：照 git 預設
   if (oldPath === newPath) return newPath;                     // 兩邊一樣：沒有前綴（--no-prefix）
   const so = oldPath.indexOf('/'), sn = newPath.indexOf('/');
   if (so === 1 && sn === 1 && oldPath[0] !== newPath[0]) return newPath.slice(2);
+  if (!gitFormat && so > 0 && sn > 0 && oldPath.slice(so) === newPath.slice(sn)) return newPath.slice(sn + 1);
   return newPath;
 }
 
 /**
  * 解析 unified diff：回 [{path, added:Set<行號>, lines:Map<行號, 內容>}]（lines 只有 hunk 裡看得到的新側行）。
  * hunk 裡的行以 + - 空白 開頭，內容本身可能是「++ x」「-- x」，加上前綴就長得跟檔頭一樣；所以照 @@ 標的行數數完才回檔頭狀態。
- * 行數對不上（手改、截斷）時，只有 `diff --git ` 與 `@@ -` 開頭的行會強制離開 hunk——這兩種不可能是內容行（內容行一定帶 + - 空白 前綴）。
- * 第 3 批第三輪刪掉「--- 接 +++ 接 @@ 當檔頭」與「沒有前綴的行當檔頭」兩條推測：行數正確的 hunk 裡「-- x」「++ y」會被誤當成下一個檔。
- * 行尾空白被去掉的空行當上下文。
+ * 行數對不上（手改、截斷）時，遇到這三種行強制離開 hunk——都不可能是內容行（內容行一定帶 + - 空白 \ 前綴）：
+ * `diff --git `、`@@ -`、沒有前綴的非空行（例：diff -ru 夾在兩個檔之間的那行）。
+ * 不認「--- 接 +++ 接 @@」當檔頭（第 3 批第三輪刪掉：行數正確的 hunk 裡「-- x」「++ y」會被誤當成下一個檔）；
+ * 所以沒有 diff --git、行數又寫錯的 patch 會吞掉下一個檔（已知限制）。行尾空白被去掉的空行當上下文。
  */
 export function parseDiff(diffText) {
   const files = [];
   const L = diffText.split(/\r?\n/);
+  const gitFormat = L.some((l) => l.startsWith('diff --git '));
   let cur = null, newLine = 0, oldLeft = 0, newLeft = 0, inHunk = false;
   let headerOld = null, minusOld = null;
   /** --- / +++ 後面的路徑：引號路徑解跳脫，不帶引號的去掉 tab 後的時間戳。 */
@@ -748,7 +752,7 @@ export function parseDiff(diffText) {
   for (let li = 0; li < L.length; li++) {
     const raw = L[li];
     if (inHunk) {
-      const leave = raw.startsWith('diff --git ') || /^@@ -\d/.test(raw);
+      const leave = raw.startsWith('diff --git ') || /^@@ -\d/.test(raw) || (raw !== '' && !/^[ +\-\\]/.test(raw));
       if (!leave) {
         if (raw.startsWith('\\')) continue;   // \ No newline at end of file
         if (raw.startsWith('+')) { cur.added.add(newLine); cur.lines.set(newLine, raw.slice(1)); newLine++; newLeft--; }
@@ -768,7 +772,7 @@ export function parseDiff(diffText) {
     if (raw.startsWith('--- ')) { const p = pathOf(raw.slice(4)); minusOld = p === '/dev/null' ? null : p; continue; }
     if (raw.startsWith('+++ ')) {
       const p = pathOf(raw.slice(4));
-      cur = p === '/dev/null' ? null : { path: stripPrefix(headerOld ?? minusOld, p), added: new Set(), lines: new Map() };
+      cur = p === '/dev/null' ? null : { path: stripPrefix(headerOld ?? minusOld, p, gitFormat), added: new Set(), lines: new Map() };
       if (cur) files.push(cur);
       headerOld = null; minusOld = null;
       continue;
@@ -792,14 +796,13 @@ function gitIn(root) {
 
 // ───────────────────────────── 主流程 ─────────────────────────────
 
-/**
- * 掃一組 {path, content, added}：先剔除 skill 定義目錄、vendor、壓縮檔、--ignore、token 檔，再判畫面檔，最後套規則。
- * opts = {rules, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, siblings(path)→string[]}
- * 回 {hits, scanned[], skipped[]}。
- */
+// 被檔名雜湊規則略過時的原因字串；run 靠它把這些檔名另外寫進注意事項（不能只留在 skipped）
+export const HASHED_WHY = 'vendor / 產物 / 壓縮檔（檔名像打包產物：最後一段 8 字雜湊）';
+
 /**
  * 這個檔該不該排除、為什麼（回原因字串；不排除回 null）。掃得到內容的檔（scanFiles）與讀不到內容的檔（run 裡的 unreadable）
- * 共用這一組條件，讀不到的 vendor / --ignore 檔才不會被算成「有畫面檔沒掃」。content 可為 null（只看路徑與檔名）。
+ * 共用這一組條件，讀不到的 vendor / --ignore 檔才不會被算成「有畫面檔沒掃」。
+ * content 是 null（讀不到）時只用 --ignore、skill 目錄、linguist 標記、vendor 路徑、token 檔，不套產物規則（isBuiltArtifact）。
  */
 export function excludeReason(p, content, opts) {
   const name = p.split('/').pop();
@@ -807,11 +810,20 @@ export function excludeReason(p, content, opts) {
   if (opts.skillDir && opts.skillDir(p)) return 'skill 定義目錄（工具範本，不是專案介面）';
   if (opts.vendored && opts.vendored.has(p)) return 'vendor：.gitattributes 標了 linguist-vendored / linguist-generated';
   // --files 明列的檔照掃：design-direction 的三版 demo 就放在 design-demos/ 底下，路徑規則會把它當產物
-  if (!opts.explicit && (VENDOR.test(p) || isBuiltArtifact(p, content))) return 'vendor / 產物 / 壓縮檔';
+  if (!opts.explicit && VENDOR.test(p)) return 'vendor / 產物 / 壓縮檔';
+  // 讀不到內容（content == null）的檔不套產物規則：src/theme-Dark2024.css 變成子模組時，檔名規則不能把它從「讀不到的畫面檔」裡拿掉
+  if (!opts.explicit && content != null && isBuiltArtifact(p, content)) {
+    return hashedName(p) && !/\.min\./i.test(name) ? HASHED_WHY : 'vendor / 產物 / 壓縮檔';
+  }
   if ((opts.tokenPathList || []).includes(p) || (!opts.explicit && TOKEN_NAME.test(name))) return 'token 檔（在這裡定義 token 是正常的）';
   return null;
 }
 
+/**
+ * 掃一組 {path, content, added}：先用 excludeReason 剔除 skill 定義目錄、vendor、壓縮檔、--ignore、token 檔，再判畫面檔，最後套規則。
+ * opts = {rules, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, siblings(path)→string[]}
+ * 回 {hits, scanned[], skipped[]}。
+ */
 export function scanFiles(items, opts) {
   const { rules, map = { regions: [], types: [] }, extraTokens = [] } = opts;
   const hits = [], scanned = [], skipped = [];
@@ -987,6 +999,9 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     if (judgeScreen(x, { rules, mapTypes: map.types }).screen) unreadableScreen.push(x);
   }
   if (unreadCount) notes.push(`diff 裡有 ${unreadCount} 個檔讀不到內容、沒有掃（子模組、型別改變或路徑對不上；見 skipped）`);
+  // 被檔名雜湊規則略過的檔：規則會誤判手寫檔（Base-ButtonV2.js、theme-Dark2024.css），檔名要讓人看得到，不能只留在 skipped
+  const hashed = res.skipped.filter((x) => x.why === HASHED_WHY).map((x) => x.file);
+  if (hashed.length) notes.push(`另有 ${hashed.length} 個檔名像打包產物、已略過：${hashed.slice(0, 5).join('、')}${hashed.length > 5 ? '…' : ''}（是手寫檔就用 --files 明列重掃）`);
   const allTokens = [...extraTokens, ...Object.values(tokenFiles).flat()];
   const summary = {
     ok: res.hits.length === 0 && unreadableScreen.length === 0,
@@ -1009,11 +1024,11 @@ function format(s) {
     ? `有 ${s.unreadable_screen.length} 個畫面檔讀不到、沒掃（${s.unreadable_screen.slice(0, 3).join('、')}${s.unreadable_screen.length > 3 ? '…' : ''}）`
     : '';
   L.push(unread && !s.hits.length
-    ? `寫死值掃描：${unread}；其餘掃了 ${s.scanned.length} 個畫面檔，0 筆命中`
+    ? `寫死值掃描：${unread}；${s.scanned.length ? `其餘掃了 ${s.scanned.length} 個畫面檔，0 筆命中` : '其餘沒有可掃的畫面檔'}`
     : s.scanned.length
-    ? `寫死值掃描：${s.hits.length} 筆命中；掃了 ${s.scanned.length} 個畫面檔的新增行；${tk}`
+    ? `寫死值掃描：${s.hits.length} 筆命中；掃了 ${s.scanned.length} 個畫面檔的新增行${unread ? `；另${unread}` : ''}；${tk}`
     : `寫死值掃描：沒有畫面檔（改動的 ${s.skipped.length} 個檔都不是畫面檔或被略過），0 筆命中`);
-  if (unread && s.hits.length) L.push(`  注意：另${unread}；這輪仍以命中處理（exit 1），讀不到的檔要一起寫進報告`);
+  if (unread && s.hits.length) L.push('  注意：這輪仍以命中處理（exit 1）；讀不到的畫面檔要和命中一起寫進報告（hardcoded_values.unreadable_screen）');
   if (s.hits.length) {
     // 命中多時先看分布：同一個值重複出現幾十次，通常是同一個決定（該補 token 或該區慣例），不是幾十個問題
     const byKind = {};

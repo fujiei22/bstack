@@ -246,6 +246,19 @@ function sameHits(label, hits, want) {
   // W6 改名且沒有前綴（--no-prefix）：第一層不是單一字元就不剝
   const w6 = [pre('lib/x.css', 'src/x.css'), pre('a/x.css', 'b/x.css'), pre('c/src/x.css', 'w/src/x.css')];
   check('W6 前綴只在兩邊第一層都是單一字元時剝：lib/x.css → src/x.css 保留 src/', w6.join(' ') === 'src/x.css:1 x.css:1 src/x.css:1', w6.join(' '));
+
+  // ── 第 3 批收尾（審查指定修法 A–G）──
+  // X-A hunk 裡沒有前綴的非空行（不是 + - 空白 \ 開頭）一定不是內容：行數寫多時，夾在中間的 diff -ru 行要讓下一個檔獨立出來（2e9ee30 原本就對）
+  const xa = fl(['diff -ru a/x.css b/x.css', '--- a/x.css', '+++ b/x.css', '@@ -0,0 +1,3 @@', '+.x{}', 'diff -ru a/y.css b/y.css', '--- a/y.css', '+++ b/y.css', '@@ -0,0 +1 @@', '+.y{color:#123456}', '']);
+  check('X-A 行數寫多的 hunk 後面接 diff -ru 行：y.css 獨立成一個檔（W5 照樣通過）', xa === 'x.css:1 y.css:1', xa);
+
+  // X-E 非 git 格式（整份沒有 diff --git）：兩邊去掉第一層後相同就剝，多字元前綴也剝；git 格式維持單字元規則（W6）
+  const xe = [
+    fl(['diff -ruN app.orig/src/x.css app/src/x.css', '--- app.orig/src/x.css\t2024-01-01 00:00:00', '+++ app/src/x.css\t2024-01-01 00:00:00', '@@ -0,0 +1 @@', '+.x{color:#123456}', '']),
+    pre('app.orig/src/x.css', 'app/src/x.css', false),
+    pre('lib/x.css', 'src/x.css'),
+  ];
+  check('X-E diff -ruN app.orig/ app/ 得到 src/x.css；git 格式的 lib/x.css → src/x.css 仍保留 src/', xe.join(' ') === 'src/x.css:1 src/x.css:1 src/x.css:1', xe.join(' '));
 }
 
 // ── 2. 臨時 git repo，四種模式 ─────────────────────────────────────────────
@@ -384,7 +397,27 @@ try {
     check('W2 vendor 目錄、linguist-generated、--ignore 底下讀不到的檔不算數：exit 0、skipped 寫排除原因',
       w2.code === 0 && (w2.json?.unreadable_screen || []).length === 0 && /public\/vendor\/sub\.css:vendor/.test(w2sk) && /lib\/sub\.css:--ignore/.test(w2sk) && /gen\/sub\.css:vendor：\.gitattributes/.test(w2sk),
       `code=${w2.code} ${w2sk}`);
-    git('reset', '-q', '--hard', 'HEAD~3');
+
+    // X-G 第一行字樣：沒掃到任何畫面檔時寫「其餘沒有可掃的畫面檔」；有命中又有讀不到時第一行也帶讀不到的數量
+    check('X-G 只有讀不到的畫面檔：第一行寫「其餘沒有可掃的畫面檔」', /其餘沒有可掃的畫面檔/.test(rq.out.split('\n')[0]), rq.out.split('\n')[0]);
+    check('X-G 有命中又有讀不到：第一行同時帶命中數與「1 個畫面檔讀不到、沒掃」', /1 筆命中/.test(w1t.out.split('\n')[0]) && /1 個畫面檔讀不到、沒掃/.test(w1t.out.split('\n')[0]), w1t.out.split('\n')[0]);
+
+    // X-C 讀不到的檔不套檔名雜湊規則：像雜湊的畫面檔變成子模組時要算進 unreadable_screen（exit 2）。
+    // 用 menu-Dark2024.css：審查指定的 theme-Dark2024.css 檔名開頭是 theme，會先被 token 檔名規則排除，測不到雜湊規則
+    git('update-index', '--add', '--cacheinfo', `160000,${sha},src/menu-Dark2024.css`);
+    git('commit', '-q', '-m', 'xc');
+    const xc = cli(['HEAD~1..HEAD', '--json'], repo);
+    check('X-C 子模組 src/menu-Dark2024.css：算進 unreadable_screen、exit 2', xc.code === 2 && (xc.json?.unreadable_screen || []).includes('src/menu-Dark2024.css'), `code=${xc.code} ${JSON.stringify(xc.json?.unreadable_screen)}`);
+
+    // X-D 被檔名雜湊規則略過的檔，檔名要出現在輸出（第一行或注意事項），不能只留在 skipped
+    writeFileSync(join(repo, 'src', 'theme-Dark2024.css'), '.t { color: #a1b2c3; }\n');
+    git('add', 'src/theme-Dark2024.css');
+    git('commit', '-q', '-m', 'xd');
+    const xd = cli(['HEAD~1..HEAD'], repo);
+    const xdj = cli(['HEAD~1..HEAD', '--json'], repo);
+    check('X-D src/theme-Dark2024.css 有寫死值但檔名像產物被略過：可讀輸出與 notes 都看得到檔名',
+      xd.out.includes('theme-Dark2024.css') && (xdj.json?.notes || []).some((n) => n.includes('theme-Dark2024.css')), xd.out.slice(0, 300));
+    git('reset', '-q', '--hard', 'HEAD~5');
   }
 
   // Q3：中文檔名。range 模式在使用者 core.quotePath=true（git 預設）時照讀；--diff 吃 git 預設產的八進位引號 patch 照讀
