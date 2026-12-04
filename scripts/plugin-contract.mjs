@@ -16,6 +16,7 @@
  *   P18 T2 security-audit 七項面向（既有，索引補記）   P19 headless-mode 接線 + 回覆 parser fixture
  *   P20 多資料庫結構   P21 方案草圖結構   P22 路線級退回結構（皆 2026-11-09 瘦身為只守結構）   P23 docs 站樣板包 <template>
  *   P24 設計規則文件：對齊清單項數多處一致、design-direction references 路由、借用來源與 THIRD_PARTY_NOTICES、visual_review 三端
+ *   P25 瀏覽器檢查：page-audit 檢查項 id 四處一致、注入腳本形狀、功能清單比對 fixture、page_audit / inventory_diff / ui_review hand-off、腳本參考來源
  *
  * **只守結構**（2026-11-09 user 定）：壞了會機械性出錯、可確定性判斷的才放進來——manifest / 版本 / 檔案存在 / 名稱與計數一致、
  * 產生器 --check、判定器 fixture、執行腳本驗輸出、表格固定欄位值、hand-off 欄位名與 enum、frontmatter 白 / 黑名單、跨檔 id 或 § 標題錨點存在、
@@ -23,7 +24,7 @@
  * 要原樣貼進 prompt 的模板固定句、安全不變式（禁止 AI 做危險動作的清單：禁用的 DB CLI、算寫的語句、merge 永不自動、不帶 --fix；
  * 用逐值清單比對，不只守標題）。測法：「改名或刪掉它，有沒有另一個檔的機械步驟會讀不到或對不上？」有 → 結構，留；
  * 只是 AI 讀到的意思變了 → 語意，不放（同字在別處會假綠、改寫措辭會誤報），交給審查：程式碼 diff 由 code-review 看；純文件（skill / 規則文本）依 request-review §副檔名分流 不跑 code-review，只靠 T2 主 agent 自檢、T3 對齊 subagent 與 review-plan——沒有機械語意檢查，是 user 2026-11-09 接受的取捨。
- * code 內段落順序是 P1 P2 P3 P7 P4 P5 P6 P8 P9 P10 P11 P12 P18 P13-P17 P19 P20 P21 P22 P23 P24：P7 先算是因為 P4 要用 agentFiles 掃描；
+ * code 內段落順序是 P1 P2 P3 P7 P4 P5 P6 P8 P9 P10 P11 P12 P18 P13-P17 P19 P20 P21 P22 P23 P24 P25：P7 先算是因為 P4 要用 agentFiles 掃描；
  *
  * 跑法（**必須用 Bash，不要用 PowerShell**——$? 在 PowerShell 是布林、grep 不存在；
  * 在 pwsh 看 exit code 用 $LASTEXITCODE）：
@@ -1020,6 +1021,95 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 
   check(`P24 設計規則：對齊清單 ${items} 項與各處「${word}項」一致、design-direction references 路由與磁碟一致、跨 skill 細則檔存在、借用來源 ${cited} 處與 THIRD_PARTY_NOTICES 一致、visual_review 三端一致`,
     bad.length === 0, bad.join('；') + '（後果：清單加項沒同步會只跑舊項數；路由漏列的 reference 沒人讀；來源與聲明對不上違反授權義務；PR 把沒看過的畫面寫成看過；改處：design-language §對齊檢查清單 與各引用處、design-direction §References 路由、THIRD_PARTY_NOTICES.md、frontend-test / verify-done / finish-branch hand-off）');
+}
+
+// P25：瀏覽器檢查（2026-12-04，第 2 批）。
+// P25a page-audit 檢查項 id：腳本 CHECK_IDS、腳本實際產出的 id、runner §頁面量測 表格、fixture expected.json 四處一致——
+//      新增檢查沒寫進 runner 表，runner 不知道 FAIL / WARN 怎麼判；fixture 沒埋缺陷，等於這項從沒被驗過會抓到。
+// P25b 注入形狀：兩支注入腳本整檔是「無參數 async 箭頭函式」（browser_evaluate 不能傳參數；改成有參數或改成陳述式，runner 貼上去就壞）。
+// P25c 功能清單比對：diffInventory 對瀏覽器實際擷取的兩份 fixture JSON 跑，結果與 expected.json 相等（少連結、少欄位 FAIL；改名 WARN；新增 INFO）。
+// P25d hand-off：page_audit / inventory_diff 由 frontend-test 產、verify-done 抄、finish-branch 讀；ui_review 四值由 request-review 產、finish-branch 讀、receive-review 讀輪數。
+// P25e 介面：rules.md §Tier 表 T2 / T3 review 欄、request-review §畫面審查 錨點；文件引用的三支腳本存在；腳本檔頭的參考來源都在 THIRD_PARTY_NOTICES.md。
+{
+  const bad = [];
+  const FX = 'scripts/test-fixtures/page-audit/';
+  const pa = exists('scripts/page-audit.js') ? rd('scripts/page-audit.js') : '';
+  const pi = exists('scripts/page-inventory.js') ? rd('scripts/page-inventory.js') : '';
+  let ids = [];
+  try { ids = JSON.parse(((pa.match(/const CHECK_IDS = (\[[^\]]*\])/) || [])[1] || '[]').replace(/'/g, '"')); } catch (e) { bad.push(`page-audit.js CHECK_IDS 解析失敗：${e.message}`); }
+  if (ids.length < 20) bad.push(`page-audit.js CHECK_IDS 只有 ${ids.length} 項（第 2 批起 21 項）`);
+  const emitted = new Set([...pa.matchAll(/add\('([a-z0-9-]+)'/g)].map((m) => m[1]));
+  const gated = new Set([...pa.matchAll(/on\('([a-z0-9-]+)'\)/g)].map((m) => m[1]));
+  const stray = [...new Set([...emitted, ...gated])].filter((x) => !ids.includes(x));
+  const dead = ids.filter((x) => !emitted.has(x));
+  if (stray.length) bad.push(`page-audit.js 產出 / 開關了不在 CHECK_IDS 的 id：${stray.join(', ')}`);
+  if (dead.length) bad.push(`CHECK_IDS 有 id 腳本從不產出：${dead.join(', ')}`);
+  const runnerSec = section(rd('agents/frontend-e2e-runner.md'), /^## §頁面量測[^\n]*\n/m);
+  const tableIds = [...runnerSec.matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]);
+  const notInTable = ids.filter((x) => !tableIds.includes(x)), notInScript = tableIds.filter((x) => !ids.includes(x));
+  if (notInTable.length || notInScript.length) bad.push(`runner §頁面量測 表格與 CHECK_IDS 不一致：表缺 [${notInTable.join(', ')}] 表多 [${notInScript.join(', ')}]`);
+  const fxFiles = ['broken.html', 'clean.html', 'inventory-before.html', 'inventory-after.html', 'inventory-before.json', 'inventory-after.json', 'expected.json'];
+  const fxMissing = fxFiles.filter((f) => !exists(FX + f));
+  if (fxMissing.length) bad.push(`缺 fixture：${fxMissing.join(', ')}`);
+  let expected = null;
+  try { expected = JSON.parse(rd(FX + 'expected.json')); } catch (e) { bad.push(`expected.json 讀不到：${e.message}`); }
+  if (expected) {
+    const b = [...expected.broken].sort().join(','), c = [...ids].sort().join(',');
+    if (b !== c) bad.push(`expected.json broken 清單與 CHECK_IDS 不同（broken.html 要每項都埋一個缺陷）：${b} ≠ ${c}`);
+    if (!Array.isArray(expected.clean) || expected.clean.length) bad.push('expected.json clean 應為空陣列（clean.html 零 FAIL 零 WARN）');
+  }
+
+  for (const [name, src] of [['page-audit.js', pa], ['page-inventory.js', pi]]) {
+    const body = src.replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '');
+    let fn = null;
+    try { fn = new Function(`return (${src})`)(); } catch (e) { bad.push(`${name} 不是合法的函式運算式：${e.message}`); }
+    if (fn && (fn.constructor.name !== 'AsyncFunction' || fn.length !== 0 || !/^async \(\) => \{/.test(body))) bad.push(`${name} 必須整檔是無參數 async 箭頭函式（檔頭註解之後緊接 async () => {）`);
+  }
+
+  if (expected && expected.inventory) {
+    try {
+      const { diffInventory } = await import('./page-inventory-diff.mjs');
+      const r = diffInventory(JSON.parse(rd(FX + 'inventory-before.json')), JSON.parse(rd(FX + 'inventory-after.json')));
+      for (const lvl of ['fail', 'warn', 'info']) {
+        const got = r[lvl].map((x) => `${x.kind} ${x.key}`).sort().join(' / '), want = [...expected.inventory[lvl]].sort().join(' / ');
+        if (got !== want) bad.push(`diffInventory ${lvl} 不符：得到 [${got}]，期望 [${want}]`);
+      }
+      const same = diffInventory(JSON.parse(rd(FX + 'inventory-before.json')), JSON.parse(rd(FX + 'inventory-before.json')));
+      if (same.fail.length + same.warn.length + same.info.length) bad.push('diffInventory 同一份清單自比應為零差異');
+    } catch (e) { bad.push(`page-inventory-diff.mjs 載入或執行失敗：${e.message}`); }
+  }
+
+  const ftMd = rd('skills/frontend-test/SKILL.md'), rrMd2 = rd('skills/request-review/SKILL.md'), rvMd = rd('skills/receive-review/SKILL.md');
+  const ftState2 = (ftMd.match(/## §hand-off state[\s\S]*?```[\s\S]*?```/) || [''])[0];
+  for (const k of ['page_audit:', 'inventory_diff:']) if (!ftState2.includes(k)) bad.push(`frontend-test §hand-off state 缺 ${k}`);
+  for (const k of ['page_audit:', 'inventory_diff:']) if (!vdState.includes(k)) bad.push(`verify-done §hand-off state 沒抄 ${k}`);
+  for (const k of ['state.frontend_test.page_audit', 'state.frontend_test.inventory_diff', 'state.ui_review']) if (!fbMd.includes(k)) bad.push(`finish-branch PR 範本沒讀 ${k}`);
+  const VERDICT = 'ship | fix | rebuild | recapture';
+  const rrState = (rrMd2.match(/## §hand-off state[\s\S]*?```[\s\S]*?```/) || [''])[0];
+  if (!rrState.includes(`verdict: ${VERDICT}`)) bad.push(`request-review §hand-off state 沒有 ui_review.verdict: ${VERDICT}`);
+  if (!fbMd.includes(VERDICT)) bad.push(`finish-branch PR 範本的畫面審查欄與 ${VERDICT} 不一致`);
+  if (!rvMd.includes('state.ui_review.rounds')) bad.push('receive-review 沒讀 state.ui_review.rounds（修完只再評一輪的計數）');
+  if (!/^## §畫面審查$/m.test(rrMd2)) bad.push('request-review 缺「## §畫面審查」標題（rules.md 與 receive-review 用這個錨點）');
+  for (const [k, row] of [['T2', tierT2], ['T3', tierT3]]) if (!/UI 審查 subagent/.test(tierCol(row, 6))) bad.push(`rules.md §Tier 表 ${k} review 欄沒寫畫面改動的 UI 審查 subagent`);
+  for (const [doc, text] of [['frontend-test', ftMd], ['frontend-e2e-runner', rd('agents/frontend-e2e-runner.md')], ['design-direction', ddMd], ['execute-plan', exMd]]) {
+    for (const m of new Set([...text.matchAll(/scripts\/(page-[\w-]+\.m?js)/g)].map((x) => x[1]))) if (!exists(`scripts/${m}`)) bad.push(`${doc} 引用的 scripts/${m} 不存在`);
+  }
+  const notices2 = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
+  let cited2 = 0;
+  for (const f of ['scripts/page-audit.js', 'scripts/page-inventory.js', 'scripts/page-inventory-diff.mjs']) {
+    const head = ((exists(f) ? rd(f) : '').match(/^\/\*\*[\s\S]*?\*\//) || [''])[0];
+    for (const m of head.matchAll(/([\w.-]+\/[\w.-]+) @([0-9a-f]{7,40})/g)) {
+      cited2++;
+      const row = notices2.split(/\r?\n/).find((l) => l.includes(`[${m[1]}]`));
+      if (!row) bad.push(`${f} 參考 ${m[1]}，THIRD_PARTY_NOTICES.md 沒列`);
+      else if (!row.includes(m[2])) bad.push(`${f} 參考 ${m[1]} @${m[2]}，THIRD_PARTY_NOTICES.md 的 commit 不同`);
+      else if (!row.includes(f.replace('scripts/', ''))) bad.push(`THIRD_PARTY_NOTICES.md 的 ${m[1]} 列沒寫用在 ${f}`);
+    }
+  }
+  if (cited2 === 0) bad.push('三支腳本檔頭找不到任何「owner/repo @sha」參考來源');
+
+  check(`P25 瀏覽器檢查：page-audit ${ids.length} 項 id 在腳本 / runner 表 / fixture 一致、兩支注入腳本為無參數 async 函式、功能清單比對對 fixture 結果正確、page_audit / inventory_diff / ui_review hand-off 三端一致、腳本參考來源 ${cited2} 處與聲明一致`,
+    bad.length === 0, bad.join('；') + '（後果：runner 不知道新檢查怎麼判、fixture 沒驗到的檢查可能根本抓不到、腳本形狀不對 runner 貼上就壞、比對少了東西卻報通過、PR 漏寫量測與審查結果、授權聲明漏列；改處：scripts/page-audit.js CHECK_IDS 與 agents/frontend-e2e-runner.md §頁面量測、scripts/test-fixtures/page-audit/、scripts/page-inventory-diff.mjs、frontend-test / verify-done / finish-branch / request-review / receive-review hand-off、rules.md §Tier 表、THIRD_PARTY_NOTICES.md）');
 }
 
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAIL`);

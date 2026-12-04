@@ -56,6 +56,7 @@ description: |
 ## §特殊狀況
 
 - **Review 全綠 / 0 finding**：`review_summary_path` 標「無 finding，跳 receive-review、直接進下 phase」，短路、不啟動 fix 循環
+- **畫面審查的 finding**（`request-review` §畫面審查，標 [畫面]）：Blocker / High 照本 skill 分類處置；修完後回 request-review **只再評一輪**（`state.ui_review.rounds` +1，上限 2），第二輪仍有的 Blocker / High 不再自己修，一律走 §危險處置 交 user（headless 時 → B 類 `receive-review/danger-fix`）。Medium / Nit 依 §Auto-fix 處置，不觸發再評。結論 `rebuild` 先照 §特殊狀況 的路線級判準判，不直接進 auto-fix。改畫面同樣受 `frontend-test` §證據分級 的「禁止為過關而改」約束；修完要重拍截圖，舊截圖作廢
 - 多 reviewer 衝突 → `AskUserQuestion` 把所有視角列給 user 決定；headless 時 → B 類
 - **路線級 finding**（判準同 `review-plan` §User gate：問題在這條路本身，例如維護負擔、使用者步驟、對外介面、安全模型無解或代價明顯過高）→ 不自動修、不列 TODO，`AskUserQuestion`：
   1. 退回 brainstorm §方案草圖 重選路線（推薦）——`state.review_resolved.triggered_route_sketch = true`

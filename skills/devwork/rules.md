@@ -120,13 +120,13 @@ dev-workflow 產出文件**全落** `docs/work/<branch-name>/`；不再用 `docs
 |---|---|---|---|---|---|---|---|
 | **T0** | 1 行 / typo / 設定 | 只到 0d 判定 + 合併確認，不寫 spec | 跳 | 跳 | 跳 | 跳 | 跳 |
 | **T1** | ≤2 檔 / 單模組小改 | 對話釐清 | 跳 | 1-2 關鍵測試 | self | 跳 | 跳 |
-| **T2** | 3-10 檔 / 單模組 feature | 完整 | 施工清單（spec 內、≤8 列；不寫 plan.md、不跑 review-plan） | 紅綠循環 | 內建 `/code-review medium`（Codex：reviewer subagent，見 hosts.md §程式碼審查）+ 主 agent 對 spec 自檢；純文件 diff 跳 code-review、自檢照做 | 涉認證 / 授權 / 資料層 / API 邊界 / payment / 上傳 / PII 才 audit | 跳（PR body 已含 why / what / test） |
-| **T3** | >10 檔 / 跨模組 / 架構 / DB schema | 完整 | plan.md + review-plan（視角依改動面向 1-3） | 紅綠、80% 目標 | 內建 `/code-review high`（Codex：reviewer subagent，見 hosts.md §程式碼審查）+ 1 個 spec / 架構對齊 subagent（附語言 idiom）；純文件 diff 跳 code-review、對齊 subagent 照派 | audit + checklist + db-reviewer；純文件 diff（request-review 判 `code_review_applicable=false`）且無 File-type 硬規則命中 → 跳 audit 與 checklist | 用 |
+| **T2** | 3-10 檔 / 單模組 feature | 完整 | 施工清單（spec 內、≤8 列；不寫 plan.md、不跑 review-plan） | 紅綠循環 | 內建 `/code-review medium`（Codex：reviewer subagent，見 hosts.md §程式碼審查）+ 主 agent 對 spec 自檢；純文件 diff 跳 code-review、自檢照做；畫面改動另派 1 個 UI 審查 subagent | 涉認證 / 授權 / 資料層 / API 邊界 / payment / 上傳 / PII 才 audit | 跳（PR body 已含 why / what / test） |
+| **T3** | >10 檔 / 跨模組 / 架構 / DB schema | 完整 | plan.md + review-plan（視角依改動面向 1-3） | 紅綠、80% 目標 | 內建 `/code-review high`（Codex：reviewer subagent，見 hosts.md §程式碼審查）+ 1 個 spec / 架構對齊 subagent（附語言 idiom）；純文件 diff 跳 code-review、對齊 subagent 照派；畫面改動另派 1 個 UI 審查 subagent | audit + checklist + db-reviewer；純文件 diff（request-review 判 `code_review_applicable=false`）且無 File-type 硬規則命中 → 跳 audit 與 checklist | 用 |
 
 Track（Bug / Dev）+ Tier 在 brainstorm 0c / 0d 判定、`AskUserQuestion` 確認。
 
 - **本表是 lane 的唯一真相**；與任何 skill 衝突以本表為準。施工清單格式以 `brainstorm` §spec 文件結構與落檔 為準；超過表列上限代表 Tier 判低了，回 0d 升 T3。
-- **code review 先看副檔名再看 Tier**：diff 含程式碼副檔名才跑內建 code-review（不帶 `--fix`、finding 交 receive-review）；純文件 diff 跳過，一致性靠契約腳本與 review-plan。「符合 spec / 規則書」內建的不看：T2 主 agent 自檢、T3 派一個 subagent。判定表見 `request-review` §副檔名分流。
+- **code review 先看副檔名再看 Tier**：diff 含程式碼副檔名才跑內建 code-review（不帶 `--fix`、finding 交 receive-review）；純文件 diff 跳過，一致性靠契約腳本與 review-plan。「符合 spec / 規則書」內建的不看：T2 主 agent 自檢、T3 派一個 subagent。判定表見 `request-review` §副檔名分流。**畫面改動另有一關**：`design.involved=true` 或 diff 含畫面檔（`design-language` §畫面檔判斷）→ T2 / T3 另派一個只看截圖與畫面檔 diff 的 UI 審查 subagent（`request-review` §畫面審查）；`.html` / `.css` 照舊不進 code-review，但會進這關。T1 由主 agent self review 代答。
 - **security 同樣先看副檔名再看 Tier**：T3 純文件 diff 且沒有任何檔命中 §File-type 硬規則表 → 跳 audit + checklist；命中硬規則的不論副檔名照跑（那些在 request-review 表裡歸純文件，卻是安全面最該看的檔）。判定沿用 request-review 產出的 `code_review_applicable`，security-audit 不自己再比對副檔名；state 沒這欄就當程式碼 diff 照跑。T2 條件（表列七項）與 db-reviewer 條件不變。
 - **`lang-reviewer` agent 不自動 spawn**：語言提示由 request-review 依副檔名寫進 T3 對齊 subagent 的 prompt；user 顯式要「用 lang-reviewer 看」才派。
 - **T3 review-plan 視角依改動面向**：機械可驗 → Eng（下限）；有人要讀 → DX；跨模組契約 / 對外介面 → Design。命中幾個派幾個，brainstorm 0b 判、寫進 state；「該不該做 / 範圍」在 brainstorm 就定案，plan 階段不再設策略視角。

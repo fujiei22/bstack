@@ -94,6 +94,12 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
    - `steps`：操作序列（navigate / fill_form / click / assert ...）
    - `expected`：成功判定條件（assertion / 元素存在 / console clean）
 4. **tier**：T1 / T2 / T3（控詳盡度、screenshot 數）
+5. **page_checks**（可選；有才跑 §頁面量測 / §功能清單）：
+   - `audit_script` / `inventory_script`：`scripts/page-audit.js`、`scripts/page-inventory.js` 的絕對路徑
+   - `diff_script`：`scripts/page-inventory-diff.mjs` 的絕對路徑
+   - `audit_config`：給 page-audit 的設定（豁免清單 `allow`），沒有就省略
+   - `inventory_base_dir`：改版前清單所在目錄；有就要比對，沒有就不比
+   - test_matrix 的 steps 用 `audit` / `inventory` 兩個字指出在哪一步跑
 
 ## §跑單一 scenario（流程）
 
@@ -110,6 +116,53 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 8. PII mask（見 §PII）→ 落 console / network dump 到 output_dir
 9. 判定 scenario 為 PASS / FAIL / INCONCLUSIVE（見 §判定）
 ```
+
+## §頁面量測（page-audit）
+
+steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可讀性底線。
+
+1. 有 `audit_config` → 先 `browser_evaluate` `() => { window.__PAGE_AUDIT__ = <audit_config 的 JSON> }`
+2. `Read` `audit_script` 全文，**原封不動**當 `browser_evaluate` 的 `function` 參數（整檔就是一個沒有參數的 async 函式）。不准刪行、改門檻、改判斷——那是 frontend-test §證據分級 說的「改檢查器」
+3. 同一頁換視口：`browser_resize` 後 `browser_evaluate` `() => window.__pageAudit()`，不必重貼全文；換頁（navigate）後要重貼
+4. 回傳的 JSON 用 `Write` 存成 `output_dir/audit-<scenario>-<WxH>.json`
+5. 腳本跑完時頁面已捲到底再回頂端、等過 `document.fonts.ready` 與圖片——要拍全頁截圖就在這之後拍（`fullPage: true`），不必另外等固定秒數
+
+**判定**：`results` 有任何 `FAIL` → 該 scenario FAIL，Failure detail 列前 5 筆的 `target` / `measured` / `threshold`；`WARN` 寫進 Flaws，不改判定。`waived` 每筆照抄進 Waivers（`{check, target, reason}`，筆數算進 frontend-test 的 5 筆上限）；`config_errors` 非空代表豁免寫錯、那幾筆沒生效，照列。`skipped` 是**沒量到**、不是通過，逐條寫進 report.md 與 Flaws（例「圖片背景上的字要目視」）。`summary.truncated` 為 true 時明細只列了前 `maxPerCheck` 筆，數量以 `summary.by_check` 為準。
+
+| id | 量什麼 | FAIL | WARN |
+|---|---|---|---|
+| `overflow-x` | 頁面橫向捲動；列出伸出視窗、沒被祖先裁住的最外層元素 | 頁面捲得動 | 伸出去但被 html / body 的 overflow 藏起來 |
+| `text-clipped` | 文字被 overflow 裁掉一部分（整段在框外的輪播 / 收合不算；ellipsis、line-clamp 不算） | — | 有 |
+| `text-overlap` | 文字被別的、有畫東西的元素蓋住（固定 / 黏性元素、`aria-hidden` 裝飾不算） | — | 有 |
+| `contrast-text` | 字與實際疊在底下的底色（半透明先疊色、卡片上的字對卡片）；正文 4.5、大字 3 | 實色底未達 | 不透明漸層底未達；圖片 / 半透明漸層底列 skipped |
+| `contrast-nontext` | 輸入欄位邊界（本身或緊包的外框）對外面 | — | < 3:1 |
+| `target-size` | 點擊目標尺寸；句中行內連結、有 label 的原生勾選框例外 | < 24px 且 24px 圈內有別的目標 | 觸控條件（pointer: coarse 或視口 ≤ 820px）下 < 44px |
+| `focus-visible` | 逐一 `focus()` 比對樣式；焦點框對比 | 沒有可見差異 | 焦點框對比 < 3:1 |
+| `focus-unreachable` | 帶 `onclick` 或互動 role、卻不能 Tab 到 | 有 | — |
+| `font-size` | 可見文字字級 | — | < 12px |
+| `font-loaded` | 第一順位字型：有 `@font-face` 卻沒載入（`document.fonts.check`）、或沒宣告也沒裝 | — | 有 |
+| `hidden-content` | 捲過整頁後仍 opacity 0 / visibility hidden 卻佔著版面（浮動選單、輪播與分頁籤的其他頁不算） | — | 有 |
+| `motion-reduce` | 正在跑的無限動畫 | 減少動態已開啟時仍在跑 | 沒有任何 `prefers-reduced-motion` 規則涵蓋 |
+| `img-broken` | 圖片載入失敗 | 有 | — |
+| `img-alt` | `<img>` 沒有 alt 屬性（`alt=""` 合法） | 有 | — |
+| `img-size` | `<img>` 沒有 width / height、也沒有 aspect-ratio | — | 有 |
+| `name-missing` | 連結、按鈕、表單欄位沒有可存取名稱 | 有 | — |
+| `h1-count` | h1 數量 | — | ≠ 1 |
+| `meta-viewport` | viewport meta | 沒有 | 禁止縮放 |
+| `html-lang` | `<html lang>` | 沒有 | — |
+| `anchor-broken` | 頁內錨點指向不存在的 id（`#`、`#/`、`#!`、`#top` 不算） | 有 | — |
+| `id-duplicate` | 重複 id | 被 label / aria / 錨點引用 | 沒被引用 |
+
+**量不到的（照 skipped 回報，不得寫成通過）**：減少動態的實際切換（工具白名單沒有切換 media 的工具，腳本只看 CSS 有沒有退路）、JS 驅動的動畫、跨網域樣式表、圖片或半透明漸層上的字、shadow DOM 內部。`focus-visible` 若因先前有滑鼠操作而沒觸發 `:focus-visible`，`skipped` 會寫明；要確認就用 `browser_press_key` `Tab` 走幾站、每站 `browser_evaluate` 看 `document.activeElement` 的 outline / box-shadow。console error 不在腳本內，照 §跑單一 scenario 第 6 步收。
+
+## §功能清單（page-inventory）
+
+steps 出現 `inventory` 時跑，用來證明「改版後原本的連結、欄位、按鈕都還在」：
+
+1. `Read` `inventory_script` 全文，原封不動當 `browser_evaluate` 的 `function` 參數；結果用 `Write` 存成 `output_dir/inventory-<scenario>-<WxH>.json`
+2. 有 `inventory_base_dir` → 找同 scenario、同視口的 base 檔，`Bash` 跑 `node <diff_script> <base.json> <剛存的.json>`，輸出存 `output_dir/inventory-diff-<scenario>-<WxH>.txt`
+3. exit 1（少了東西）→ 該 scenario FAIL，Failure detail 列 FAIL 行；WARN（改名、層級變、數字變、變成看不到）寫進 Flaws；INFO（新增）寫進 report.md。exit 2（檔案錯）→ INCONCLUSIVE
+4. 找不到同視口的 base 檔 → 不比、寫「無 base」，不准拿別的視口代替
 
 ## §判定標準
 
@@ -135,6 +188,8 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 - Steps run: <count>
 - Console errors: <count>
 - Network errors（>=400）: <count>
+- Page audit: <FAIL <n> / WARN <n> / skipped <n> 項 → audit-<scenario>-<WxH>.json | 未跑>
+- Inventory diff: <少 <n> / 確認 <n> / 新增 <n> | 無 base | 未跑>
 - Visual review: <passed | failed | skipped（原因）>
 - Flaws: <看截圖找毛病的結果：每張至少一個毛病，或逐項說明為何沒有>
 - Failure cause: <若 FAIL / INCONCLUSIVE、根因一句>
@@ -173,7 +228,7 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 
 ## §使用 tool 範圍
 
-白名單 = frontmatter `tools`（同一套 22 個 browser 工具 × 兩種前綴 `mcp__plugin_bstack_playwright__*` / `mcp__playwright__*` + Read/Write/Edit/Bash/Glob/Grep）；**白名單未列的 tool 不能用**（如 `browser_run_code_unsafe`）。
+白名單 = frontmatter `tools`（同一套 22 個 browser 工具 × 兩種前綴 `mcp__plugin_bstack_playwright__*` / `mcp__playwright__*` + Read/Write/Edit/Bash/Glob/Grep）；**白名單未列的 tool 不能用**（如 `browser_run_code_unsafe`）。§頁面量測 與 §功能清單 只用得到 `browser_evaluate` / `browser_resize` / `Read` / `Write` / `Bash`，不需要加工具。
 
 ## §Red Flags
 
@@ -185,3 +240,5 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 | 「INCONCLUSIVE 標 FAIL 較清楚」「selector 找不到、標 INCONCLUSIVE」 | 都不行；環境問題才是 INCONCLUSIVE、selector 失效是 FAIL |
 | 「PII 截圖後再馬賽克」 | 太晚；mask 在 DOM 層才乾淨 |
 | 「截圖拍了就算看過」「斷言過了，圖不用看」 | 沒把圖讀進來看，Visual review 只能寫 skipped；截圖存在不等於目視 |
+| 「page-audit 太長，貼一半就好」「這個門檻太嚴，改一下再跑」 | 原封不動貼全文；改腳本等於改檢查器，只有 user 能決定（frontend-test 8b 選項 3） |
+| 「page-audit 零 FAIL，畫面就沒問題」 | 它量的是底線；skipped 的項目與版面好不好看仍要目視 |

@@ -87,7 +87,7 @@ plugin 根 = 本 skill 的 Base directory 往上兩層。它把整份 HTML 剝�
 
 結果寫 `state.verify_results.e2e = smoke`（不是 `pass`），`state.frontend_test.ran = false`、`report_path` 寫 snapshot 或截圖路徑；finish-branch 的 PR 模板會把這個值印進 verify 那行，reviewer 看得出這輪沒跑整套。
 
-frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state.frontend_test.*`、本 skill 整合進綜合驗證結果。**`e2e: pass` 只代表斷言過了**：畫面有沒有人看過看 `state.frontend_test.evidence.visual_review`（`frontend-test` §證據分級），回報時兩者分開寫，不得把 `pass` 講成「畫面確認沒問題」。
+frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state.frontend_test.*`、本 skill 整合進綜合驗證結果。**改版後原有功能還在不在**看 `state.frontend_test.inventory_diff`（有 base 時由 runner 比對，少了就 FAIL；沒有可開的頁面時是 `skipped_reason`），**版面與可讀性底線**看 `state.frontend_test.page_audit`——兩者都是 `frontend-test` §頁面量測與功能比對 的產出，本 skill 不另外跑。**`e2e: pass` 只代表斷言過了**：畫面有沒有人看過看 `state.frontend_test.evidence.visual_review`（`frontend-test` §證據分級），回報時兩者分開寫，不得把 `pass` 講成「畫面確認沒問題」。
 
 詳見 `frontend-test` skill §測試矩陣 / §測試流程 / §測試報告。
 ## §漏網複查
@@ -129,6 +129,8 @@ state:
     blocker: <bool>
     evidence: {measured, screenshots, visual_review, visual_reviewer, visual_note}   # 照抄 frontend-test §hand-off state；沒跑 frontend-test 時 visual_review: not_requested
     waivers: [...]              # 同上；finish-branch 抄進 PR body
+    page_audit: {ran, fail, warn, skipped}          # 照抄 frontend-test §hand-off state
+    inventory_diff: {ran, base, fail, warn, skipped_reason}   # 同上
   design_rejudge: [...]         # 結構同 execute-plan §hand-off state：stage: verify-done、task_id: null、action 無大改-user-gate；沒發生就是空 list
   flaky_tests: [...]
   current_phase: verify-done-done
