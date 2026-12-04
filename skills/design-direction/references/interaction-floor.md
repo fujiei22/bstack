@@ -75,6 +75,8 @@ input.addEventListener('keydown', (e) => {
 git diff -U0 <base> -- . | grep '^+' | grep -niE 'outline:\s*(none|0)|<div[^>]*(onclick|@click|v-on:click)|tabindex="[1-9]|draggable|dragstart|<img\b|<button\b|maximum-scale=1|user-scalable=no|width:\s*100vw|height:\s*100vh|h-screen|break-all|line-height:\s*[0-9.]+px|:hover|keydown|keyup|paste|disabled=|transition:\s*all|transition-all|overflow:\s*(hidden|clip)'
 ```
 
+`100vw`、vh、`transition: all` 三項 `scripts/hardcoded-values.mjs`（design-language §對齊檢查清單 開頭）也會報，而且只看畫面檔、略過註解與 `max-height: 100vh` 這類不會出事的寫法；同一行兩邊都命中算一筆，判讀照本節的校準。這行 grep 照跑——其餘 pattern 只有它在看。
+
 > **校準**：該區**刻意且一致**的慣例只算偏好，不算問題——例如全專案統一用 `100vh` 且是桌面後台、或整套元件庫自己處理了 focus。判斷依據：同一寫法在該區既有檔案裡一致出現、且有替代做法（例：拿掉 outline 但另有 `box-shadow` focus 樣式）。只有這次新寫、該區其他地方不這樣做的，才算問題。
 
 | pattern（大致） | 問題 | 底線出處 |

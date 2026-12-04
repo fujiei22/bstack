@@ -35,7 +35,9 @@ description: |
 **動第一個畫面檔之前先記 base**（本 branch 只做一次）：會改到既有頁面時，在還沒動任何畫面檔的此刻起 preview，對每個會動到的頁、每個預定的 viewport 記功能清單與同條件截圖，存 `docs/work/<branch-name>/inventory/base/<頁名>-<WxH>.json`（截圖同名 `.png`；頁名的取法見下面那節，runner 用同一個名字找 base）。做法、錯過時用 git worktree 補記、沒有可開的頁面時怎麼記，照 `frontend-test` §頁面量測與功能比對。全新頁面沒有 base，跳過。
 > 為什麼在這裡記：改完才想比對，原本的頁面已經不在 working tree 裡；這時記只要開一次 preview。
 
-**常規**：task 要動的前端檔**在** `codebase_impact.files` 裡 → §Task 推進規則 第 3 步之前載 `design-language`、寫完跑 `design-language §對齊檢查清單` 六項（元件與資料區塊狀態 / 斷點 / 表單 / dark mode / 動態效果與減少動態 / 互動與無障礙底線）。見 `dev-workflow` §跨流程 skill 載入。
+**常規**：task 要動的前端檔**在** `codebase_impact.files` 裡 → §Task 推進規則 第 3 步之前載 `design-language`、寫完跑 `design-language §對齊檢查清單` 六項（元件與資料區塊狀態 / 斷點 / 表單 / dark mode / 動態效果與減少動態 / 互動與無障礙底線）；六項之前先跑清單開頭的寫死值掃描（`scripts/hardcoded-values.mjs`），每筆命中改成 token 或在施工紀錄寫一句理由才能留——命中不一定錯，但不能沒交代。見 `dev-workflow` §跨流程 skill 載入。
+
+**照稿施工**：`spec.md` 有 `direction_decided`，或 user 給了設計稿（Figma / 圖片 / HTML）→ 這個 task 照 `design-direction` §照設計稿施工 做：設計值對到既有 token、偏差超過 2px 或色階不同就停下來問、只做稿上畫的狀態、每個寬度一張「設計值 / 實作值 / 狀態」比對表寫進施工紀錄、同視口並排截圖比骨架。
 
 **例外**：施工中發現要動的前端檔不在 `codebase_impact.files` 裡（Phase 0 沒看到它）。畫面檔判斷與排除規則照 `design-language` §畫面檔判斷（三層：內建副檔名 / 地圖類型 / 內容嗅探）與 §使用契約 第 1 步：剔除路徑含 `skills/<name>/SKILL.md` 的 skill 定義目錄（plugin 快取、專案 `.claude/skills/`（Claude Code）與 `.agents/skills/`（Codex）、repo `skills/` 都算）；**不得用裸 `skills/` 比對**——專案可能有叫 `skills/` 的產品目錄，裸比對會把真實介面靜默排除。動作五步：
 
