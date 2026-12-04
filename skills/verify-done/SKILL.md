@@ -12,6 +12,7 @@ description: |
 2. **依 tier 跑驗證套餐**（§Verify 套餐；T0 不進本 skill——rules.md §Tier 表 T0 全跳，直接實作後進 finish-branch）。
 2.5 **跑 §漏網複查 的觸發判斷**（**全 tier 都跑**，成本是 1 個 `git diff`）。
 2.6 **寫 §安全依據**（T2+）。
+2.7 **跑 §寫死值掃描**（全 tier；本 branch 沒有畫面檔改動時腳本第一行印「寫死值掃描：沒有畫面檔（…），0 筆命中」、exit 0，照樣記 `ran: true, hits: 0`）。
 3. **每項 verify 印 command + output**（讓 user 看得到）。
 4. 全綠 → 交棒 request-review。
 5. 非綠 → 走 §verify 失敗處置。
@@ -107,7 +108,25 @@ frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state
 2. **跑 `design-language §對齊檢查清單` 六項對齊檢查**，結果記進 verify 結果。
 3. **補判結果是大改 → 標為 blocker**，走 §verify 失敗處置 的 design 專屬三選項。
 
+§漏網複查 補判出來的檔，第 2 步的對齊檢查同樣先跑 §寫死值掃描。
+
 **界線（硬規則）**：**不在 verify-done 補做三方向。** 這時 code 已經寫完，叫三方向重來等於推翻已經寫好的實作——成本與收益不成比例。verify-done 的職責是**把漏網這件事變成看得見的**，不是把它就地補完。
+## §寫死值掃描
+
+**要防的事**：施工時每個 task 都跑過對齊檢查，但寫死的色值、字型會從沒走對齊檢查的地方溜進來（漏網的畫面檔、收尾時順手改的一行）。這裡對**整個 branch** 再掃一次。
+
+```bash
+node <plugin 根>/scripts/hardcoded-values.mjs <base>   # <base> 取法同 §漏網複查 第 1 步；含未 commit 的改動與未追蹤檔
+```
+
+- 只看畫面檔（`design-language` §畫面檔判斷）的**新增行**，既有的寫死值不算這次的帳；離開碼 0 = 沒有命中、1 = 有命中、2 = 沒跑成（不是 git repo、參數錯）或**沒掃完整**（沒有命中、但有畫面檔讀不到；第一行印「寫死值掃描：有 N 個畫面檔讀不到、沒掃」，例：子模組、型別改變）。有命中時一律是 1，就算同時有畫面檔讀不到（第一行另帶「另有 N 個畫面檔讀不到、沒掃」）；只有讀不到、沒有可掃的畫面檔時第一行寫「其餘沒有可掃的畫面檔」。
+- **命中不一定錯，附理由才能留**：每筆不是改成 token，就是在施工紀錄（T2 spec `## 施工紀錄`、T3 plan 該 task）寫一句理由——第三方元件要求、該區刻意且一致的慣例、token 缺口已列進配方 Known Gaps。沒改也沒理由的命中 → 走 §verify 失敗處置，不進 review。
+- 判讀細則（同值的 token 用途對不上、色階不同要先問、不為湊數字新增 token）見 `design-language` §對齊檢查清單 開頭那段，本檔不重寫。
+- 離開碼 1 而第一行另有「N 個畫面檔讀不到、沒掃」→ 命中照上面的流程處理，讀不到的檔名記進 `unreadable_screen`（finish-branch 抄進 PR body），不能因為已經有命中就略過。
+- 離開碼 2 → 記 `ran: false` 與原因，讀不到的畫面檔記進 `unreadable_screen`（**不得**記成 `ran: true, hits: 0`），不擋（掃描是輔助，不是唯一防線；對齊檢查已逐項看過）。
+
+結果寫 `state.verify_results.hardcoded_values`，finish-branch 抄進 PR body。
+
 ## §hand-off state
 ```yaml
 state:
@@ -117,6 +136,7 @@ state:
     build: pass | fail
     type_check: pass | fail
     e2e: pass | fail | skipped | smoke   # smoke = 文字節點豁免、主 agent 三步 smoke 代替整套
+    hardcoded_values: {ran: <bool>, hits: <n>, kept: [{at: <file:line>, value: <值>, reason: <一句>}], reason_if_not_ran: <一句 | null>, unreadable_screen: [<file>]}   # §寫死值掃描；unreadable_screen 是讀不到、沒掃的畫面檔（exit 1、2 都可能有，沒有寫 []）；hits 是命中總數，kept 是附理由留下的
     safety_facts:               # §安全依據；T1 為空
       - {fact: <一句>, level: L1 | L2 | L3 | L4 | L5 | unproven, evidence: <file:line / 指令 / 截圖路徑>}
   frontend_test:

@@ -22,7 +22,7 @@ description: |
 4. 圖片前置：判斷圖片是不是**內容必需**（判準見 §圖片是不是必需）。必需就先取齊真圖，三版共用同一批。
 5. **並行 spawn 3 個 subagent**，各產一版真實視覺（見 §三個 subagent 的跑法）。
 6. 三版一起攤出來，走 `AskUserQuestion` 讓 user 選（見 §選定與落檔）。
-7. 定案方向 ＋ user 選擇原話回寫 `spec.md`。
+7. 定案方向 ＋ user 選擇原話回寫 `spec.md`，並把選定的方向寫成設計配方（§選定與落檔）。施工時照 §照設計稿施工 對稿。
 
 **落檔時機（硬規則）**：3 份 HTML ＋ 3 張截圖 ＋ 回寫 `spec.md` 全落 `docs/work/<branch-name>/` 底下，**必須 branch 已建立**——Phase 0 仍在 `main`，`hooks/guard.mjs`（branch-safety 段）會 `exit 2` 擋掉。`<branch-name>` 沿用 `frontend-test` §branch-name fallback 鏈（feature branch → `task-<id>` → `manual-<sha>`），`/` 保留為目錄層。
 
@@ -54,6 +54,7 @@ alignment:
 design_demos_dir: docs/work/<branch-name>/design-demos/   # 3 HTML + 3 截圖，不進版控
 direction_decided: <定案方向的文字描述>                     # 回寫 spec.md
 user_choice_quote: <user 選擇原話>                         # 回寫 spec.md
+design_recipe: docs/reference/design-recipe-<slug>.md      # 選定方向寫成的配方，入版控（格式見 design-language §設計配方）
 ```
 
 **`scope=null` 時**（`map_status` 為 `absent` / `remapped`）：`design_language_summary` 為 null，走 `precedent=false` 路徑，以風格庫三方向為共用輸入。截圖驗完即刪（D14），**不得以截圖路徑作事後追溯依據**。
@@ -216,6 +217,11 @@ npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>-390.png" "--vi
    `preview` / `template` / `mockup` 只比對獨立的字：前後接 `-` `_` 英文字母的（`grid-template-areas`、`.preview-card`）與 `<template>` 標籤不算。命中仍要**人工複看**（可能在註解、`class="preview"`、或是真實內容本來就有），在畫面上看得到的才退回改。
 5. **頁面量測**：`node <plugin 根>/scripts/static-serve.mjs docs/work/<branch>/design-demos <port>` 起伺服器（Playwright MCP 擋 `file://`），三版各在主尺寸與 390 寬跑 `<plugin 根>/scripts/page-audit.js`（`Read` 全文當 `browser_evaluate` 的 `function`；換寬度 `browser_resize` 後跑 `() => window.__pageAudit()`，做法同 `frontend-e2e-runner` §頁面量測）。FAIL 要修（算進第 6 項的 2 輪上限），WARN 與 `skipped` 寫進三版說明；跑完關伺服器、`browser_close`。沒有 Playwright MCP → 三版說明寫「未量測」，不准跳過不提。plugin 根 = 本 skill 的 Base directory 往上兩層。
 6. **看截圖找毛病**：逐張開截圖（真的讀圖，不是看檔案在不在），每版至少指出一個毛病（修掉，或寫進三版說明），或逐項說明為什麼沒有（文字被裁、重疊、對比、390 寬破版、字型沒載到）。修正**最多 2 輪**；兩輪後還有的毛病照實寫進三版說明，不再修。規則同 `frontend-test` §證據分級——沒開圖不准寫「看過沒問題」；不准用藏溢出、縮字、刪內容讓畫面「看起來過了」。
+7. **寫死值掃描**：三版 HTML 不進版控（git 看不到），用整檔模式跑：
+   ```bash
+   node <plugin 根>/scripts/hardcoded-values.mjs --files docs/work/<branch>/design-demos/<版名1>.html docs/work/<branch>/design-demos/<版名2>.html docs/work/<branch>/design-demos/<版名3>.html --tokens <scope_evidence>   # precedent=false 沒有 token 檔，拿掉 --tokens
+   ```
+   判讀看 `kind`：`precedent=true` 時，`color-var-def`（版內 `:root` 抄 token）建議欄要全是「同值」，不是同值＝發明了新顏色，退回改；`color-literal`（沒經過變數的色值）每筆都要退回改成 `var()`。`precedent=false` 時沒有 token 檔，版內 `:root` 的變數就是它的 token、不會報，只看 `color-literal`：顏色要集中定義在 `:root`、其餘都用 `var()`，選定後才寫得出配方。`transition: all`、`100vw`、vh 的命中照 §技術紅線 與 §使用契約 第 2 步改。修正與第 6 項共用 2 輪上限。
 
 ## §選定與落檔
 
@@ -233,7 +239,49 @@ npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>-390.png" "--vi
 
 **重跑上限**：同一 task **最多重跑 1 次**；第 2 次仍全否 → 走 `AskUserQuestion`：① 改由 user 描述方向、我做一版 ② 退回 `brainstorm` 重釐清 ③ 暫停。不設上限會無限迴圈。
 **落檔**：三份 HTML ＋ 截圖 → `docs/work/<branch-name>/design-demos/`，**不進版控**；**截圖驗完即刪**，`spec.md` 「設計方向」段落記 `direction_decided` 與 `user_choice_quote`。
+
+**寫設計配方**（選定後、交棒下游前）：照 `design-language` §設計配方 的格式寫 `<專案>/docs/reference/design-recipe-<slug>.md`，入版控、隨本 branch commit。內容從選定那版來：設計意圖取自差異軸上的選擇與 user 原話、token 用途取自那版實際怎麼用色與間距、Do / Don't 取自反 slop 表與那版刻意避開的做法、「新增時一律」寫給之後的小改看。
+- `precedent=true`：token 已存在（鎖死維度），配方直接引用 token 檔裡的名字。寫完跑 design-language §失效檢查 的配方那段，STALE 為零。
+- `precedent=false`：新方向的 token 還沒落地。配方先用施工時要建的 token 名寫，「token 來源」寫預定路徑；第一個施工 task 把 token 檔建好，之後 design-language 首次偵測把這一區加進地圖，配方的「區塊」與地圖對上（之前 §失效檢查 第 8 條只會列出來、不擋）。
+- 已有同區塊的配方（改版）→ 改寫那份，不另開一份；舊的意圖被推翻就刪掉，不留兩套。
+
+> 為什麼要寫配方（2026-12 起）：以前選定後只留 `direction_decided` 一段文字，demo 驗完即刪，施工與之後的小改只能憑那段話猜「這個藍色用在哪」，越改越走樣；配方把選定的意圖變成之後每次小改都會讀到的規則。
 **豁免**：只來自 `brainstorm` 合併確認第 3 題（見 §使用契約 第 2 步），記進 `spec.md`；選「跳過三方向」的 task 不會走到本 skill。
+
+## §照設計稿施工
+
+**什麼時候用**：把一份設計稿做成正式 code 時——`spec.md` 有 `direction_decided`（選定那版的 HTML 就是稿），或 user 直接給了 Figma / 圖片 / HTML。由 `execute-plan` §前端檔處理 在動畫面檔的 task 載入；小改（沒有稿）不走這節。
+
+> 本節為繁中改寫，來源：jakubkrehel/skills @672ae44（build-design 第 2–5 步）、google-labs-code/stitch-skills @74b8bcf（stitch-loop Step 4.5 視覺比對）；授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
+**原則：稿決定長相，token 決定數值。** 稿上的值要落在既有 token 上；稿沒畫的東西不是你的設計題。
+
+1. **讀稿**：選定那版的 HTML 從原始碼讀值（色、間距、字級、圓角、元件）；Figma 用工具讀確切值；只有圖片時值都是估的——寫明假設的縮放比例，每個數字標「估」。稿畫了幾個寬度就做幾個寬度，稿沒畫的寬度照該區既有斷點的行為。
+2. **設計值對 token**，每個值歸一類：
+
+   | 稿上 | code 裡 |
+   |---|---|
+   | 綁了 token / 變數 | 同名或同值的 token |
+   | 寫死、但等於某個 token | 那個 token |
+   | 寫死、沒有相等的 token | 最接近的 token，在比對表標「取整」 |
+   | 某個元件 | 專案裡同名元件、稿上那個變體 |
+   | 專案沒有的元件 | 在原地寫標記，列為偏差、問要不要做成元件 |
+
+   **偏差超過 2px（間距、尺寸），或色值落到不同色階 → 停下來問 user**（`AskUserQuestion`；headless 時屬 `headless-mode` §分流表 以外的決策點，一律 B 類）。色階判斷用 `hardcoded-values.mjs` 的建議欄：標「色階不同要先問」或「沒有接近的 token」就是要問。**不為了湊數字新增 token、不寫任意值**（`w-[343px]`、寫死色碼）。`precedent=false` 時配方列的新 token 在第一個施工 task 建好，之後同樣只能用 token。
+3. **只做稿上畫出來的**：稿畫了 hover、空狀態、錯誤才做；沒畫的態用該區既有同類元件的樣式（對齊清單第 1 項），既有也沒有就列「缺狀態」交 user，不自己設計。稿以外的地方不動——順手改旁邊的文案、換圖示、整理鄰近 code，是 diff 比稿寬最常見的原因。
+4. **逐寬度比對表**：每個寬度一張，逐元素寫，寫進 spec 的 `## 施工紀錄`（T2）或 plan 該 task 底下（T3）：
+
+   | 元素 | 設計值 | 實作值 | 狀態 |
+   |---|---|---|---|
+   | 卡片內距 | 20px | `--sp-10` | 相符 |
+   | 標題字級 | 15px | `--fs-panel` | 取整到 token |
+   | 徽章 | 實心膠囊 | 文字標籤 | 偏差，已問：專案沒有徽章元件 |
+
+   狀態只有四種：相符 / 取整到 token / 偏差（已問：<user 決定>）/ 缺狀態。「看起來差不多」不是發現，「間距 12px、稿是 16px」才是。
+5. **同視口並排比骨架**：稿與實作在同一個視口、同一個捲動位置、字型載完後各拍一張，並排比三項——① 區塊順序與數量 ② 欄數與對齊 ③ 主要元素（標題、主按鈕、主圖）的相對大小與位置。這是目視比對、不是像素 diff，報告寫明；沒截圖就寫「未比對」，不准寫相符（`frontend-test` §證據分級）。自己造成的不符修掉再比一次，直到剩下的只有「取整」與「已問」。
+
+> 為什麼要比對表：「照稿做完了」是自評，沒有逐元素的設計值 / 實作值，user 看不出哪裡被取整、哪裡被偷改；表格讓偏差變成一列一列可以點頭或退回的東西。
+> 為什麼 2px：小於 2px 的取整肉眼幾乎分不出、換來的是不多一個 token；超過就看得出來，是設計決定，不是實作細節。
 
 ## §評審
 
@@ -273,7 +321,7 @@ user 提「評審 / 好不好看 / 打分」或你想主動質檢時，按 `refe
 
 ## §與 dev-workflow 銜接
 
-**上游**：`design-language`（供給設計語言）。**下游**：T3 → `write-plan`（依定案方向拆 task）；T2 → 回 `brainstorm` 3.5 依方向回寫 `## 施工清單` 後交 execute-plan。
+**上游**：`design-language`（供給設計語言）。**下游**：T3 → `write-plan`（依定案方向拆 task）；T2 → 回 `brainstorm` 3.5 依方向回寫 `## 施工清單` 後交 execute-plan。施工時 `execute-plan` 照 §照設計稿施工 對稿；設計配方之後由 `design-language` 每次抽值時讀。
 
 ## §Red Flags
 
@@ -287,3 +335,6 @@ user 提「評審 / 好不好看 / 打分」或你想主動質檢時，按 `refe
 | 「三個 subagent 互相看一下」「開 Agent Teams 跑」 | 獨立 context 是產出價值本身；判準 2 不成立，subagent 平行即可、不問不開 |
 | 「user 說『不錯』就是選 A」「都不對就一直重跑」 | 禁文字 token NLP，一律走 `AskUserQuestion`；重跑上限 1 次，之後走選單改路徑 |
 | 「reference 讀不到照摘要做」「截圖路徑寫進 spec」 | 摘要不是細則，`integrity` hash 自己生不出來；截圖驗完即刪，spec 記文字與 user 原話 |
+| 「選好了，direction_decided 寫一段就夠」 | 選定後寫設計配方，之後的小改才讀得到「這個 token 用在哪」；一段文字會越改越走樣 |
+| 「稿是 14px，token 只有 13 和 16，加個 14 吧」「稿沒畫 loading，我補一個好看的」 | 不為湊數字新增 token，超過 2px 就問；稿沒畫的態用既有元件預設、列缺狀態 |
+| 「照稿做完了，看起來一樣」 | 每個寬度一張逐元素比對表＋同視口並排截圖；沒截圖就寫未比對 |

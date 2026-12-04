@@ -1,0 +1,194 @@
+{
+  "_說明": "hardcoded-values-selftest.mjs 的期望值。base/ 是第一個 commit、head/ 疊上去是第二個 commit、untracked/ 疊上去不 add。range_hits 必須恰好等於掃描結果（不多不少）；at = 該行原文要含的字串（驗行號對得上）；suggest = 建議欄要含的字串；not_suggest = 建議欄不得含的字串（驗不跨區取 token）。 docs-site/ 不在地圖任何區塊、也沒給 --tokens：頁內 :root 的變數就是它的 token，定義不報、拿來當建議。",
+  "range_hits": [
+    {
+      "file": "src/components/Card.vue",
+      "kind": "color-literal",
+      "value": "#e8eaed",
+      "at": "<h1 class=\"title\"",
+      "suggest": "var(--c-text)`（同值"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "color-literal",
+      "value": "#1a73e8",
+      "at": "<button",
+      "suggest": "var(--c-primary)`（同值"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "transition-all",
+      "value": "transition-all",
+      "at": "<button"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "100vw",
+      "value": "w-screen",
+      "at": "class=\"cover"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "vh",
+      "value": "min-h-screen",
+      "at": "class=\"cover"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "vh",
+      "value": "min-height: 100vh",
+      "at": "min-height: 100vh;"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "color-literal",
+      "value": "#ffffff",
+      "at": "linear-gradient",
+      "suggest": "var(--c-surface)`（同值"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "color-literal",
+      "value": "hsl(210 20% 98%)",
+      "at": "linear-gradient"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "font",
+      "value": "\"Noto Sans TC\", sans-serif",
+      "at": "font-family: \"Noto Sans TC\"",
+      "suggest": "var(--font-body)`（同值"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "transition-all",
+      "value": "transition: all 0.3s ease",
+      "at": "transition: all 0.3s"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "100vw",
+      "value": "width: 100vw",
+      "at": ".full"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "color-literal",
+      "value": "oklch(70% 0.1 150)",
+      "at": ".badge"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "color-literal",
+      "value": "rgb(0 0 0 / 12%)",
+      "at": ".badge"
+    },
+    {
+      "file": "src/components/Card.vue",
+      "kind": "color-var-def",
+      "value": "#ff6600",
+      "at": "$card-accent",
+      "suggest": "var(--c-accent)`（同值"
+    },
+    {
+      "file": "src/styles/site.scss",
+      "kind": "vh",
+      "value": "height: 60vh",
+      "at": ".banner"
+    },
+    {
+      "file": "src/styles/site.scss",
+      "kind": "color-literal",
+      "value": "#b00020",
+      "at": ".notice",
+      "not_suggest": "--a-danger"
+    },
+    {
+      "file": "src/pages/index.html",
+      "kind": "color-literal",
+      "value": "#fbbc04",
+      "at": ".promo"
+    },
+    {
+      "file": "src/pages/index.html",
+      "kind": "color-literal",
+      "value": "#123abc",
+      "at": "<font color"
+    },
+    {
+      "file": "src/app.tsx",
+      "kind": "color-literal",
+      "value": "#fce8e6",
+      "at": "className=\"badge"
+    },
+    {
+      "file": "src/app.tsx",
+      "kind": "font",
+      "value": "font-['Inter']",
+      "at": "className=\"badge"
+    },
+    {
+      "file": "src/app.tsx",
+      "kind": "color-literal",
+      "value": "#c5221f",
+      "at": "className=\"badge"
+    },
+    {
+      "file": "src/app.tsx",
+      "kind": "font",
+      "value": "Georgia, serif",
+      "at": "className=\"badge"
+    },
+    {
+      "file": "src/components/Old.vue",
+      "kind": "color-literal",
+      "value": "#dadce0",
+      "at": ".old-new"
+    },
+    {
+      "file": "app/Http/Controllers/AdminFormController.php",
+      "kind": "color-literal",
+      "value": "#d93025",
+      "at": "field-error",
+      "suggest": "var(--a-danger)`（同值"
+    },
+    {
+      "file": "src/emails/welcome.mjml",
+      "kind": "color-literal",
+      "value": "#0b8043",
+      "at": "<mj-text color"
+    },
+    {
+      "file": "docs-site/page.html",
+      "kind": "color-literal",
+      "value": "#ffffff",
+      "at": ".copy:hover",
+      "suggest": "var(--bg)`（同值"
+    }
+  ],
+  "range_skipped": {
+    "src/styles/tokens.css": "token 檔",
+    "README.md": "不是畫面檔",
+    "src/components/__tests__/Card.spec.ts": "不是畫面檔",
+    "app/Http/Controllers/ApiController.php": "不是畫面檔",
+    "public/css/app.min.css": "壓縮檔",
+    "public/vendor/plugin.css": "vendor",
+    "public/app/assets/index-BGVj11vq.css": "壓縮檔",
+    "skills/demo/assets/x.css": "skill 定義目錄",
+    "skills/demo/SKILL.md": "skill 定義目錄",
+    "public/third/widget.css": "linguist-vendored"
+  },
+  "range_scanned_how": {
+    "app/Http/Controllers/AdminFormController.php": "count",
+    "src/emails/welcome.mjml": "name",
+    "src/components/Card.vue": "name"
+  },
+  "untracked_hits": [
+    {
+      "file": "src/components/New.vue",
+      "kind": "color-literal",
+      "value": "#fafafa",
+      "at": "class=\"new\""
+    }
+  ]
+}

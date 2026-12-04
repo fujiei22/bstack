@@ -1,0 +1,11 @@
+@use "tokens";
+// 舊寫法 color: #cccccc;
+.page { color: $c-text; background: rgba($black, .4); }
+.banner { height: 60vh; }
+.content { height: 60vh; }
+.btn { transition: opacity .2s, transform .2s; }
+.notice { color: #b00020; }
+@font-face {
+  font-family: "Brand Serif";
+  src: url(/fonts/brand.woff2);
+}

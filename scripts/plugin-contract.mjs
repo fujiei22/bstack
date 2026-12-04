@@ -17,6 +17,7 @@
  *   P20 多資料庫結構   P21 方案草圖結構   P22 路線級退回結構（皆 2026-11-09 瘦身為只守結構）   P23 docs 站樣板包 <template>
  *   P24 設計規則文件：對齊清單項數多處一致、design-direction references 路由、借用來源與 THIRD_PARTY_NOTICES、visual_review 三端
  *   P25 瀏覽器檢查（只守結構）：page-audit 檢查項 id 清單四處一致、注入腳本形狀、功能清單比對 fixture 與小案例、base 檔名三處一致、page_audit / inventory_diff / ui_review hand-off、腳本參考來源
+ *   P26 設計配方與寫死值掃描（只守結構）：掃描器 selftest、四處接線與 hardcoded_values hand-off、配方範本表頭 / 段落與失效檢查指令一致、§照設計稿施工 錨點、掃描器參考來源
  *
  * **只守結構**（2026-11-09 user 定）：壞了會機械性出錯、可確定性判斷的才放進來——manifest / 版本 / 檔案存在 / 名稱與計數一致、
  * 產生器 --check、判定器 fixture、執行腳本驗輸出、表格固定欄位值、hand-off 欄位名與 enum、frontmatter 白 / 黑名單、跨檔 id 或 § 標題錨點存在、
@@ -24,7 +25,7 @@
  * 要原樣貼進 prompt 的模板固定句、安全不變式（禁止 AI 做危險動作的清單：禁用的 DB CLI、算寫的語句、merge 永不自動、不帶 --fix；
  * 用逐值清單比對，不只守標題）。測法：「改名或刪掉它，有沒有另一個檔的機械步驟會讀不到或對不上？」有 → 結構，留；
  * 只是 AI 讀到的意思變了 → 語意，不放（同字在別處會假綠、改寫措辭會誤報），交給審查：程式碼 diff 由 code-review 看；純文件（skill / 規則文本）依 request-review §副檔名分流 不跑 code-review，只靠 T2 主 agent 自檢、T3 對齊 subagent 與 review-plan——沒有機械語意檢查，是 user 2026-11-09 接受的取捨。
- * code 內段落順序是 P1 P2 P3 P7 P4 P5 P6 P8 P9 P10 P11 P12 P18 P13-P17 P19 P20 P21 P22 P23 P24 P25：P7 先算是因為 P4 要用 agentFiles 掃描；
+ * code 內段落順序是 P1 P2 P3 P7 P4 P5 P6 P8 P9 P10 P11 P12 P18 P13-P17 P19 P20 P21 P22 P23 P24 P25 P26：P7 先算是因為 P4 要用 agentFiles 掃描；
  *
  * 跑法（**必須用 Bash，不要用 PowerShell**——$? 在 PowerShell 是布林、grep 不存在；
  * 在 pwsh 看 exit code 用 $LASTEXITCODE）：
@@ -1145,6 +1146,77 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 
   check(`P25 瀏覽器檢查（只守結構，不開瀏覽器）：page-audit ${ids.length} 項 id 在腳本 / runner 表 / fixture 清單一致、兩支注入腳本為無參數 async 函式、功能清單比對對 fixture 與 ${(expected && expected.inventory_cases || []).length} 個小案例結果正確、base 檔名三處一致、page_audit / inventory_diff / ui_review hand-off 三端一致、腳本參考來源 ${cited2} 處與聲明一致`,
     bad.length === 0, bad.join('；') + '（後果：runner 不知道新檢查怎麼判、fixture 沒要求埋的缺陷沒人驗、base 檔名不一致時比對永遠找不到 base、腳本形狀不對 runner 貼上就壞、比對少了東西卻報通過、PR 漏寫量測與審查結果、授權聲明漏列；改處：scripts/page-audit.js CHECK_IDS 與 agents/frontend-e2e-runner.md §頁面量測、scripts/test-fixtures/page-audit/、scripts/page-inventory-diff.mjs、frontend-test / verify-done / finish-branch / request-review / receive-review hand-off、rules.md §Tier 表、THIRD_PARTY_NOTICES.md）');
+}
+
+// P26：設計配方與寫死值掃描（2026-12-04，第 3 批）。
+// P26a 掃描器：spawn scripts/hardcoded-values-selftest.mjs（純 node ＋ git，在暫存 repo 跑 fixture 兩次 commit 與未追蹤檔），要 ALL PASS——
+//      掃描器讀 design-language §畫面檔判斷 的清單，清單改了格式或判斷規則漂了，fixture 的「該報 / 不該報」會對不上。
+// P26b 接線：design-language §對齊檢查清單、design-direction §產出自檢、execute-plan §前端檔處理、verify-done §寫死值掃描 四處都寫得出腳本名；
+//      verify-done 產 verify_results.hardcoded_values、finish-branch PR 模板讀——兩端欄位名對不上，PR 就漏寫留下了哪些寫死值。
+// P26c 配方格式：design-language §設計配方 範本的三行表頭（區塊 / token 來源 / 來由）與八個段落標題，和 §失效檢查 驗證指令 grep 的表頭字樣、
+//      design-direction 寫的配方路徑三處一致——表頭改字，驗證指令就靜默讀不到 token 來源（全部當成找不到、或全部跳過）。
+//      §照設計稿施工 錨點存在且 execute-plan 指得到。
+// P26d 來源：掃描器檔頭的參考來源都在 THIRD_PARTY_NOTICES.md、且那一列寫了用在 hardcoded-values.mjs。
+{
+  const bad = [];
+  const hv = 'scripts/hardcoded-values.mjs';
+  if (!exists(hv) || !exists('scripts/hardcoded-values-selftest.mjs')) bad.push('缺 scripts/hardcoded-values.mjs 或其 selftest');
+  else {
+    const st = spawnSync(process.execPath, [join(REPO, 'scripts/hardcoded-values-selftest.mjs')], { encoding: 'utf8', cwd: REPO, timeout: 120000 });
+    if (st.status !== 0 || !/ALL PASS/.test(st.stdout || '')) {
+      const fails = String(st.stdout || '').split(/\r?\n/).filter((l) => /^FAIL/.test(l)).slice(0, 3).join(' / ');
+      bad.push(`hardcoded-values-selftest 沒過（exit ${st.status}）：${fails || String(st.stderr || '').split(/\r?\n/)[0]}`);
+    }
+  }
+  const dlMd = rd('skills/design-language/SKILL.md'), ddMd = rd('skills/design-direction/SKILL.md');
+  const exMd2 = rd('skills/execute-plan/SKILL.md'), vdMd = rd('skills/verify-done/SKILL.md'), fbMd = rd('skills/finish-branch/SKILL.md');
+  const wired = {
+    'design-language §對齊檢查清單': section2(dlMd, /^## §對齊檢查清單[^\n]*\n/m),
+    'design-direction §產出自檢': (ddMd.match(/\*\*產出自檢（[\s\S]*?(?=\n\*\*三版全部完成後)/) || [''])[0],
+    'execute-plan §前端檔處理': section2(exMd2, /^## §前端檔處理[^\n]*\n/m),
+    'verify-done §寫死值掃描': section2(vdMd, /^## §寫死值掃描[^\n]*\n/m),
+  };
+  for (const [k, text] of Object.entries(wired)) if (!text) bad.push(`找不到 ${k} 這節`); else if (!text.includes('hardcoded-values.mjs')) bad.push(`${k} 沒寫 hardcoded-values.mjs（接線斷了：這一關不會跑掃描）`);
+  if (!/^\s+hardcoded_values: \{ran: /m.test(section2(vdMd, /^## §hand-off state[^\n]*\n/m))) bad.push('verify-done §hand-off state 缺 verify_results.hardcoded_values');
+  if (!fbMd.includes('state.verify_results.hardcoded_values')) bad.push('finish-branch PR 模板沒讀 state.verify_results.hardcoded_values');
+  // 讀不到的畫面檔：verify-done 寫進 hardcoded_values.unreadable_screen、PR 模板抄出來——一端改名，PR 就漏寫哪些檔沒掃
+  if (!/^\s+hardcoded_values: \{[^\n]*unreadable_screen: \[/m.test(section2(vdMd, /^## §hand-off state[^\n]*\n/m))) bad.push('verify-done hardcoded_values 缺 unreadable_screen 欄位');
+  if (!fbMd.includes('`unreadable_screen`')) bad.push('finish-branch PR 模板沒抄 hardcoded_values.unreadable_screen');
+  // verify-done 寫的「沒有畫面檔」那句要真的是腳本會印的字（第 3 批審查：文件寫一句、腳本印另一句，照文件判讀的人對不上）
+  for (const phrase of ['寫死值掃描：沒有畫面檔', '個畫面檔讀不到、沒掃']) {
+    if (!vdMd.includes(phrase) || !(exists(hv) && rd(hv).includes(phrase))) bad.push(`verify-done 與 hardcoded-values.mjs 要寫同一句「${phrase}」`);
+  }
+  // P26c
+  // 範本在 fence 裡、自己帶 `## 設計意圖` 等標題，section2 會在第一個就截斷；改取到下一個 `## §` 標題為止
+  const recipe = (dlMd.match(/^## §設計配方[^\n]*\n([\s\S]*?)(?=^## §)/m) || ['', ''])[1];
+  if (!recipe) bad.push('design-language 缺 §設計配方');
+  const HEADS = ['- 區塊：', '- token 來源：', '- 來由：'];
+  const SECS = ['設計意圖', 'token 用途', '元件狀態', '留白與密度', 'Do / Don\'t', '新增時一律', 'Known Gaps'];
+  for (const h of HEADS) if (!recipe.includes('\n' + h)) bad.push(`§設計配方 範本缺表頭「${h}」`);
+  for (const s of SECS) if (!recipe.includes('\n## ' + s + '\n')) bad.push(`§設計配方 範本缺段落「## ${s}」`);
+  const stale = section2(dlMd, /^## §失效檢查[^\n]*\n/m);
+  for (const h of ['- 區塊：', '- token 來源：']) if (!stale.includes(`'^${h}'`)) bad.push(`§失效檢查 驗證指令沒用 '^${h}' 讀配方表頭（與範本不一致時指令靜默讀不到）`);
+  const GLOB = 'docs/reference/design-recipe-';
+  if (!stale.includes(GLOB + '*.md')) bad.push(`§失效檢查 驗證指令沒掃 ${GLOB}*.md`);
+  if (!recipe.includes(GLOB + '<slug>.md')) bad.push(`§設計配方 沒寫檔名 ${GLOB}<slug>.md`);
+  if (!/^design_recipe: docs\/reference\/design-recipe-<slug>\.md/m.test(ddMd)) bad.push('design-direction 輸出缺 design_recipe: docs/reference/design-recipe-<slug>.md（與 design-language 檔名不同，配方會寫到掃不到的地方）');
+  if (!/^## §照設計稿施工\s*$/m.test(ddMd)) bad.push('design-direction 缺 ## §照設計稿施工');
+  if (!exMd2.includes('§照設計稿施工')) bad.push('execute-plan 沒指向 design-direction §照設計稿施工');
+  // P26d
+  const notices3 = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
+  const head3 = ((exists(hv) ? rd(hv) : '').match(/^\/\*\*[\s\S]*?\*\//) || [''])[0];
+  let cited3 = 0;
+  for (const m of head3.matchAll(/([\w.-]+\/[\w.-]+) @([0-9a-f]{7,40})/g)) {
+    cited3++;
+    const row = notices3.split(/\r?\n/).find((l) => l.includes(`[${m[1]}]`));
+    if (!row) bad.push(`${hv} 參考 ${m[1]}，THIRD_PARTY_NOTICES.md 沒列`);
+    else if (!row.includes(m[2])) bad.push(`${hv} 參考 ${m[1]} @${m[2]}，THIRD_PARTY_NOTICES.md 的 commit 不同`);
+    else if (!row.includes('hardcoded-values.mjs')) bad.push(`THIRD_PARTY_NOTICES.md 的 ${m[1]} 列沒寫用在 ${hv}`);
+  }
+  if (cited3 === 0) bad.push(`${hv} 檔頭找不到「owner/repo @sha」參考來源`);
+
+  check(`P26 設計配方與寫死值掃描（只守結構）：掃描器 selftest 通過、四處接線與 hardcoded_values hand-off 兩端一致、配方範本 ${HEADS.length} 行表頭 / ${SECS.length} 段與失效檢查指令 / 輸出路徑一致、§照設計稿施工 錨點、掃描器參考來源 ${cited3} 處與聲明一致`,
+    bad.length === 0, bad.join('；') + '（後果：掃描器判錯沒人發現、某一關不跑掃描、PR 漏寫留下的寫死值、配方表頭改字後失效檢查靜默讀不到、授權聲明漏列；改處：scripts/hardcoded-values.mjs 與 scripts/test-fixtures/hardcoded-values/、design-language §設計配方 / §失效檢查 / §對齊檢查清單、design-direction §產出自檢 / §照設計稿施工、execute-plan、verify-done、finish-branch、THIRD_PARTY_NOTICES.md）');
 }
 
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAIL`);

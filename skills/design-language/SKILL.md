@@ -1,7 +1,7 @@
 ---
 name: design-language
 description: |
-  既有設計語言辨識與對齊（繁中）：畫面檔三層判斷唯一真相、區塊偵測、exact values、design-map.md、六項對齊檢查。
+  既有設計語言辨識與對齊（繁中）：畫面檔三層判斷唯一真相、區塊偵測、exact values、design-map.md 與設計配方、寫死值掃描、六項對齊檢查。
   載入：brainstorm 0b′ 判出畫面檔才載；execute-plan 動畫面檔的 task 前後必載。新設計決策交 design-direction。
 ---
 
@@ -18,7 +18,7 @@ description: |
 2. **判 `size`**：依 §兩根尺 的判準表判小改／大改。**不看 Tier**。
 3. 讀 `<專案>/docs/reference/design-map.md`；不存在 → 進 §首次偵測。
 4. 存在 → 跑 §失效檢查。
-5. 查表得 `scope` 與 `scope_evidence`，依 §設計語言抽取 讀出該區塊的 exact values。
+5. 查表得 `scope` 與 `scope_evidence`，依 §設計語言抽取 讀出該區塊的 exact values（該區有 §設計配方 就一併讀）。
 6. 回傳六個欄位（見 §對外契約）。
 7. 呼叫端為「小改」路徑 → 額外執行 §對齊檢查清單。
 
@@ -229,6 +229,16 @@ design:
 > 為什麼第 4 條要補學而不是當作沒有類型：舊地圖沒學過，第 2 層對它永遠是空的，清單外的樣板只能每次靠第 3 層嗅探；補學一次之後就能直接命中。
 > 為什麼類型段失效不重畫區塊：類型只影響「算不算畫面檔」，區塊表影響「讀哪套 token」，兩者各自失效、各自修，避免為了補一段把 user 已確認的區塊表重問一遍。
 
+設計配方（§設計配方）另有三條，**只修配方、不重畫區塊表**：
+
+6. 配方的「token 來源」檔不存在，或配方反引號裡的 token 名（`--x` / `$x` / `@x`）在 token 來源找不到——token 改名或刪了，配方沒跟上
+7. 配方裡出現色值（hex、`rgb(` `hsl(` `oklch(`…）——違反「配方不抄數值」，token 改值後配方就在說謊
+8. 配方的「區塊」在地圖的區塊表找不到——區塊改名，或 `precedent=false` 的新方向還在施工、地圖還沒有這一區（後者正常，施工完首次偵測補上區塊後就對得上）
+
+處置：這次改動有碰到 token 檔或配方 → 本 branch 一併改配方（token 改名就改引用，token 刪了就把那行移到 Known Gaps）；沒碰到 → 回傳時列為發現，不順手改。第 8 條只列給呼叫端看，不擋。
+
+> 為什麼配方要機械檢查：配方只寫用途、引用 token 名，token 一改名配方就指向不存在的東西，下一個讀它的人照著寫會寫出無效的 `var()`；色值抄進配方則是兩份真相，改了 token 配方還寫舊值。
+
 **驗證指令範例**（跑在被施工的專案）：
 
 ```bash
@@ -242,6 +252,20 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
   | grep -oE '`[^`]+`' | tr -d '`' | while read f; do
       [ -e "$f" ] || echo "STALE: 類型依據檔不存在 -> $f"
     done
+# 設計配方（第 6–8 條）；沒有配方檔時整段不輸出
+for r in docs/reference/design-recipe-*.md; do
+  [ -e "$r" ] || continue
+  srcs=$(grep -E '^- token 來源：' "$r" | grep -oE '`[^`]+`' | tr -d '`')
+  for s in $srcs; do [ -e "$s" ] || echo "STALE: $r 的 token 來源不存在 -> $s"; done
+  grep -oE '`(--|\$|@)[A-Za-z0-9_-]+`' "$r" | tr -d '`' | sort -u | while read -r t; do
+    case "$t" in *-) continue;; esac   # `--st-*` 這種系列寫法只取到前綴，不查
+    found=; for s in $srcs; do grep -qE -- "(^|[^A-Za-z0-9_-])$(printf '%s' "$t" | sed 's/[$]/\\$/g')[[:space:]]*:" "$s" && found=1; done
+    [ -n "$found" ] || echo "STALE: $r 引用的 $t 不在 token 來源"
+  done
+  grep -qE '#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch|oklab)\(' "$r" && echo "STALE: $r 抄了色值（只寫 token 名）"
+  b=$(grep -E '^- 區塊：' "$r" | sed 's/^- 區塊：//')
+  grep -qF "| $b |" docs/reference/design-map.md || echo "WARN: $r 的區塊「$b」不在地圖"
+done
 ```
 
 **終止條件（不許無限重跑）**：同一次 task 內已重畫過一次、改動檔仍落在所有區塊之外 → 停止重跑，回 `scope: null` / `map_status: remapped`，走 `AskUserQuestion`（headless 時 → B 類 `design-language/confirm-map`）：
@@ -261,6 +285,7 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
 2. **2-3 個代表性元件**；**該區若有表單，其中必含一個表單元件**
 3. **global stylesheet**：基礎 reset、字體載入
 4. **第二套色值**：依地圖的「dark 機制」欄去找——`prefers-color-scheme` media query／`[data-theme]` 屬性選擇器／`.dark` class，**三種都要看**，不要只找其中一種
+5. **設計配方**（有才讀）：`docs/reference/design-recipe-*.md` 裡「區塊」那行等於 `scope` 的那一份（格式見 §設計配方）。配方回答「這個 token 該用在哪、不該用在哪、新增東西一律用什麼」；**數值照樣從 token 檔抄**，配方不寫數值。配方與現況 code 不一致（配方說主要按鈕用 A，code 用 B）→ 列為發現交 user，不自行改任一邊——配方是 user 選過的意圖，code 是現況，誰對要 user 定。沒有配方 → 輸出寫「配方：無」，**不補寫**（補寫要整理整區的用途，是獨立工作；user 要求或 design-direction 選定時才寫）
 
 **怎麼讀**：**抄 exact value，不憑印象重畫**——色碼、px / rem 數值、font stack、border-radius、斷點值全部照抄，並記來源檔與行號。
 
@@ -280,13 +305,76 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
 6 dark mode：<機制> + 第二套值來源 或 N/A（依據：…）
 7 表單慣例：必填標示 / 錯誤訊息位置 / 錯誤與欄位的關聯做法 或 N/A（依據：…）
 框架 / CSS 方案：<取自地圖>
+配方：<docs/reference/design-recipe-<slug>.md：設計意圖一句＋這次相關的 token 用途 / Do / Don't / 新增時一律 | 無>
 ```
 
 **抽不到時**：明說抽不到哪幾類、`precedent: false`，**不要拿別區的值頂替**——那正是「把前台樣式套到後台」的誤植路徑。
 
+## §設計配方
+
+一個區塊一份，記「token 該怎麼用」：token 檔回答「主色是多少」，配方回答「主色用在哪、不用在哪、新增按鈕一律用什麼」。抽值時一併讀（§設計語言抽取 第 5 項）、§失效檢查 第 6–8 條守它。
+
+> 本節格式為繁中改寫，來源：google-labs-code/stitch-skills @74b8bcf（extract-design-md 的 DESIGN.md：token、顏色用途、元件狀態、留白策略、設計意圖）、zarazhangrui/frontend-slides @9906a34（templates 的 design.md：Do's and Don'ts、Iteration Guide、Known Gaps）；授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
+**誰寫、什麼時候寫**：`design-direction` §選定與落檔 在 user 選定方向後寫；既有區塊**不強制補寫**（沒有配方的區塊照常小改，抽值輸出寫「配方：無」），user 要求才補。有配方的區塊，小改時碰到配方沒寫到的情況（新元件沒有對應的「新增時一律」、發現 token 用途對不上），在本 branch 把它加進 Known Gaps。
+
+**位置與檔名**：`<專案>/docs/reference/design-recipe-<slug>.md`，和 `design-map.md` 同一層（入版控，規則同地圖）；`<slug>` 是區塊名的英文 kebab-case（`前台` → `site`、`Dashboard` → `dashboard`），檔內「區塊」那行寫地圖上的區塊名原文，靠這行對應地圖，不靠檔名。
+
+> 為什麼檔名用英文 slug、對應靠檔內欄位：區塊名常是中文，中文檔名在 git 輸出會被跳脫成 `"\345\211\215..."`，指令與連結都難用；檔內欄位逐字比對地圖，改檔名也不會斷。
+> 為什麼不在地圖加一欄指向配方：地圖的表格欄位是 brainstorm 0b′、§失效檢查 與 `hardcoded-values.mjs` 共用的介面，加欄要動三處；`design-recipe-*.md` 用 glob 找得到，不需要登記。
+
+**原則：token 檔是唯一真相，配方只寫用途與意圖、引用 token 名，不抄數值**（不寫色碼、不寫 px）。token 改值，配方不用動；token 改名或刪除，§失效檢查 第 6 條會抓到。
+
+```markdown
+# 設計配方：<區塊名>
+
+> 由 design-direction 選定方向後寫成（或 user 要求補寫）。數值的唯一真相是 token 檔：本檔只寫用途與意圖、引用 token 名，不抄色碼與 px。
+
+- 區塊：<design-map 的區塊名，逐字相同>
+- token 來源：`<token 檔路徑>`
+- 來由：<哪次改版選了哪個方向（PR 編號）／或「既有區塊補寫，依據 …」>
+
+## 設計意圖
+<2–4 句：給誰用、在什麼情境、第一眼要感覺到什麼；為了什麼放棄了什麼>
+
+## token 用途
+| token | 用在 | 不要用在 |
+|---|---|---|
+| `--c-primary` | 主要按鈕、選取中的分頁 | 大面積底色、一般連結 |
+
+## 元件狀態
+| 元件 | 有哪些態 | 各態用的 token / class |
+|---|---|---|
+
+## 留白與密度
+<哪個間距 token 用在元件內、元件之間、區段之間；資訊密度高低與理由>
+
+## Do / Don't
+- Do：…
+- Don't：…（附一句為什麼）
+
+## 新增時一律
+- 新增任何 <X>，一律用 <Y>
+
+## Known Gaps
+- <已知不一致、沒定義的狀態、缺的 token；沒有就寫「無」>
+```
+
+七個段落都要有；某段客觀上沒有內容（例如沒有表單元件）寫「無（依據：…）」，不刪段——段在才知道是「想過、沒有」而不是「忘了寫」。
+
+**寫的時候怎麼查**：token 名從 token 檔抄（不憑印象）；用途從該區既有元件實際怎麼用歸納，或從 user 選定的方向說明來；寫完跑 §失效檢查 的驗證指令（配方那段），STALE 為零才算寫完。
+
 ## §對齊檢查清單（小改路徑必跑）
 
 改完 production code、commit 之前逐項對；**每項只問一個能當場回答的問題**。
+
+**先跑寫死值掃描**（不算一項、不能 N/A）：在被施工的專案根目錄跑
+
+```bash
+node <plugin 根>/scripts/hardcoded-values.mjs <base>   # <base> = 本 branch 起點（verify-done §漏網複查 的取法）；含還沒 commit 的改動與未追蹤檔
+```
+
+它只看畫面檔（§畫面檔判斷）的新增行，抓寫死的色值、字型、`transition: all`、`100vw`、hero / 滿版用 vh，每筆附「為什麼」與該區最接近的 token。**命中不一定錯**：每筆改成 token，或在施工紀錄寫一句理由才能留（例：第三方元件要求的固定色、該區刻意且一致的慣例——判斷方法同 `interaction-floor.md` §6 的校準）。建議欄標「同值，用途要對得上」時先對配方的 token 用途表——數值一樣但用途不同（拿底色 token 當白字）是 token 缺口，列進配方 Known Gaps 或問 user，不硬套；標「色階不同要先問」「沒有接近的 token」時不准為了湊數字新增 token，問 user。第 4 項（dark mode）的「新增的色彩」以這份清單為準。exit 1 時也看第一行有沒有「另有 N 個畫面檔讀不到、沒掃」（子模組、型別改變）：那些檔沒被掃，六項要對它們人工看過，並在施工紀錄寫下檔名。
 
 - [ ] **1 元件與資料區塊狀態**：新增或改動的互動元件，`default / hover / focus / active / disabled / loading / error / success` 八態有漏嗎？新增或改動「去拿資料再顯示」的區塊（列表、表格、圖表、KPI），載入中 / 空 / 錯誤 / 正常四態有漏嗎？對照該區既有同類元件；缺哪態補哪態，該區本來就沒有的態不強加。
 - [ ] **2 斷點**：沿用該區現有斷點了嗎？不得自行發明新斷點值；該區若用 container queries 就跟著用，不要混進 media query。
@@ -316,7 +404,7 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
 |---|---|---|
 | `brainstorm` §Phase 0b′ | Phase 0，0b 之後、0c 之前。brainstorm 自己先照 §畫面檔判斷 三層判（不載本 skill），**命中才載本 skill**、載入後照 §使用契約 從第 1 步跑（重算 involved 必為 true） | 六個欄位進 hand-off state；**不落檔** |
 | `execute-plan` | `design.involved=true` 且 `size=小改`，動到前端檔的 task 前後 | 前：§設計語言抽取 輸出；後：§對齊檢查清單 逐項結果 |
-| `design-direction` | 大改出三方向前，鎖定該區設計語言 | §設計語言抽取 輸出 |
+| `design-direction` | 大改出三方向前，鎖定該區設計語言；選定後照 §設計配方 寫配方 | §設計語言抽取 輸出（含配方） |
 | `verify-done` | 實際改動檔含畫面檔（§畫面檔判斷）但 `design.involved=false`（或 `scope` 對不上）時的漏網複查 | 重跑判定 ＋ §對齊檢查清單 |
 
 ## §Red Flags
@@ -337,3 +425,5 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
 | 「該區本來就沒做 focus / 減少動態，照抄既有就是對齊」 | 第 6 項是底線不是一致性：這次新寫的部分要過；既有缺口列為發現，不順手改 |
 | 「這專案到處都有動畫，第 5 項每次都要答」「整區沒表單所以第 6 項 N/A」 | 第 5、6 項看這次 diff，不看整區；diff 沒碰到就 N/A 附 grep 依據，碰到了就要答 |
 | 「收尾偵測命中就是錯，全部改掉」 | 命中只是線索；該區刻意且一致的慣例只算偏好，逐條說明，不為了清零而改既有寫法 |
+| 「掃描說同值，直接換成那個 token」「沒有接近的 token，那就新增一個」 | 同值只代表數值一樣，用途要對配方；沒有接近的是新顏色，要問 user，不為湊數字新增 token |
+| 「配方寫一下主色是 #1a73e8 比較好查」「這區沒配方，我順手補一份」 | 配方只寫 token 名，抄數值就有兩份真相（§失效檢查 第 7 條）；沒配方不補寫，補寫是獨立工作 |
