@@ -1,0 +1,46 @@
+# Third-party notices
+
+bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**（重新組織、取交集、刪去不適用的部分），沒有逐字翻譯，也沒有複製任何程式碼。每份借用的檔案在檔頭註明來源 repo 與 commit；本檔列出出處與授權，供追溯。
+
+各專案的著作權屬原作者。下表的「commit」是改寫時讀取的版本。
+
+## 出處
+
+| 專案 | commit | 授權 | 著作權 | bstack 裡用在哪 |
+|---|---|---|---|---|
+| [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | `04977e1` | MIT | © 2026 Hallmark contributors | `skills/design-direction/references/app-screens.md`、`content-guidelines.md`（文案陷阱）、`skills/design-direction/SKILL.md` §可變維度 |
+| [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | `952435f`；app-screens 取自 tag `v2.1.5` | MIT | © 2026 Leonxlnx | `motion.md`、`app-screens.md`、`skills/frontend-test/SKILL.md` §證據分級（只借規則，不借其結束時自動執行的 hook） |
+| [jakubkrehel/skills](https://github.com/jakubkrehel/skills) | `672ae44` | MIT | © 2026 Jakub Krehel | `motion.md`、`app-screens.md`、`interaction-floor.md`、`skills/design-direction/SKILL.md` §可變維度 |
+| [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | `b37ebc7a` | MIT | © 2024 Next Level Builder | `interaction-floor.md` |
+| [zarazhangrui/frontend-slides](https://github.com/zarazhangrui/frontend-slides) | `9906a34` | MIT | © 2025 Zara Zhang | `motion.md`、`content-guidelines.md`（文案陷阱、預覽流程字樣、`-clamp()`）、`skills/design-direction/SKILL.md` §可變維度 |
+| [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) | `8a6398c` | MIT | © 2025 Cathryn Lavery | `motion.md`、`app-screens.md`（圖表誠實）、`content-guidelines.md`、`skills/frontend-test/SKILL.md` §證據分級 |
+| [oso95/scroll-world](https://github.com/oso95/scroll-world) | `71cc36d` | MIT | © 2026 cyw | `motion.md` §6 |
+| [JCodesMore/ai-website-cloner-template](https://github.com/JCodesMore/ai-website-cloner-template) | `14085f8` | MIT | © 2025 JCodesMore | `motion.md` §1（只借驗證動畫的方法，不借任何複製他站的用途） |
+| [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | `74b8bcf` | Apache-2.0 | LICENSE 未列著作權人（repo 屬 google-labs-code 組織） | `skills/design-direction/SKILL.md` §可變維度（Density / Variance / Motion 刻度的概念） |
+| [tt-a1i/archify](https://github.com/tt-a1i/archify) | `3dccf81` | Apache-2.0 | © 2026 tt-a1i (Archify)、© 2025 Cocoon AI | `skills/frontend-test/SKILL.md` §證據分級（四種宣稱分開寫、`visual_review` 四值、修正輪數上限） |
+
+## Apache-2.0 專案的修改說明
+
+stitch-skills 與 archify 以 Apache License 2.0 授權（全文：<https://www.apache.org/licenses/LICENSE-2.0>）。bstack 只借用其中的規則概念並以繁體中文重寫，**已修改**：重新措辭、與其他來源合併、刪去不適用於 bstack 流程的部分。archify 的 NOTICE 載明：Archify, Copyright (c) 2026 tt-a1i (Archify), Copyright (c) 2025 Cocoon AI；源自 Cocoon-AI/architecture-diagram-generator。
+
+## MIT License（上表標 MIT 者適用，著作權人見上表）
+
+```
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

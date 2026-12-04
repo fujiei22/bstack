@@ -203,7 +203,7 @@ T0 / T1 / T2 / T3。Heuristic：
 | 1 | 1 | `exact/path` | <一句> | <可跑的 check，或可對照的引文 / 截圖> |
 
 ## 施工紀錄
-<!-- execute-plan 施工中追加：四項對齊檢查（N/A 附依據）、執行偏差、實際產出 -->
+<!-- execute-plan 施工中追加：六項對齊檢查（N/A 附依據）、執行偏差、實際產出 -->
 ```
 
 **施工清單規則（T2）**：標題行**恰為** `## 施工清單`（裸、無括號，execute-plan 精確比對這一行）；列數上限依 rules.md §Tier 表，超過回 0d 升 T3；`group` 預設每列不同號，同號只在真的獨立且各自可驗時用（同號會觸發 dispatch-parallel 的協作模式問句）；「怎麼驗」不寫「確認正常」。這張表跟 spec 同一個 gate 確認；確認後 execute-plan 逐列當 task。

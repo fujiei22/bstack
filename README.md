@@ -168,3 +168,5 @@ node scripts/gen-codex-agents.mjs --check        # 改了 agents/*.md 就不帶 
 ## License
 
 [MIT License](LICENSE) © 2026 Tommy Sian
+
+部分設計規則以繁體中文改寫自其他開源專案，出處與授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

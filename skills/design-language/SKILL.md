@@ -1,7 +1,7 @@
 ---
 name: design-language
 description: |
-  既有設計語言辨識與對齊（繁中）：畫面檔三層判斷唯一真相、區塊偵測、exact values、design-map.md、四項對齊檢查。
+  既有設計語言辨識與對齊（繁中）：畫面檔三層判斷唯一真相、區塊偵測、exact values、design-map.md、六項對齊檢查。
   載入：brainstorm 0b′ 判出畫面檔才載；execute-plan 動畫面檔的 task 前後必載。新設計決策交 design-direction。
 ---
 
@@ -288,14 +288,27 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
 
 改完 production code、commit 之前逐項對；**每項只問一個能當場回答的問題**。
 
-- [ ] **元件狀態**：新增或改動的互動元件，`default / hover / focus / disabled / loading / empty / error` 七態有漏嗎？對照該區既有同類元件；缺哪態補哪態，該區本來就沒有的態不強加。
-- [ ] **斷點**：沿用該區現有斷點了嗎？不得自行發明新斷點值；該區若用 container queries 就跟著用，不要混進 media query。
-- [ ] **表單**：必填標示、錯誤訊息的位置與樣式、錯誤與欄位的關聯做法，跟該區既有表單一致嗎？
-- [ ] **dark mode**：該區有第二套值嗎（依 §設計語言抽取 的三機制判定）？有 → 新增的色彩必須同時補第二套；沒有 → 不要單獨為這次改動引入一套。
+- [ ] **1 元件與資料區塊狀態**：新增或改動的互動元件，`default / hover / focus / active / disabled / loading / error / success` 八態有漏嗎？新增或改動「去拿資料再顯示」的區塊（列表、表格、圖表、KPI），載入中 / 空 / 錯誤 / 正常四態有漏嗎？對照該區既有同類元件；缺哪態補哪態，該區本來就沒有的態不強加。
+- [ ] **2 斷點**：沿用該區現有斷點了嗎？不得自行發明新斷點值；該區若用 container queries 就跟著用，不要混進 media query。
+- [ ] **3 表單**：必填標示、錯誤訊息的位置與樣式、錯誤與欄位的關聯做法，跟該區既有表單一致嗎？
+- [ ] **4 dark mode**：該區有第二套值嗎（依 §設計語言抽取 的三機制判定）？有 → 新增的色彩必須同時補第二套；沒有 → 不要單獨為這次改動引入一套。
+- [ ] **5 動態效果與減少動態**：這次新增或改動的動畫 / 過場，用的是該區既有的動畫 class 或時長 / 緩動 token 嗎？是 → 確認該區對它有 `prefers-reduced-motion: reduce` 的退路即可；否（新寫的）→ 位移與縮放只用 `transform` / `opacity`（顏色過渡可以）、時長與緩動照該區既有值（沒有就照 `motion.md` §3）、減少動態時停掉或直接顯示完成狀態、超過 5 秒的循環能暫停嗎？
+- [ ] **6 互動與無障礙底線**：這次新增或改動的可點元素、dialog、表單、自訂 Enter 送出、長字串容器，過了 `interaction-floor.md` 對應段（§1–§4）嗎？再對這次 diff 的新增行跑該檔 §6 的合併 grep（**本項是否 N/A 都要跑**），命中的逐條說明是「該區刻意且一致的慣例」還是要修。
 
-**N/A 出口（四項通用）**：該區客觀上沒有這個維度時**標 N/A 並寫明依據**（檔名＋grep 結果），不算沒讀夠，例：`斷點：N/A（依據：docs/css/styles.css 全檔 @media 與 @container 皆零命中）`。
+**細則在哪**（第 1、5、6 項；只在該項不是 N/A 時讀，讀對應那一段就好）：`<plugin 根>/skills/design-direction/references/` 底下的 `app-screens.md`（第 1 項，§2 狀態；改到表格 / 圖表且該區沒有慣例時加讀 §3 §5）、`motion.md`（第 5 項）、`interaction-floor.md`（第 6 項）。plugin 根 = 本 skill 的 Base directory 往上兩層。
 
-**什麼時候要回去補讀**：**該區有這個維度但你答不出來**才回 §設計語言抽取（前一版寫「任一項答不出來就補讀」，在沒斷點也沒表單的專案上會無限迴圈——補讀回去也沒東西可讀）。
+**N/A 出口（六項通用）**：該區客觀上沒有這個維度時**標 N/A 並寫明依據**（檔名＋grep 結果），不算沒讀夠，例：`斷點：N/A（依據：docs/css/styles.css 全檔 @media 與 @container 皆零命中）`。第 5、6 項看的是**這次改動**而不是整區：
+- 第 5 項 N/A：這次 diff 的新增行沒有任何動畫或捲動觸發——CSS 過渡與動畫（`transition` `animation` `@keyframes`、Tailwind `animate-*`）、元件動畫（Vue `<Transition>`、framer-motion 的 `motion.` `whileHover` `whileInView`、GSAP / `ScrollTrigger`）、手寫逐格（`requestAnimationFrame`）、捲動觸發（`IntersectionObserver`、`scroll` 監聽、`onScroll` / `@scroll`）、自動播放（`autoplay`）。依據用這行，清單與上句一一對應：
+  ```bash
+  git diff -U0 <base> -- . | grep '^+' | grep -ciE 'transition|animation|@keyframes|animate-|motion\.|whileHover|whileInView|gsap|ScrollTrigger|requestAnimationFrame|IntersectionObserver|scroll|autoplay'
+  ```
+  （`-i`：Vue 的 `<Transition>`、React 動畫元件是大寫開頭）回 0 才能寫 `動態：N/A（依據：新增行動態 grep 0 筆）`；有命中就逐條判斷是不是動畫（例 `overflow-y: scroll` 不是），判完沒有才 N/A。
+- 第 6 項 N/A 要**兩個條件都成立**：① 這次沒新增或改動任何可點元素、表單欄位、dialog、鍵盤處理或文字容器寬度 ② `interaction-floor.md` §6 的合併 grep 對新增行 0 筆。**§6 那行不論如何都要跑**——只改樣式值也可能新增 `outline: none`、`width: 100vw`、px 行高、沒包的 `:hover`、`body { overflow: hidden }`；有命中就不能 N/A，逐條說明是慣例還是要修。
+
+> 為什麼第 5、6 項看改動不看整區：該區有沒有動畫、有沒有表單是整區的事，這次有沒有碰到才是這次要回答的；看整區的話，有一個輪播的專案每次改按鈕顏色都得答動畫題。
+> 為什麼加這兩項（2026-12-04）：原本四項全是「跟既有一致嗎」，沒有一項問「有沒有過底線」——該區本來就沒做 focus、沒做減少動態時，照抄既有只會把缺口複製一份。
+
+**什麼時候要回去補讀**：**該區有這個維度但你答不出來**才回 §設計語言抽取（前一版寫「任一項答不出來就補讀」，在沒斷點也沒表單的專案上會無限迴圈——補讀回去也沒東西可讀）。第 5、6 項答不出來是讀細則（上面那三份），不是回 §設計語言抽取。
 
 ## §與 dev-workflow 銜接
 
@@ -321,3 +334,6 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
 | 「嗅探要讀檔，太貴，跳過第 3 層」 | 只有程式碼類型要跑一次 `Grep` 數行（只回行數），其餘看檔名就判；跳過就回到認不得樣板的老問題 |
 | 「這個副檔名沒看過，判不出來就當畫面」 | 沒看過的類型照第 3 層第 6 條看內容，有帶 class / style 的標籤才算；實測「判不出來就算」誤判比命中多 |
 | 「這個檔是數行判到的，所以一定要跑 e2e」 | 數行判到的只保證要做設計對齊；e2e 要指得出用到它的頁面才跑，見下方「命中方式」 |
+| 「該區本來就沒做 focus / 減少動態，照抄既有就是對齊」 | 第 6 項是底線不是一致性：這次新寫的部分要過；既有缺口列為發現，不順手改 |
+| 「這專案到處都有動畫，第 5 項每次都要答」「整區沒表單所以第 6 項 N/A」 | 第 5、6 項看這次 diff，不看整區；diff 沒碰到就 N/A 附 grep 依據，碰到了就要答 |
+| 「收尾偵測命中就是錯，全部改掉」 | 命中只是線索；該區刻意且一致的慣例只算偏好，逐條說明，不為了清零而改既有寫法 |
