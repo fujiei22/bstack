@@ -72,12 +72,16 @@ headless 時 → B 類 `brainstorm/route-sketch`：路線是高成本決定，�
 
 ## §Phase 0b′ — UI 面判定
 
-**目的**：判斷本次改動有沒有碰前端、屬於哪一套設計語言、是小改還是大改。**必跑**——包含看起來純後端的 task；比對是零成本，不命中就不載 `design-language`（17 KB），這是它延遲載入的唯一入口。
+**目的**：判斷本次改動有沒有碰畫面、屬於哪一套設計語言、是小改還是大改。**必跑**——包含看起來純後端的 task；判斷在 brainstorm 自己做、成本低，不命中就不載 `design-language`（SKILL.md 約 30 KB，2026-12-04 以 `wc -c` 量檔案位元組數），這是它延遲載入的唯一入口。
 
-1. **自己做副檔名比對**（不載 design-language）：對 0b 的 `codebase_impact.files` **先剔除路徑含 `skills/<name>/SKILL.md` 的 skill 定義目錄底下的檔**（plugin 快取、專案 `.claude/skills/` 或 `.agents/skills/`、repo `skills/` 都算；**不得用裸 `skills/` 比對**——某些專案有叫 `skills/` 的產品目錄，裸比對會把真實介面靜默排除；與 design-language §使用契約 第 1 步同一條規則），再比對前端副檔名 `.css` `.scss` `.tsx` `.jsx` `.vue` `.svelte` `.html`（唯一真相在 design-language §前端副檔名，契約 P11 守本處 / 該節 / rules.md §設計語言對齊 三處一致）。
+1. **自己判畫面檔**（不載 design-language）：對 0b 的 `codebase_impact.files` **先剔除路徑含 `skills/<name>/SKILL.md` 的 skill 定義目錄底下的檔**（plugin 快取、專案 `.claude/skills/` 或 `.agents/skills/`、repo `skills/` 都算；**不得用裸 `skills/` 比對**——某些專案有叫 `skills/` 的產品目錄，裸比對會把真實介面靜默排除；與 design-language §使用契約 第 1 步同一條規則），剩下的逐檔過三層，任一層命中就算（唯一真相在 design-language §畫面檔判斷，契約 P11 守本處與該節的清單、pattern、段標題一致）：
+   - **第 1 層 內建副檔名**：檔名以 `.css` `.scss` `.tsx` `.jsx` `.vue` `.svelte` `.html` 結尾。
+   - **第 2 層 本專案學到的類型**：`<專案>/docs/reference/design-map.md` 存在且有 `## 本專案畫面檔類型` 段 → 檔名以該段表格第一欄的類型結尾（例 `.blade.php`）。只讀這一段，不跑失效檢查；地圖或這段不在就跳過本層。
+   - **第 3 層 內容嗅探**，逐檔依序判、先中的決定：①二進位檔與圖片（含 `.svg`）、`.map`、去掉開頭的點後沒有副檔名的檔、rules.md §File-type 硬規則 表列的類型、鎖檔（`*.lock` 或檔名含 `-lock.`）、測試檔（檔名含 `.test.` `.spec.` 或在 `__tests__/` `tests/` `e2e/` 底下）→ 不算；②樣板複合類型（類型兩段、最後一段是程式碼類型、內層段是 `html xml svg blade twig erb jinja jinja2 j2 tpl phtml haml slim hbs handlebars mustache ejs liquid njk` 之一，例 `.blade.php`、`user.profile.blade.php`）→ 算，不讀檔；③最後一段是樣式 / 樣板語言 `.sass .less .styl .stylus .pcss .postcss .pug .jade .haml .slim .twig .erb .hbs .handlebars .mustache .ejs .liquid .njk .jinja .jinja2 .j2 .tpl .phtml .htm .xhtml .astro .cshtml .razor .jsp .aspx .gohtml .marko` → 算，不讀檔；④最後一段是文件 / 資料類型 `.md .txt .json .yml .yaml .toml .csv` → 不算，不讀檔；⑤最後一段是程式碼類型 `.js .mjs .cjs .ts .py .go .rs .sql .java .cs .cpp .c .h .rb .php .kt .swift .sh .ps1` → 用 `Grep` count 模式數 `<[a-zA-Z][a-zA-Z0-9-]*\s[^<>]*\b(class|className|style)=["'{]` 的行數，**命中 5 行以上**才算；新檔或空檔取同目錄同類型既有檔最多 3 個照數、任一達標就算，沒有同類檔就不算；⑥其他類型 → 數同一個 pattern，**命中 1 行就算**，沒命中不算；新檔或空檔照⑤看同類。
+   > 為什麼不只比對副檔名：清單認不得 `.blade.php`、Pug、Twig 這類專案自己的樣板，那些畫面改動會靜默漏掉設計對齊（實測一個 Laravel 專案有 757 個 `.blade.php`）。為什麼程式碼要數到 5 行：程式裡的 `{{`、`class="` 常只是字串或測試樣本。為什麼其他類型不再「判不出來就算」：實測 16 個實際專案落進這條的 1,700 個檔有 976 個是圖、產物與設定檔，誤判比命中多。多出來的成本只有讀地圖一段、對程式碼與其他類型的改動檔跑一次 `Grep` 數行，仍不載 design-language。
 2. **不命中** → hand-off state 寫 `design: {involved: false, scope: null, scope_evidence: null, size: null, precedent: false, map_status: unknown}`，**不載 design-language**，直接進 0c。
 3. **命中才載**：載入 `design-language`，**照它的使用契約從第 1 步跑**（第 1 步會重算 `involved`，結果必為 true，多一層自我校驗），取回六欄寫進 `design:` 區塊。
-4. **`involved=true`** → 判定結果進 §Phase 0c/0d 合併確認 的第 3 題一起問。
+4. **`involved=true`** → 判定結果進 §Phase 0c/0d 合併確認 的第 3 題一起問；題目描述附上**哪個檔、第幾層命中**（例「`resources/views/a.blade.php` 第 3 層嗅探」），user 才看得出為什麼判成畫面改動。
 
 **本階段只判不做、不寫任何檔（硬規則）**。Phase 0 仍在 `main`，`hooks/guard.mjs`（branch-safety 段）會 `exit 2` 擋掉 repo 內的寫入：`design-map.md` 延到 branch 建立後落檔；`size=大改` 的三方向流程在 branch 建立且 spec 落檔之後才跑（見 §spec 文件結構與落檔），**不得在 Phase 0 期間載入 `design-direction`**。判定結果只進 hand-off state 與 `spec.md` 的「設計方向」段落。
 
@@ -271,6 +275,7 @@ state:
 | 「user 看起來知道要做什麼，跳 0a；memory 太雜不用讀」 | 0a 就是要把「知道」結構化；memory 必讀，user 偏好若漏會走錯路 |
 | 「我猜 tier 算了不問」 | tier 必經 `AskUserQuestion`；headless 例外見 `headless-mode` |
 | 「spec 短到不用落檔 / 設計這麼簡單還要 spec」 | T1+ 都要落 docs/work/；spec 短也要、user approval 不可省（headless 時 spec gate 是 A 類，靠進度留言讓人喊停，見 `headless-mode`） |
-| 「純後端 task，0b′ 跳過」 | 0b′ 必跑；brainstorm 自己做零成本副檔名比對，不命中就不載 design-language |
+| 「純後端 task，0b′ 跳過」 | 0b′ 必跑；brainstorm 自己做三層畫面檔判斷（不載 design-language），不命中就不載 |
+| 「副檔名不在清單，不是前端」 | 清單只是第 1 層；還要看地圖學到的類型、第 3 層的樣板 / 樣式清單，其他類型看內容有沒有帶 class / style 的標籤 |
 | 「T1 這麼小，不用問 UI 判定」 | 禁止用 Tier 推導 size；兩根尺各自判 |
 | 「T2 也寫個 plan.md 比較保險」 | rules.md §Tier 表：T2 的計畫就是施工清單，寫 plan.md 是走回舊 lane |

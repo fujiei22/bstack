@@ -9,6 +9,14 @@
 |---|---|---|---|---|---|---|
 | 文件站 | `docs/**` | — | `docs/index.html` | `[data-theme]` | React 18（UMD，無 build step） | 頁內 inline `<style>` |
 
+## 本專案畫面檔類型
+
+| 類型 | 依據（引用端 → token 來源） |
+|---|---|
+| — | 引用端都在內建清單或已排除 |
+
+學過、沒有：token 在 `docs/index.html` 頁內，引用它的只有 `.html`（第 1 層已涵蓋）；`docs/tools/og-card.html` 抄值、不引用。
+
 ## 偵測依據
 
 - **token 來源**：`docs/index.html` 的 `:root` 與 `:root[data-theme="dark"]` 兩個區塊（頁內 inline `<style>`）。

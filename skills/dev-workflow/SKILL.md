@@ -28,7 +28,7 @@ brainstorm 內建；結尾產出 `{Track, Tier, spec, codebase-impact, design, r
    ↓
 方案草圖       ← ≥2 條做法且成本差異明顯 → 路線表、user 選一條；只有一條明顯做法 → 記理由略過
    ↓
-0b′ UI 面判定  ← 比對前端副檔名，命中才載 design-language；產出 design.* 六欄
+0b′ UI 面判定  ← 三層判畫面檔（副檔名 / 地圖類型 / 內容嗅探），命中才載 design-language；產出 design.* 六欄
    ↓
 0c Track 判定  ← Bug or Dev
    ↓
@@ -70,7 +70,7 @@ Track / Tier 預判表與「命中 File-type 硬規則自動升至少 T2」見 `
 4. verify-done
    ├─ T2+ = 多輪 verify（test + lint + build）
    └─ T3 + UI 改動 = 載 frontend-test（Playwright MCP 跑 e2e）；diff 只動文字節點 / data-* → 不派 runner、主 agent smoke（verify-done §UI / browser e2e 用 text-only-diff.mjs 判）
-   └─ 全 tier：實際改動檔含前端副檔名且未被 design_rejudge 處理過 → verify-done §漏網複查
+   └─ 全 tier：實際改動檔含畫面檔且未被 design_rejudge 處理過 → verify-done §漏網複查
    ↓
 5. request-review（先依副檔名分流：純文件 diff 跳 code-review；T2 只做 spec 自檢、T3 對齊 subagent 照派）
    ├─ T1 = self review
@@ -195,7 +195,7 @@ state:
 | Skill | 觸發 |
 |---|---|
 | `db-access` | **固定載入點**：brainstorm 0b 偵測到 DB 關鍵詞。其餘（write-plan 涉 schema、execute-plan 動 DB、review 涉 SQL）是**規則適用範圍**，那些 skill 本身沒有載入它的步驟 |
-| `design-language` | brainstorm 0b′ 比對命中前端副檔名才載（比對本身在 brainstorm，不命中不載）／ `design.involved=true` 且 `size=小改` 時，execute-plan **動到前端檔的 task 前後**／ execute-plan §前端檔處理 的中途轉進補判／ verify-done §漏網複查 的補判／ user 顯式問設計語言 |
+| `design-language` | brainstorm 0b′ 判出畫面檔才載（三層判斷本身在 brainstorm，不命中不載）／ `design.involved=true` 且 `size=小改` 時，execute-plan **動到前端檔的 task 前後**／ execute-plan §前端檔處理 的中途轉進補判／ verify-done §漏網複查 的補判／ user 顯式問設計語言 |
 | `design-direction` | brainstorm 0c/0d 合併確認第 3 題選「出三版」，且 **branch 已建立、`spec.md` 已落檔**／ user 顯式要求出方向、評審設計。**選「跳過三方向」不載入** |
 | `lock-files` | user 顯式要鎖某些檔（動 prod / 敏感模組）|
 | `cmd-guard` | AI 將執行 rm -rf / drop / force push / sudo / dd 等危險指令 |
@@ -207,7 +207,7 @@ state:
 | `session-team` | brainstorm 0d 判出可拆 ≥2 個獨立 PR 且 user 在合併確認選 session-team／user 顯式呼叫；Claude Code 限定、headless 不載 |
 | `lang-reviewer` | user 顯式要求時由主 agent spawn；request-review 不自動派，語言提示寫進 T3 對齊 subagent 的 prompt（T2 交內建 code-review，沒有自寫 prompt） |
 | `db-reviewer` | T3 + DB 改動，security 階段內 |
-| `frontend-test` | verify-done 偵測前端檔改動（.tsx / .jsx / .vue / .svelte / .html / .css / .scss）；T3 UI 改動必載、T2 可選；user 顯式呼叫 e2e 也載。**豁免**：diff 只動文字節點 / `data-*`（verify-done §UI / browser e2e 用 `scripts/text-only-diff.mjs` 判 TEXT-ONLY）→ 不載、主 agent smoke |
+| `frontend-test` | verify-done 偵測畫面檔改動（內建 .tsx / .jsx / .vue / .svelte / .html / .css / .scss ∪ 專案地圖類型 ∪ 第 3 層命中，見 design-language §畫面檔判斷；只有數行判到的程式碼要指得出頁面才載）；T3 UI 改動必載、T2 可選；user 顯式呼叫 e2e 也載。**豁免**：diff 只動文字節點 / `data-*`（verify-done §UI / browser e2e 用 `scripts/text-only-diff.mjs` 判 TEXT-ONLY）→ 不載、主 agent smoke |
 | `write-skill` | user 要加 / 改 / 評 skill 本身 |
 
 ## §Red Flags（內部 rationalization 防火線）

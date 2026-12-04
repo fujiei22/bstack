@@ -56,7 +56,12 @@ description: |
 
 ## §UI / browser e2e
 
-改動含 UI / 前端檔（.tsx / .jsx / .vue / .svelte / .html / .css / .scss）時觸發。**載入 `frontend-test` skill** 委派執行：
+改動含 UI / 畫面檔（內建 .tsx / .jsx / .vue / .svelte / .html / .css / .scss ∪ 專案地圖類型 ∪ 第 3 層命中，判定照 `design-language` §畫面檔判斷；`.blade.php`、`.pug` 這類樣板也算）時觸發，強度看**命中方式**（design-language §畫面檔判斷 末段）：
+
+- **看名稱判到的**（第 1、2 層、第 3 層的樣板複合類型與樣式 / 樣板語言）→ **載入 `frontend-test` skill** 委派執行，照下表
+- **只有數行判到的**（程式碼或其他類型在拼 HTML，例後台 controller 組表單 HTML）→ 設計對齊與 §漏網複查 照做；e2e 要**指得出用到它的頁面**（路由、引用它的樣板）才照下表跑，指不出來就在驗證報告記一行「`<檔>` 數行判為畫面檔、找不到對應頁面，未跑 e2e」，不擋 verify-done
+
+> 為什麼分開：設計對齊讀程式碼就能做；e2e 要開得起頁面，後台 helper 拼的 HTML 常要登入、要特定資料才出現，硬載 frontend-test 只會卡在找不到頁。
 
 　**例外**：落在 skill 定義目錄底下的前端檔（`skills/*/assets/`、`skills/*/references/` 等）**不觸發** —— 那些是**工具範本、非可執行頁面**（例如只靠 `Object.assign(window,…)` 導出、沒有 HTML 宿主的元件片段），e2e 無從跑起。判準與 `design-language` §使用契約 第 1 步一致。
 
@@ -66,13 +71,13 @@ description: |
 | T2 | 可選；AI 視改動量自判（牽動 user flow 建議跑） |
 | T3 | **必跑**（fail 不能放行 verify-done）；**文字節點豁免**見下 |
 
-**文字節點豁免（T3 也適用）**：改動的 HTML 只動**文字節點**或 **`data-*` 屬性值**（屬性集合、標籤結構與順序、inline `<script>` / `<style>` 內容都不變），且 diff 裡沒有任何程式 / 樣式檔——就不派 `frontend-e2e-runner` 重跑整套（整套驗的是互動，這種改動沒有互動可驗），改主 agent 做 smoke。這比 rules.md §設計語言對齊 的文字節點豁免**寬**（那條連 `data-*` 值都不放行），兩者各管各的。**用判定器判，不用感覺判**——在被施工的專案根目錄跑：
+**文字節點豁免（T3 也適用）**：改動的 HTML 只動**文字節點**或 **`data-*` 屬性值**（屬性集合、標籤結構與順序、inline `<script>` / `<style>` 內容都不變），且 diff 裡除了 HTML 只有 `.md` / `.txt`——就不派 `frontend-e2e-runner` 重跑整套（整套驗的是互動，這種改動沒有互動可驗），改主 agent 做 smoke。這比 rules.md §設計語言對齊 的文字節點豁免**寬**（那條連 `data-*` 值都不放行），兩者各管各的。**用判定器判，不用感覺判**——在被施工的專案根目錄跑：
 
 ```bash
 node <plugin 根>/scripts/text-only-diff.mjs <base>...HEAD [--ignore <路徑前綴>]
 ```
 
-plugin 根 = 本 skill 的 Base directory 往上兩層。它把整份 HTML 剝成骨架（文字節點剝掉、`data-*` 值歸零、script / style 原樣）後**依序**比對，任何不確定都回 NOT-TEXT-ONLY（fail-closed）：有 `.css / .js / .tsx …` 進 diff、沒有 HTML 改動、working tree 還有未 commit 的前端改動、新增 / 刪除的 HTML 檔。`--ignore` 只給「產出器重產且另有契約守著」的檔（例本 repo `--ignore docs/js/references-data.js`，由 `build-references.ps1 -Check` 守），不是萬用白名單。exit 0 才豁免；NOT 或腳本出錯都照原規則派 runner。判定邏輯由契約 P10a 對 9 個 fixture 執行守著。
+plugin 根 = 本 skill 的 Base directory 往上兩層。它把整份 HTML 剝成骨架（文字節點剝掉、`data-*` 值歸零、script / style 原樣）後**依序**比對，任何不確定都回 NOT-TEXT-ONLY（fail-closed）：diff 裡有 HTML 與 `.md` / `.txt` 以外的檔（`.blade.php`、`.pug`、`.css`、`.js`、圖片都算）、沒有 HTML 改動、working tree 還有未 commit 的非文件改動、新增 / 刪除的 HTML 檔。`--ignore` 只給「產出器重產且另有契約守著」的檔（例本 repo `--ignore docs/js/references-data.js`，由 `build-references.ps1 -Check` 守），不是萬用白名單。exit 0 才豁免；NOT 或腳本出錯都照原規則派 runner。判定邏輯由契約 P10a 對 9 個 fixture 執行守著。
 
 **smoke 四步（主 agent 自己跑 Playwright MCP，不派 agent）**：
 1. `node <plugin 根>/scripts/static-serve.mjs <站根> 8765`（背景跑；Playwright MCP 擋 `file://`；有 MIME 表，`type="module"` 才不會被 strict-MIME 擋）→ `browser_navigate` 改到的頁
@@ -87,12 +92,12 @@ frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state
 詳見 `frontend-test` skill §測試矩陣 / §測試流程 / §測試報告。
 ## §漏網複查
 
-**要防的事**：Phase 0b′ 判 `design.involved=false`（或 `scope` 判錯），但這一輪**實際改動檔**含前端副檔名——判定漏了，而且沒有任何 gate 會發現。**全 tier 都跑**：這種漏網最常發生在「T1，兩個檔，順手改一下」，只在 T3 跑等於對最需要的情境無效。
+**要防的事**：Phase 0b′ 判 `design.involved=false`（或 `scope` 判錯），但這一輪**實際改動檔**含畫面檔——判定漏了，而且沒有任何 gate 會發現。**全 tier 都跑**：這種漏網最常發生在「T1，兩個檔，順手改一下」，只在 T3 跑等於對最需要的情境無效。
 
 **觸發條件**：
 
 1. 取本 branch 的改動清單。`<base>` = `state.commits` 第一個 commit 的 parent；**`state.commits` 不存在**（verify-done 被單獨呼叫、或上游是 tdd-cycle）→ fallback `$(git merge-base origin/main HEAD)`；兩者都取不到 → **不觸發**，在結果標 `design_rejudge` 未執行與原因。
-2. **副檔名與排除判準一律依 `design-language`**（§前端副檔名 ＋ §使用契約 第 1 步的 skill 定義目錄排除 ＋ §首次偵測 的 `node_modules` / `dist` / `build` / `vendor` / gitignore 命中 / `design-demos` 排除）。**不在本檔重列清單，也不得用裸 `skills/` 比對。**
+2. **畫面檔與排除判準一律依 `design-language`**（§畫面檔判斷 三層 ＋ §使用契約 第 1 步的 skill 定義目錄排除 ＋ §首次偵測 的 `node_modules` / `dist` / `build` / `vendor` / gitignore 命中 / `design-demos` 排除）。**不在本檔重列清單，也不得用裸 `skills/` 比對。**
 3. **已被 `design_rejudge` 處理過的檔不重複觸發**——`execute-plan` 中途轉進處理過的，不必在這裡再來一次。
 4. 剩下的清單非空，且 `state.design.involved` 為 `false`、或該檔不在 `state.design.scope` 對應的範圍內（`scope` 對不上）→ 觸發。
 
