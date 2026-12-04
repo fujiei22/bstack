@@ -120,8 +120,9 @@ function sameHits(label, hits, want) {
   // 打包產物：雜湊檔名、.min.、超長單行都略過；正常檔名與「有一行很長但行數多」的元件照掃
   const longOne = '.a{color:#fff}'.repeat(600);
   const manyLines = Array(200).fill('<p class="x">內容</p>').join('\n') + '\n<svg><path d="' + 'M0 0 '.repeat(1500) + '"/></svg>';
-  const art = [['index-BGVj11vq.css', null, true], ['index-Dzc_OtC-.js', null, true], ['main.3f2a9c1b.js', null, true], ['app.min.css', null, true], ['legacy.css', longOne, true],
-    ['card-variant2.css', null, false], ['date-picker.css', null, false], ['index-Button12.js', null, false], ['Icon.vue', manyLines, false], ['deadbeef.css', null, false]];
+  // 第 3 批第二輪起傳路徑：雜湊規則只在產物目錄套用，所以雜湊案例放在 public/assets/ 底下；原始碼案例放在 src/
+  const art = [['public/assets/index-BGVj11vq.css', null, true], ['public/assets/index-Dzc_OtC-.js', null, true], ['public/js/main.3f2a9c1b.js', null, true], ['app.min.css', null, true], ['src/legacy.css', longOne, true],
+    ['src/card-variant2.css', null, false], ['src/date-picker.css', null, false], ['src/index-Button12.js', null, false], ['src/Icon.vue', manyLines, false], ['public/css/deadbeef.css', null, false]];
   const ab = art.filter(([n, c, want]) => M.isBuiltArtifact(n, c) !== want).map(([n, , want]) => `${n} 應為 ${want}`);
   check(`isBuiltArtifact：${art.length} 個檔名 / 內容（5 個產物要略過、5 個正常檔不能誤殺）`, ab.length === 0, ab.join('；'));
 
@@ -178,13 +179,57 @@ function sameHits(label, hits, want) {
   check('R4 <style> 裡的續行照報；<style> 外的文字不算樣式', sty.map((h) => h.value).join(' ') === '#ff0000', JSON.stringify(sty.map((h) => h.value)));
 
   // R5 雜湊檔名：PascalCase 元件名不是 Vite 雜湊；真的雜湊照略過（上面 isBuiltArtifact 那組也還在）
-  const hn = [['nav-MenuItem.js', false], ['app-HeroCard.css', false], ['use-DataGrid.js', false], ['index-BGVj11vq.css', true], ['index-Dzc_OtC-.js', true], ['vendor-C3xY9aQz.js', true]];
+  const hn = [['nav-MenuItem.js', false], ['app-HeroCard.css', false], ['use-DataGrid.js', false], ['public/assets/index-BGVj11vq.css', true], ['public/assets/index-Dzc_OtC-.js', true], ['public/assets/vendor-C3xY9aQz.js', true]];
   const hb = hn.filter(([n, want]) => M.isBuiltArtifact(n, null) !== want).map(([n, want]) => `${n} 應為 ${want}`);
   check('R5 雜湊檔名：nav-MenuItem / app-HeroCard / use-DataGrid 照掃；index-BGVj11vq 等真雜湊照略過', hb.length === 0, hb.join('；'));
 
   // R6 style 屬性裡的 vh 只看屬性值本身：後面不相干的 dvh 規則不能豁免它；屬性值內自己有 dvh 覆寫照樣不報；<style> 塊內的覆寫照樣不報
   const sv6 = M.scanContent('a.html', ['<div style="min-height: 100vh">a</div>', '<div style="min-height: 100vh; min-height: 100dvh">b</div>', '<style>.x { min-height: 100vh; min-height: 100dvh; }</style>'].join('\n'), new Set([1, 2, 3]), { tokens: tk1 });
   check('R6 style 屬性的 vh：第 1 行照報；第 2 行屬性內覆寫、第 3 行規則塊內覆寫都不報', sv6.map((h) => `${h.line}:${h.kind}`).join(' ') === '1:vh', JSON.stringify(sv6.map((h) => [h.line, h.kind])));
+
+  // ── 第 3 批第二輪審查 ──
+  // Q1 字串裡的大括號 / 分號不是規則邊界（上一輪插值計數沒排除字串，造成退化）；同類：content: "}"、url("a{b")、url("x;y")
+  /** 整段當新增行掃（tokens 給一個，避免走「用檔案自己的變數」那條），回「行:種類」。 */
+  const q1 = (name, src) => M.scanContent(name, src.join('\n'), new Set(Array.from({ length: src.length }, (_, i) => i + 1)), { tokens: tk1 }).map((h) => `${h.line}:${h.kind}`).join(' ');
+  const q1a = q1('a.css', ['@font-face { font-family: X; src: url("#{"); }', '.a { font-family: "Brand", serif; }']);
+  const q1b = q1('a.scss', ['@font-face { font-family: X; src: url("a{b.woff"); }', '.a { font-family: "Brand", serif; }']);
+  const q1c = q1('a.css', ['.hero { content: "}"; height: 60vh; }', '.p { height: 60vh; }']);
+  const q1d = q1('a.css', ['.a { background: url("x;y") #ff0000; }', '.b { background: #00ff00 url("a{b.png"); }']);
+  const q1e = q1('a.scss', ['@font-face {', '  font-family: "X#{$v}";', '  font-family: "Brand", serif;', '}', '.b { font-family: "Y", serif; }']);
+  check('Q1 字串裡的 #{ / { / } / ; 不影響規則判斷：@font-face 後的 .a 照報、.hero 的 vh 照報、url() 前後的色值照報；真的 #{…} 插值仍不彈掉 @font-face',
+    q1a === '2:font' && q1b === '2:font' && q1c === '1:vh' && q1d === '1:color-literal 2:color-literal' && q1e === '5:font',
+    JSON.stringify({ q1a, q1b, q1c, q1d, q1e }));
+
+  // Q2 hunk 行數對不上（手改、截斷、行尾空白被去掉）：遇到 diff --git、@@、不是 + - 空白 \ 開頭的行就離開 hunk，下一個檔不被吞
+  /** 跑 parseDiff 並整理成「路徑:新增行號」；丟錯時回錯誤訊息（讓後面的案例照跑，突變測試才看得到每一項）。 */
+  const fl = (d) => { try { return M.parseDiff(d.join('\n')).map((f) => `${f.path}:${[...f.added].join(',')}`).join(' '); } catch (e) { return `丟錯：${e.message}`; } };
+  const q2a = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -0,0 +1,5 @@', '+.a{color:#ff0000}', '+.b{}', 'diff --git a/b.css b/b.css', 'new file mode 100644', '--- /dev/null', '+++ b/b.css', '@@ -0,0 +1 @@', '+.c{color:#00ff00}', '']);
+  const q2b = fl(['--- a/x.css', '+++ b/x.css', '@@ -0,0 +1,3 @@', '+.x{}', '--- a/y.css', '+++ b/y.css', '@@ -0,0 +1 @@', '+.y{color:#123456}', '']);
+  const q2c = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -1,3 +1,3 @@', ' .k{}', '', '-.o{}', '+.n{color:#123456}', '']);
+  const q2d = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -1,2 +1,3 @@', ' .k{}', '--- 內容', '+++ 內容二', '+.n{}', ' .z{}', '']);
+  const q2e = fl(['diff --git a/a.css b/a.css', '--- a/a.css', '+++ b/a.css', '@@ -0,0 +1,2 @@', '+.a{}', '@@ -9,0 +10,1 @@', '+.b{}', '']);
+  check('Q2 hunk 行數對不上不吞下一個檔；行尾空白被去掉的空行算上下文；hunk 內「--- / +++ 」後面不是 @@ 時仍是內容；行數不夠就遇到 @@ 當新 hunk',
+    q2a === 'a.css:1,2 b.css:1' && q2b === 'x.css:1 y.css:1' && q2c === 'a.css:3' && q2d === 'a.css:2,3' && q2e === 'a.css:1,10',
+    JSON.stringify({ q2a, q2b, q2c, q2d, q2e }));
+
+  // Q3 引號路徑：git 預設 quotePath 把中文輸出成八進位跳脫；C 風格跳脫要自己解（JSON.parse 解不了 \351）
+  const q3 = fl(['diff --git "a/src/\\351\\240\\201\\351\\235\\242.css" "b/src/\\351\\240\\201\\351\\235\\242.css"', 'new file mode 100644', '--- /dev/null', '+++ "b/src/\\351\\240\\201\\351\\235\\242.css"', '@@ -0,0 +1 @@', '+.a{color:#ff0000}',
+    'diff --git "a/src/q\\"t\\\\x.css" "b/src/q\\"t\\\\x.css"', '--- /dev/null', '+++ "b/src/q\\"t\\\\x.css"', '@@ -0,0 +1 @@', '+.b{}', '']);
+  check('Q3 parseDiff 解 C 風格引號路徑（八進位 UTF-8、\\" 與 \\\\）', q3 === 'src/頁面.css:1 src/q"t\\x.css:1', q3);
+
+  // Q6 --diff 的前綴從 diff --git 那行推：a/ b/、mnemonic（c/ w/ i/ o/）、noprefix；真的叫 b/ 的目錄不能被剝
+  /** 用指定的舊 / 新路徑組一個新增一行的 patch，回 parseDiff 整理後的「路徑:行號」。 */
+  const pre = (a, b, head = true) => fl([...(head ? [`diff --git ${a} ${b}`] : []), '--- ' + (a === '/dev/null' ? a : a), '+++ ' + b, '@@ -0,0 +1 @@', '+.x{}', '']);
+  const q6 = [pre('a/src/x.css', 'b/src/x.css'), pre('c/src/x.css', 'w/src/x.css'), pre('i/src/x.css', 'w/src/x.css'), pre('o/src/x.css', 'w/src/x.css'), pre('src/x.css', 'src/x.css'), pre('b/x.css', 'b/x.css'), pre('a/b/x.css', 'b/b/x.css'), pre('a/old.css', 'b/src/new.css')];
+  check('Q6 前綴依 diff --git 推：a/b、c/w、i/w、o/w、noprefix、目錄真叫 b/（noprefix 與預設各一）、改名',
+    q6.join(' ') === 'src/x.css:1 src/x.css:1 src/x.css:1 src/x.css:1 src/x.css:1 b/x.css:1 b/x.css:1 src/new.css:1', q6.join(' '));
+
+  // Q4/Q5 雜湊檔名規則只在產物目錄套用：原始碼目錄的元件名一律照掃；產物目錄裡沒有數字的真雜湊也略過
+  const hp = [['src/components/icon-Arrow-Up.js', false], ['src/components/Base-ButtonV2.js', false], ['src/components/nav-MenuItem.js', false], ['src/assets/Base-ButtonV2.js', false], ['resources/js/app-HeroCard.js', false],
+    ['public/build/assets/index-BxQzKwLp.js', true], ['frontend/public/app/assets/index-BGVj11vq.css', true], ['public/js/main.3f2a9c1b.js', true], ['static/js/vendor-C3xY9aQz.js', true],
+    ['public/assets/index-carousel.js', false], ['src/x/card.3f2a9c1b.css', false], ['assets/app.min.css', true], ['src/app.min.css', true]];
+  const hpb = hp.filter(([p, want]) => M.isBuiltArtifact(p, null) !== want).map(([p, want]) => `${p} 應為 ${want}`);
+  check(`Q4/Q5 雜湊檔名只在產物目錄（assets / static / public 等，且不在 src / resources 底下）套用：${hp.length} 個路徑`, hpb.length === 0, hpb.join('；'));
 }
 
 // ── 2. 臨時 git repo，四種模式 ─────────────────────────────────────────────
@@ -296,7 +341,37 @@ try {
     const rg = cli(['HEAD~1..HEAD', '--json'], repo);
     const sk = (rg.json?.skipped || []).find((x) => x.file === 'src/sub.css');
     check('R2 讀不到內容的檔列進 skipped（原因含「讀不到」），並在注意事項提一筆', !!sk && /讀不到/.test(sk.why) && (rg.json?.notes || []).some((n) => /讀不到/.test(n)), JSON.stringify({ sk, notes: rg.json?.notes }));
+    // Q7：讀不到的是畫面檔 → 不能說「沒有畫面檔」、不能 exit 0（verify-done 會記成已掃 0 命中）
+    const rq = cli(['HEAD~1..HEAD'], repo);
+    check('Q7 有畫面檔讀不到：exit 2、第一行寫「畫面檔讀不到」，不寫「沒有畫面檔」', rq.code === 2 && /有 1 個畫面檔讀不到/.test(rq.out.split('\n')[0]) && !rq.out.includes('沒有畫面檔'), rq.out.slice(0, 200));
     git('reset', '-q', '--hard', 'HEAD~1');
+  }
+
+  // Q3：中文檔名。range 模式在使用者 core.quotePath=true（git 預設）時照讀；--diff 吃 git 預設產的八進位引號 patch 照讀
+  {
+    git('config', 'core.quotePath', 'true');
+    writeFileSync(join(repo, 'src', '頁面.css'), '.p { color: #fedcba; }\n');
+    git('add', 'src/頁面.css'); git('commit', '-q', '-m', 'zh');
+    const want = [{ file: 'src/頁面.css', kind: 'color-literal', value: '#fedcba', at: '.p' }];
+    sameHits('Q3 range 模式：中文檔名', cli(['HEAD~1..HEAD', '--json'], repo).json?.hits, want);
+    writeFileSync(join(tmp, 'zh.patch'), git('diff', 'HEAD~1', 'HEAD'));
+    const zr = cli(['--diff', join(tmp, 'zh.patch'), '--json'], repo);
+    check('Q3 --diff 的 patch 是八進位引號路徑', /"b\/src\/\\/.test(readFileSync(join(tmp, 'zh.patch'), 'utf8')), readFileSync(join(tmp, 'zh.patch'), 'utf8').split('\n')[0]);
+    sameHits('Q3 --diff 模式：引號路徑解回中文', zr.json?.hits, want);
+    git('reset', '-q', '--hard', 'HEAD~1');
+    git('config', '--unset', 'core.quotePath');
+  }
+
+  // Q6：--diff 讀使用者用各種前綴產的 patch（noprefix、mnemonic 的 c/ w/ 與 c/ i/），結果與 a..b 相同
+  {
+    const patches = [['--no-prefix', ['-c', 'core.quotePath=false', 'diff', '--no-prefix', '-U100000', 'HEAD~1', 'HEAD']],
+      ['mnemonic c/ w/', ['-c', 'diff.mnemonicPrefix=true', 'diff', '-U100000', 'HEAD~1']],
+      ['mnemonic c/ i/', ['-c', 'diff.mnemonicPrefix=true', 'diff', '--cached', '-U100000', 'HEAD~1']]];
+    for (const [label, args] of patches) {
+      const t = git(...args);
+      writeFileSync(join(tmp, 'p.patch'), t);
+      sameHits(`Q6 --diff 吃 ${label} 的 patch（${t.split('\n')[0].slice(0, 40)}）`, cli(['--diff', join(tmp, 'p.patch'), '--json'], repo).json?.hits, expected.range_hits);
+    }
   }
 
   // R9：沒有畫面檔可掃時，可讀輸出明說「沒有畫面檔」（verify-done 照這句寫）；有畫面檔時不出現
