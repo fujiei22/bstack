@@ -69,7 +69,9 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 ## §判定標準
 
 **PASS**：expected assertion 全過、console 無 error（warning 不算）、network 無 >=400、截圖正確。
-**FAIL**：assertion 失敗、console 有 error、network 有 >=400（expected 標為預期者除外）、截圖明顯壞（layout 破 / overlap / off-screen）、**元素找不到**（selector 過時 / spec 老 / code 改動——是 FAIL 不是 INCONCLUSIVE，要 user 決定改 spec 還是 code）。
+**FAIL**：assertion 失敗、console 有 error、network 有 >=400（expected 標為預期者除外）、截圖明顯壞（layout 破 / overlap / off-screen；即下面「看截圖找毛病」的「壞」級）、**元素找不到**（selector 過時 / spec 老 / code 改動——是 FAIL 不是 INCONCLUSIVE，要 user 決定改 spec 還是 code）。
+**看截圖找毛病**（每個有截圖的 scenario 都做）：把截圖讀進來看，至少指出一個毛病，或逐項說明為什麼沒有——文字被裁、元素重疊、對比不足、窄螢幕破版、字型沒載到、該有內容的地方空白、對齊歪掉。**壞**（看不到內容、重疊、破版）→ 該 scenario FAIL；**瑕疵**（間距不一、差一點對齊）→ 寫進 Flaws、不改判定。量測與目視衝突時信量測。沒開圖就是沒看：Visual review 寫 `skipped` 附原因，**不准寫 `passed`**（規則同 frontend-test §證據分級）。
+
 **INCONCLUSIVE**（**語意窄**：只給環境性、可重試的失敗）：preview URL 連不上（ECONNREFUSED / timeout / DNS fail）、navigate throw（網路 / TLS / proxy）、中途被中斷（MCP server 重啟 / browser 崩潰）、環境不一致（dev server 不同 port / 找不到 build artifact）。
 
 ## §嚴格 output 格式（不可變）
@@ -88,6 +90,8 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 - Steps run: <count>
 - Console errors: <count>
 - Network errors（>=400）: <count>
+- Visual review: <passed | failed | skipped（原因）>
+- Flaws: <看截圖找毛病的結果：每張至少一個毛病，或逐項說明為何沒有>
 - Failure cause: <若 FAIL / INCONCLUSIVE、根因一句>
 - Failure detail: <FAIL 時必填；INCONCLUSIVE / PASS 可省>
   - 若 selector 失效：列**預期 selector** + **實際 DOM 片段**（snapshot 內找到的最接近元素），方便 user 決定改 spec 還是改 code
@@ -97,6 +101,9 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
   - screenshots/<scenario-id>-*.png
   - console-<scenario-id>.txt
   - network-<scenario-id>.txt
+
+## Waivers
+- <檢查對某目標不適用時才寫：{check, target, reason（≥12 字，說明為何不適用）}；沒有寫「無」>
 
 ## Unexpected findings
 - <跑驗證時意外發現、跟矩陣無關但看起來怪的東西>
@@ -132,6 +139,7 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 | 「matrix 沒列、但明顯壞、多測一下」 | **禁**擴充；寫進 Unexpected findings、回 caller 決定 |
 | 「INCONCLUSIVE 標 FAIL 較清楚」「selector 找不到、標 INCONCLUSIVE」 | 都不行；環境問題才是 INCONCLUSIVE、selector 失效是 FAIL |
 | 「PII 截圖後再馬賽克」 | 太晚；mask 在 DOM 層才乾淨 |
+| 「截圖拍了就算看過」「斷言過了，圖不用看」 | 沒把圖讀進來看，Visual review 只能寫 skipped；截圖存在不等於目視 |
 '''
 
 # [mcp_servers.playwright]

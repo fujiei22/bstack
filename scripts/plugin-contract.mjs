@@ -15,6 +15,7 @@
  *   P17 install-codex.ps1 -WhatIf 冒煙（假 CODEX_HOME、不寫檔）
  *   P18 T2 security-audit 七項面向（既有，索引補記）   P19 headless-mode 接線 + 回覆 parser fixture
  *   P20 多資料庫結構   P21 方案草圖結構   P22 路線級退回結構（皆 2026-11-09 瘦身為只守結構）   P23 docs 站樣板包 <template>
+ *   P24 設計規則文件：對齊清單項數多處一致、design-direction references 路由、借用來源與 THIRD_PARTY_NOTICES、visual_review 三端
  *
  * **只守結構**（2026-11-09 user 定）：壞了會機械性出錯、可確定性判斷的才放進來——manifest / 版本 / 檔案存在 / 名稱與計數一致、
  * 產生器 --check、判定器 fixture、執行腳本驗輸出、表格固定欄位值、hand-off 欄位名與 enum、frontmatter 白 / 黑名單、跨檔 id 或 § 標題錨點存在、
@@ -22,7 +23,7 @@
  * 要原樣貼進 prompt 的模板固定句、安全不變式（禁止 AI 做危險動作的清單：禁用的 DB CLI、算寫的語句、merge 永不自動、不帶 --fix；
  * 用逐值清單比對，不只守標題）。測法：「改名或刪掉它，有沒有另一個檔的機械步驟會讀不到或對不上？」有 → 結構，留；
  * 只是 AI 讀到的意思變了 → 語意，不放（同字在別處會假綠、改寫措辭會誤報），交給審查：程式碼 diff 由 code-review 看；純文件（skill / 規則文本）依 request-review §副檔名分流 不跑 code-review，只靠 T2 主 agent 自檢、T3 對齊 subagent 與 review-plan——沒有機械語意檢查，是 user 2026-11-09 接受的取捨。
- * code 內段落順序是 P1 P2 P3 P7 P4 P5 P6 P8 P9 P10 P11 P12 P18 P13-P17 P19 P20 P21 P22 P23：P7 先算是因為 P4 要用 agentFiles 掃描；
+ * code 內段落順序是 P1 P2 P3 P7 P4 P5 P6 P8 P9 P10 P11 P12 P18 P13-P17 P19 P20 P21 P22 P23 P24：P7 先算是因為 P4 要用 agentFiles 掃描；
  *
  * 跑法（**必須用 Bash，不要用 PowerShell**——$? 在 PowerShell 是布林、grep 不存在；
  * 在 pwsh 看 exit code 用 $LASTEXITCODE）：
@@ -941,6 +942,79 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   if (!/inlineInertTemplates\(src\.slice/.test(pdt)) bad.push('support.js parseDcText 沒經 inlineInertTemplates');
   check('P23 docs 站樣板包 <template data-dc-inert>：flow.html <helmet> 在外、畫面樣板在內、內無巢狀 template；support.js 兩條讀取路徑都經 inlineInertTemplates',
     bad.length === 0, bad.join('；') + '（後果：flow 頁回到 34 筆 console error、或 support.js 讀不到樣板整頁空白；改處：docs/flow.html、docs/support.js）');
+}
+
+// P24：設計規則文件（2026-12-04，第 1 批）。
+// P24a 對齊清單項數：design-language §對齊檢查清單 的 `- [ ] **N` 項數，與各處寫的「N項」（中文數字）相等——
+//      清單加項後沒同步，execute-plan / verify-done 照舊字樣只跑前幾項，新加的底線沒人跑。
+// P24b references 路由：design-direction/references/ 底下每個檔都在 §References 路由 出現、路由提到的檔都存在；
+//      design-language 對齊清單與 frontend-test 測試矩陣引用的細則檔都存在（跨 skill 用路徑讀，斷鏈不會報錯只會讀空）。
+// P24c 借用來源：任何 skill / agent 檔「來源：」那一行寫的 `owner/repo @sha`，都要在 THIRD_PARTY_NOTICES.md 有同一個 repo 與 commit。
+// P24d hand-off：visual_review 四值在 frontend-test 產、verify-done 抄、finish-branch PR 範本讀，三端一致。
+{
+  const bad = [];
+  const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  const dlList = section2(rd('skills/design-language/SKILL.md'), /^## §對齊檢查清單[^\n]*\n/m);
+  const items = (dlList.match(/^- \[ \] \*\*\d+ /gm) || []).length;
+  const word = NUM[items] || String(items);
+  const countSites = {
+    'rules.md §設計語言對齊': [section(rulesMd, /^### §設計語言對齊[^\n]*\n/m), /(.)項對齊檢查/g],
+    'design-language 描述': [frontmatter(rd('skills/design-language/SKILL.md')), /(.)項對齊檢查/g],
+    'design-language N/A 出口': [dlList, /N\/A 出口（(.)項通用）/g],
+    'execute-plan': [rd('skills/execute-plan/SKILL.md'), /對齊檢查清單` (.)項/g],
+    'verify-done': [rd('skills/verify-done/SKILL.md'), /對齊檢查清單` (.)項對齊檢查/g],
+    'brainstorm spec 範本': [rd('skills/brainstorm/SKILL.md'), /施工中追加：(.)項對齊檢查/g],
+    'docs/js/data.js': [rd('docs/js/data.js'), /(.)項對齊/g],
+  };
+  const minHits = { 'execute-plan': 2, 'docs/js/data.js': 2 };
+  for (const [k, [text, re]] of Object.entries(countSites)) {
+    const got = [...text.matchAll(re)].map((m) => m[1]);
+    if (got.length < (minHits[k] || 1)) bad.push(`${k} 找不到「N項對齊」字樣（期望 ${minHits[k] || 1} 處，實際 ${got.length}）`);
+    const wrong = got.filter((w) => w !== word);
+    if (wrong.length) bad.push(`${k} 寫「${wrong.join('、')}項」，清單實際 ${items} 項（${word}）`);
+  }
+  if (items < 6) bad.push(`design-language §對齊檢查清單 只有 ${items} 項（第 1 批起至少 6 項：含動態效果、互動與無障礙底線）`);
+
+  const ddRoute = section2(ddMd, /^## §References 路由[^\n]*\n/m);
+  const refDir = 'skills/design-direction/references';
+  const onDisk = readdirSync(join(REPO, refDir)).filter((f) => f.endsWith('.md'));
+  const routed = [...new Set([...ddRoute.matchAll(/references\/([\w-]+\.md)/g)].map((m) => m[1]))];
+  const notRouted = onDisk.filter((f) => !routed.includes(f));
+  const missing = routed.filter((f) => !onDisk.includes(f));
+  if (notRouted.length) bad.push(`${refDir} 有檔沒進 §References 路由：${notRouted.join(', ')}`);
+  if (missing.length) bad.push(`§References 路由 指向不存在的檔：${missing.join(', ')}`);
+  const ftMatrix = section(rd('skills/frontend-test/SKILL.md'), /^## §測試矩陣[^\n]*\n/m);
+  for (const [k, seg] of [['design-language 對齊清單', dlList], ['frontend-test 測試矩陣', ftMatrix]]) {
+    const refs = [...new Set([...seg.matchAll(/`(?:references\/)?([\w-]+\.md)`/g)].map((m) => m[1]))];
+    if (!refs.length) bad.push(`${k} 沒引用任何 design-direction 細則檔`);
+    const gone = refs.filter((f) => !onDisk.includes(f));
+    if (gone.length) bad.push(`${k} 引用的細則檔不存在：${gone.join(', ')}`);
+  }
+
+  const notices = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
+  if (!notices) bad.push('缺 THIRD_PARTY_NOTICES.md');
+  const srcFiles = [...skillDirs.map((s) => `skills/${s}/SKILL.md`), ...refDocs, ...agentFiles.map((f) => `agents/${f}`)];
+  let cited = 0;
+  for (const p of srcFiles) {
+    for (const line of rd(p).split(/\r?\n/).filter((l) => /來源：/.test(l))) {
+      for (const m of line.matchAll(/([\w.-]+\/[\w.-]+) (?:tag v[\d.]+[^@\n]*?)?@([0-9a-f]{7,40})/g)) {
+        cited++;
+        const row = notices.split(/\r?\n/).find((l) => l.includes(`[${m[1]}]`));
+        if (!row) bad.push(`${p} 引用 ${m[1]}，THIRD_PARTY_NOTICES.md 沒列`);
+        else if (!row.includes(m[2])) bad.push(`${p} 引用 ${m[1]} @${m[2]}，THIRD_PARTY_NOTICES.md 寫的 commit 不同`);
+      }
+    }
+  }
+  if (cited === 0) bad.push('找不到任何「來源：owner/repo @sha」——檔頭格式變了，本檢查會恆綠');
+
+  const VR = 'not_requested | passed | failed | skipped';
+  const ftState = (rd('skills/frontend-test/SKILL.md').match(/## §hand-off state[\s\S]*?```[\s\S]*?```/) || [''])[0];
+  if (!ftState.includes(`visual_review: ${VR}`)) bad.push(`frontend-test §hand-off state 沒有 visual_review: ${VR}`);
+  if (!/evidence: \{[^}]*visual_review/.test(vdState)) bad.push('verify-done §hand-off state 的 frontend_test 沒抄 evidence.visual_review');
+  if (!/目視 <passed（model \| human）\| failed \| skipped：原因 \| not_requested>/.test(fbMd)) bad.push('finish-branch PR 範本的「目視」欄與 visual_review 四值不一致');
+
+  check(`P24 設計規則：對齊清單 ${items} 項與各處「${word}項」一致、design-direction references 路由與磁碟一致、跨 skill 細則檔存在、借用來源 ${cited} 處與 THIRD_PARTY_NOTICES 一致、visual_review 三端一致`,
+    bad.length === 0, bad.join('；') + '（後果：清單加項沒同步會只跑舊項數；路由漏列的 reference 沒人讀；來源與聲明對不上違反授權義務；PR 把沒看過的畫面寫成看過；改處：design-language §對齊檢查清單 與各引用處、design-direction §References 路由、THIRD_PARTY_NOTICES.md、frontend-test / verify-done / finish-branch hand-off）');
 }
 
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAIL`);

@@ -87,7 +87,7 @@ plugin 根 = 本 skill 的 Base directory 往上兩層。它把整份 HTML 剝�
 
 結果寫 `state.verify_results.e2e = smoke`（不是 `pass`），`state.frontend_test.ran = false`、`report_path` 寫 snapshot 或截圖路徑；finish-branch 的 PR 模板會把這個值印進 verify 那行，reviewer 看得出這輪沒跑整套。
 
-frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state.frontend_test.*`、本 skill 整合進綜合驗證結果。
+frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state.frontend_test.*`、本 skill 整合進綜合驗證結果。**`e2e: pass` 只代表斷言過了**：畫面有沒有人看過看 `state.frontend_test.evidence.visual_review`（`frontend-test` §證據分級），回報時兩者分開寫，不得把 `pass` 講成「畫面確認沒問題」。
 
 詳見 `frontend-test` skill §測試矩陣 / §測試流程 / §測試報告。
 ## §漏網複查
@@ -104,7 +104,7 @@ frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state
 **動作**：
 
 1. 載入 `design-language` 補判，取回 `design.*` 六欄，append 進 `state.design_rejudge`（`stage: verify-done`）。
-2. **跑 `design-language §對齊檢查清單` 四項對齊檢查**，結果記進 verify 結果。
+2. **跑 `design-language §對齊檢查清單` 六項對齊檢查**，結果記進 verify 結果。
 3. **補判結果是大改 → 標為 blocker**，走 §verify 失敗處置 的 design 專屬三選項。
 
 **界線（硬規則）**：**不在 verify-done 補做三方向。** 這時 code 已經寫完，叫三方向重來等於推翻已經寫好的實作——成本與收益不成比例。verify-done 的職責是**把漏網這件事變成看得見的**，不是把它就地補完。
@@ -127,6 +127,8 @@ state:
     fail_count: <n>
     viewports_tested: [...]
     blocker: <bool>
+    evidence: {measured, screenshots, visual_review, visual_reviewer, visual_note}   # 照抄 frontend-test §hand-off state；沒跑 frontend-test 時 visual_review: not_requested
+    waivers: [...]              # 同上；finish-branch 抄進 PR body
   design_rejudge: [...]         # 結構同 execute-plan §hand-off state：stage: verify-done、task_id: null、action 無大改-user-gate；沒發生就是空 list
   flaky_tests: [...]
   current_phase: verify-done-done
@@ -140,3 +142,5 @@ state:
 | 「文字節點豁免也懶得 smoke」 | 豁免的是整套 runner，不是驗證；smoke 三步必做、`e2e=smoke` 必寫 |
 | 「測試全綠就代表安全」「grep 過沒人用」 | 測試只證明測到的地方；grep 只算 L2，T3 要有一條 L4（§安全依據） |
 | 「環境問題不算 verify fail」 | 仍要 escalate，user 環境壞 user 才能修 |
+| 「e2e pass 了，就說畫面確認沒問題」 | pass 是斷言過了；目視看 `visual_review`，沒開圖就照寫 skipped / not_requested |
+| 「改一下測試 / 斷言就綠了」 | 為過關而改檢查等於造假（`frontend-test` §證據分級）；修原因或照實回報 |

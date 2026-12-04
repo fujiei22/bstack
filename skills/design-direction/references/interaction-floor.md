@@ -1,0 +1,94 @@
+# 互動與無障礙底線（含中文輸入法、長字串、壓力情境、收尾偵測）
+
+> 來源：繁中改寫，非逐字翻譯——nextlevelbuilder/ui-ux-pro-max-skill @b37ebc7a（quick-reference.md §1 §2 §5 §8 §9、ux-guidelines.csv、docs/ime-composition.md）、jakubkrehel/skills @672ae44（better-accessibility、break/scenarios.md、收尾偵測表）。WCAG 條號取自 WCAG 2.2。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+>
+> **誰讀**：design-language §對齊檢查清單 第 6 項（小改）；design-direction 三版含表單 / dialog 時；frontend-test 矩陣的表單、modal、列表列。
+>
+> **底線的意思**：不分風格、不分前後台都要過；與該區既有做法衝突時，先過底線，再盡量貼近既有樣式。只有 §6 的收尾偵測線索可以被「該區刻意且一致的慣例」豁免。**範圍只管這次新增或改動的部分**：既有畫面原本就違反的，列為發現交給 user，不順手改（順手改會把小改變成沒人審過的大改）。
+
+## 1. 點擊區與焦點
+
+- **點擊區至少 24×24 CSS px**（WCAG 2.5.8，硬底線）；觸控為主的畫面 44×44。design-direction 出新設計一律 44（§技術紅線）；既有後台小改沿用該區尺寸，但不得低於 24，觸控裝置上要用 padding / 偽元素擴大到 44。
+- **鍵盤走得到每個控制項**：可點的東西用 `<button>` / `<a href>`，不用 `<div onClick>`；非用不可就補 `role`、`tabindex="0"`、Enter / Space 處理。
+- **拖曳的功能要有不用拖曳的做法**（WCAG 2.5.7）：拖曳排序、拖曳移動要另有按鈕（上移 / 下移、移到…）或選單；只有鍵盤快捷鍵（例 Alt+↑↓）對鍵盤使用者夠，但滑鼠與觸控使用者看不到、也按不到。
+- **焦點看得見**：`:focus-visible` 樣式對比 ≥3:1；拿掉 `outline` 必須同時給替代。
+- **黏性標頭不擋住焦點元素**（WCAG 2.4.11）：有 sticky header 時設 `scroll-padding-top` 等於標頭高。**為什麼**：Tab 到被標頭蓋住的欄位，使用者看不到自己在哪。
+- **顏色不是唯一提示**：錯誤、必填、狀態要有文字或圖形，色盲與黑白列印才分得出。
+
+## 2. Dialog（modal、抽屜、確認框）
+
+開啟時焦點移進 dialog（第一個可操作元素或標題）→ Tab 在 dialog 內循環、不跑到背後頁面 → Esc 關閉 → 關閉後焦點回到觸發它的按鈕。原生 `<dialog>` 搭 `showModal()` 內建前三項，第四項仍要自己做。
+
+**為什麼**：焦點沒回去，鍵盤使用者關掉 dialog 後要從頁首重新 Tab；焦點沒鎖住，Tab 會走進背後看不到的連結。
+
+## 3. 表單
+
+- **送出失敗**：焦點移到錯誤摘要或第一個錯誤欄位；**已輸入的值全部保留**。
+- **錯誤訊息綁欄位**：`aria-describedby` 指向錯誤訊息、欄位加 `aria-invalid="true"`；訊息放欄位旁、說怎麼修（文案見 `app-screens.md` §6）。
+- **送出鈕不預先停用**：欄位沒填完就 disabled，使用者不知道差在哪；讓他按，按了再告訴他。
+- **不擋貼上**（密碼、確認 email 欄位也不擋）：密碼管理器與身障使用者靠貼上。
+- 必填標示照該區慣例，但要有文字（`*` 旁邊有「必填」說明或 `aria-required`）。
+
+### 中文輸入法：Enter 送出要先判斷是否在選字
+
+注音、倉頡、拼音輸入時，**按 Enter 是在確認選字，不是送出**。自訂「Enter 送出」（聊天框、搜尋框、行內編輯、標籤輸入）沒判斷的話，選字那一下就把半截文字送出去了——英文輸入法測不到這個 bug。
+
+```js
+input.addEventListener('keydown', (e) => {
+  // isComposing：正在選字；keyCode 229：部分瀏覽器（Safari）確認選字那一下 isComposing 已是 false
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+});
+```
+
+- React 用 `e.nativeEvent.isComposing`；Vue 的 `@keydown.enter` 一樣會在選字時觸發，處理函式內要做同樣判斷。
+- **保留看得見的送出按鈕**：觸控鍵盤與輔助科技不一定送得出 Enter。
+- **手動驗證**（自動化測不到輸入法）：① 切到注音或拼音 ② 在欄位打一個要選字的詞 ③ 候選字出現時按 Enter → **不該送出**、文字正確上屏 ④ 再按一次 Enter → 送出一次 ⑤ 有多行需求的話 Shift+Enter 換行 ⑥ Safari 重做 ③④（keyCode 229 的情況）。
+
+## 4. 長字串、縮放、窄螢幕
+
+- **320px 寬不可橫捲**（WCAG 1.4.10）；**放大到 200% 不裁切文字**（1.4.4）。刻意的橫捲（寬表格、輪播）只限該元件自己捲，頁面本身不捲。
+- `<meta name="viewport">` **不設** `maximum-scale=1` / `user-scalable=no`：等於禁止放大。
+- **長網址、長英數字串**（訂單號、email、hash）用 `overflow-wrap: anywhere`；一般內文**不要**用 `word-break: break-all`（會把英文單字從中間切斷，中文本來就能任意斷行，不需要它）。
+- flex 子元素要截斷或換行時加 `min-width: 0`，否則長字串把容器撐破。
+- **標籤、chip 放不下**：先換行；換行也放不下才收成可點開的「+n」，不要直接 `overflow: hidden` 裁掉。
+
+## 5. 壓力情境（只測這次改動碰到的軸）
+
+| 軸 | 測什麼 | 什麼時候要測 |
+|---|---|---|
+| 內容長度 | 極短、極長、無空格長字串、中英混排 | 改了文字容器、標題、按鈕、表格欄 |
+| 內容形狀 | 有圖 / 無圖、缺某個欄位、多行 | 改了卡片、列表項、詳情頁 |
+| 數量 | 0 / 1 / 實際量 / 10 倍 | 改了列表、表格、選單、標籤群 |
+| 容器 | 320px、側欄收合、放大 200% | 改了版面、格線、固定寬度 |
+| 狀態 | 載入中、錯誤、停用、權限不足 | 改了會拿資料或有權限分支的區塊 |
+| 環境 | 深色模式、減少動態、中文輸入法、觸控 | 改了顏色、動畫、輸入框、hover 互動 |
+
+**為什麼只測碰到的軸**：全測一輪成本很高、多數軸跟這次改動無關；但碰到的軸不測，壞掉的通常就是那一個（長名字撐破卡片、0 筆時整塊空白）。
+
+## 6. 收尾偵測（對 diff grep）
+
+小改收尾時對**這次 diff 的新增行**跑一遍；命中是「要看一下」，不是自動判錯。
+
+> **校準**：該區**刻意且一致**的慣例只算偏好，不算問題——例如全專案統一用 `100vh` 且是桌面後台、或整套元件庫自己處理了 focus。判斷依據：同一寫法在該區既有檔案裡一致出現、且有替代做法（例：拿掉 outline 但另有 `box-shadow` focus 樣式）。只有這次新寫、該區其他地方不這樣做的，才算問題。
+
+| pattern（大致） | 問題 | 底線出處 |
+|---|---|---|
+| `outline:\s*(none|0)` 且同區無 `:focus-visible` | 焦點看不見 | §1 |
+| `<div[^>]*(onClick|@click|v-on:click)` | 鍵盤點不到 | §1 |
+| `tabindex="[1-9]` | 打亂 Tab 順序 | §1 |
+| `draggable` / `@dragstart` / `onDragStart` / 拖曳函式庫 | 有沒有不用拖曳的做法 | §1 |
+| `<img` 沒有 `alt=` | 圖片沒有替代文字 | §1 |
+| `<button` 內只有圖示、沒有文字或 `aria-label` | 按鈕沒有名稱 | §1 |
+| `maximum-scale=1` / `user-scalable=no` | 禁止放大 | §4 |
+| `width:\s*100vw` | 有捲軸時多出橫捲 | §4 |
+| `height:\s*100vh` / `h-screen` | 手機網址列遮住底部（改 `100dvh`） | `motion.md` §6 |
+| `word-break:\s*break-all` | 英文單字被切斷 | §4 |
+| `line-height:\s*\d+px` | 放大字級時行高不跟著變 | §4 |
+| `:hover` 未包在 `@media (hover: hover)` | 觸控卡在 hover | `app-screens.md` §2 |
+| `keydown` / `keyup` / `@keydown.enter` / `onKeyDown` 判 Enter 但沒有 `isComposing` | 中文選字時誤送出 | §3 |
+| `onpaste` / `@paste` 裡 `preventDefault` | 擋貼上 | §3 |
+| `disabled` 綁在表單是否填完（`:disabled="!valid"`） | 送出鈕預先停用 | §3 |
+| `transition:\s*all` / `transition-all` | 動到沒想到的屬性 | `motion.md` §4 |
+| 數字欄沒有 `tabular-nums` | 位數對不齊 | `app-screens.md` §3 |
+| `overflow:\s*hidden` 加在 `body` / `html` | 用藏溢出掩蓋橫捲 | frontend-test §證據分級 |

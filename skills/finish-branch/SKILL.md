@@ -119,6 +119,7 @@ headless 時在測試節之後**新增**「## headless 自動決策」表（phas
 ## 測試 / Test
 
 - [x] verify-done 全綠（test / lint / build / type-check；e2e: <pass | smoke（文字節點豁免，未跑整套）| skipped>）
+- 畫面證據（有畫面檔改動才寫，來源 `state.frontend_test.evidence` / `waivers`；四種宣稱分開寫，見 `frontend-test` §證據分級）：量測 <n> 個 scenario／截圖 <n> 張／目視 <passed（model | human）| failed | skipped：原因 | not_requested>；豁免 <n> 筆（<check — target — reason>）
 - 安全依據（T2+，來源 `state.verify_results.safety_facts`）：<事實>（<L1-L5 | unproven>，<證據>）
 - [x] review 過（reviewer: <列>）
 - [x] security-audit 過（若 tier T2 涉敏感 / T3 程式碼 diff；純文件 diff 跳過時寫 skipped + 理由）
@@ -222,4 +223,5 @@ state:
 | 「PR 開好順手 `gh pr merge`」 | **禁**；merge 由 user 觸發、past PR 授權不延續；session 級明授權才能 auto；headless 時連 session 級授權都不成立 |
 | 「這次有 fail 但不值得記」「沒訊號也問一下」 | 有訊號就產候選讓 user 勾；沒訊號不問，不製造打擾（§教訓收集） |
 | 「skip pre-commit hook」 | 禁；hook 失敗 = 真問題、修了再 commit |
+| 「e2e pass 就寫『畫面已確認』」「豁免太多就不列了」 | 畫面證據照 `state.frontend_test.evidence` 分開寫量測 / 截圖 / 目視；豁免逐筆列，reviewer 才知道哪裡沒驗 |
 | 「merge 完就結束、docs 留在 work 沒差」 | 沒搬 archive 的話 `work/` 會變成死活不分的雜物堆；見 §Merge 後：docs 歸檔 |

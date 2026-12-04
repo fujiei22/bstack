@@ -107,7 +107,33 @@ oklch 能保證調整亮度時色相不漂移，比 hsl 好用。
 這個 landing page 樣板被用爛了。想創新就真的創新。
 
 **❌ Card grid 裡每張 card 長一樣**
-Asymmetric、不同大小的 cards、有的帶 image 有的只有文字、有的跨欄——這才像真設計師做的。
+Asymmetric、不同大小的 cards、有的帶 image 有的只有文字、有的跨欄——這才像真設計師做的。最常見的一種：**三張等寬卡片一排**（圖示＋標題＋兩行說明），幾乎是生成頁面的簽名。
+
+**❌ 首屏用 `100vh` / `h-screen`**
+手機網址列伸縮時 `100vh` 會被遮掉一截，底部按鈕跑到看不到的地方。用 `100dvh`（可先寫一行 `100vh` 當舊瀏覽器後備）。
+
+### 文案陷阱
+
+> 本節與「預覽流程字樣」為繁中改寫，來源：zarazhangrui/frontend-slides @9906a34（SKILL.md、content-guidelines）、Nutlope/hallmark @04977e1、cathrynlavery/diagram-design @8a6398c；授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
+**❌ AI 文案陳腔濫調**
+Elevate、Seamless、Unleash、Next-Gen、Empower、Supercharge、Revolutionize；中文對應的「賦能」「無縫接軌」「釋放潛能」「打造極致體驗」「開啟新篇章」。這些詞不攜帶任何資訊，讀者一看就知道沒人寫過。**✅** 寫具體的事：做了什麼、省了多少、給誰用。
+
+**❌ `LABEL // YEAR` 這類裝飾標籤**
+`PROJECT // 2026`、`01 — FEATURES`、`[ ABOUT ]`——用等寬字＋斜線假裝有編輯感。**✅** 標題就是標題；需要編號時編號要有意義（真的有順序）。
+
+**❌「Scroll to explore」「向下捲動探索」**
+使用者知道怎麼捲。首屏若需要提示才知道下面還有東西，是構圖問題（下一區塊露出一截就解決了）。
+
+**❌ 假名與假公司**
+John Doe、Jane Smith、Acme Corp、王小明、某某科技——一看就是範本。**✅** 用 user 給的真實內容；沒有就用貼近真實的樣本並標「示意」，或誠實 placeholder。
+
+**❌ 等寬字到處用**
+等寬字只給真的是「程式」的東西：埠號、指令、URL、檔名、程式碼。拿來排標題或標籤，就是上面 `LABEL // YEAR` 那種假技術感。
+
+### 預覽流程字樣（三版 mockup 專用）
+
+三版是給 user 判斷「上線後長這樣好不好」，畫面上**不得出現**任何流程字樣：Option A / B / C、方向 A、穩妥版 / 大膽版 / 自由版、preview、template、mockup、檔名或路徑（`design-demos/`、`.html`）、「受眾：…」「核心訊息：…」這類對齊假設。頁首頁尾只放真實內容。**為什麼**：流程字樣會讓 user 評的是「這是一份草稿」，而不是設計本身；也會被截圖帶進 spec。檢查指令見 design-direction §三個 subagent 的跑法 產出自檢。
 
 ## 內容準則
 
@@ -213,6 +239,9 @@ p {
 
 /* Subgrid 對齊卡片內容 */
 .card { display: grid; grid-template-rows: subgrid; }
+
+/* 負的 clamp()：不能寫 -clamp(...)，瀏覽器會把整條宣告丟掉、不報錯 */
+.pull-up { margin-top: calc(-1 * clamp(1rem, 4vw, 3rem)); }
 ```
 
 ### 視覺效果

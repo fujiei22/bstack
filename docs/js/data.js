@@ -128,7 +128,7 @@ var FLOW_DATA = {
     TDDLoop:      { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: '紅綠循環：RED → GREEN → REFACTOR\n逐 task commit' },
     MidPivotQ:    { phase: 'phase_exec', type: 'default', shape: 'diamond', label: '§Task 推進規則 第 2 步：要動的檔\n都在 codebase_impact.files 內？' },
     AlignQ:       { phase: 'phase_exec', type: 'default', shape: 'diamond', label: '本 task 動到前端檔？\ndesign.involved=true 且 size=小改' },
-    AlignChk:     { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: 'task 前後載 design-language\n四項對齊：元件狀態 / 斷點 / 表單 / dark mode\n該區客觀上無此維度 → 標 N/A 並附依據' },
+    AlignChk:     { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: 'task 前後載 design-language\n六項對齊：狀態 / 斷點 / 表單 / dark mode\n/ 動態與減少動態 / 互動與無障礙底線\n無此維度或這次沒碰到 → 標 N/A 並附依據' },
     MidPivot:     { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§前端檔處理（中途轉進）\n暫停 → 補判 → 六選項 → 記 design_rejudge' },
     TaskFail:     { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§Task fail 處置（4 選項）\nretry / adjust+retry / rollback 該 task\n/ 退 write-plan（T3）或 brainstorm 補施工清單（T2）/ escalate' },
     Blocker:      { phase: 'phase_exec', type: 'stop',    shape: 'rect',    label: '§Blocker：立即停下提 user\n缺 dependency / plan 與 codebase 牴觸 /\ntask 指令不清 / verify 反覆失敗 >2 次' },
@@ -140,7 +140,7 @@ var FLOW_DATA = {
     LoadFE:       { phase: 'phase_verify', type: 'skill',   shape: 'rect',    label: '載入 skill：frontend-test' },
     FEAgent:      { phase: 'phase_verify', type: 'agent',   shape: 'rect',    label: '派 agent：frontend-e2e-runner\n（Playwright 隔離 context）' },
     LeakQ:        { phase: 'phase_verify', type: 'default', shape: 'diamond', label: '§使用契約 2.5 漏網複查（全 Tier）\n實改含前端檔但 involved=false / scope 對不上？' },
-    LeakRecheck:  { phase: 'phase_verify', type: 'impl',    shape: 'rect',    label: '重跑 design-language 判定 + 四項對齊檢查\n已在 design_rejudge 的檔不重複觸發' },
+    LeakRecheck:  { phase: 'phase_verify', type: 'impl',    shape: 'rect',    label: '重跑 design-language 判定 + 六項對齊檢查\n已在 design_rejudge 的檔不重複觸發' },
     VerifyFail:   { phase: 'phase_verify', type: 'gate',    shape: 'diamond', label: '§Verify fail 處置（9 選項）\nretry / adjust+retry / rollback / 退 execute-plan\n/ 退 write-plan（T3）或補施工清單（T2）/ 退 brainstorm 重判設計\n/ 補做 / 接受並記技術債 / escalate' },
 
     // ───────── Phase 5：request-review + receive-review ─────────

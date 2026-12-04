@@ -29,7 +29,7 @@ verify-done 的「UI / browser e2e」子流程，**Mode A 架構**：規劃 / us
 4. **解析 `<branch-name>`**（§branch-name fallback 鏈）、建 `docs/work/<branch-name>/test-reports/<YYYYMMDD-HHmm>/screenshots/`。
 5. **規劃測試矩陣 table**（含 scenario / viewport / steps / expected 4 欄）。
 6. **Spawn `frontend-e2e-runner` agent**（見 §Dispatch）。
-7. **收 agent summary**（M PASS / F FAIL / I INCONCLUSIVE + report.md path）。
+7. **收 agent summary**（M PASS / F FAIL / I INCONCLUSIVE + report.md path + 每個 scenario 的 Visual review 與找毛病結果），照 §證據分級 整理成 `evidence` 欄位。
 8. **Path 展開**：agent 回的相對路徑（如 `screenshots/login-step3.png`）→ repo-relative（如 `docs/work/<branch-name>/test-reports/<ts>/screenshots/login-step3.png`），寫進 hand-off state。
 9. **處置 §Result handling**（8a-8d 分支）。
 10. 寫 hand-off state、交回 verify-done。
@@ -56,7 +56,8 @@ Agent:
         expected: <success criterion>
       - ...
 
-    按 system prompt 跑、寫 report.md 落 output_dir、回嚴格結構化 summary。
+    按 system prompt 跑、寫 report.md 落 output_dir、回嚴格結構化 summary（含每個 scenario 的 Visual review；沒開圖就寫 skipped，不准寫 passed）。
+    不准為了讓 scenario 過而改頁面、斷言或矩陣（你本來就不寫 source code）；檢查對某目標不適用時在 Waivers 提出，附 12 字以上理由。
 ```
 
 **Session lifecycle 由 agent 自管**：啟動 `browser_close` + `browser_navigate` 重置、結束 `browser_close` 清狀態（MCP session 跨對話共用）。
@@ -69,14 +70,18 @@ Agent:
 | 改既有 page | 改動區互動 + 既有 flow regression smoke |
 | 改 shared component | grep 引用該 component 的 page → 每 page snapshot + 主互動 |
 | 改 CSS / 樣式 / Tailwind class | 多 viewport screenshot（desktop / tablet / mobile） |
-| 改 form / input | fill_form → 送出 → 驗錯誤訊息 + 成功訊息 |
+| 改 form / input | fill_form → 送出 → 驗錯誤訊息 + 成功訊息；送出失敗時焦點移到錯誤、已填的值還在；有自訂 Enter 送出 → 報告列「中文輸入法手動驗證」待辦（自動化測不到選字，步驟見 design-direction `references/interaction-floor.md` §3） |
 | 改 routing / navigation | 跨 page navigate + navigate_back + URL 正確 + state 保留 |
 | 改 API 串接（fetch / axios / SWR / React Query）| navigate → 觸發 fetch → 檢查 status / payload / 4xx-5xx |
-| 改 modal / dialog / toast | 觸發 → snapshot 顯示 → 關閉互動 → dismiss |
+| 改 modal / dialog / toast | 觸發 → snapshot 顯示 → 焦點在 dialog 內 → 連按 Tab 不跑到背後 → Esc 關閉 → 焦點回觸發按鈕 |
 | 改 auth / login flow | 登入 e2e + 失敗訊息 + 登出 + protected route 擋 |
 | 改 i18n / 多語 | 切語言後排版不爛、文案出來 |
+| 改列表 / 表格 / 卡片 / 文字容器 | 只挑這次碰到的壓力軸（長字串、0 筆、10 倍數量、320 寬…；判準見 `references/interaction-floor.md` §5）各一個 case |
+| 改動畫 / 過場 / 捲動效果 | 起點、中途、終點各一張截圖；減少動態 runner 模擬不了（工具白名單沒有切換 media 的工具），報告列「減少動態手動驗證」待辦（步驟見 `references/motion.md` §7）；捲動驅動或大型媒體才加 mobile 快速捲動（判準見 `references/motion.md` §6） |
 
-**Viewport 規格**（排版類跑三組；功能類只跑 desktop，除非明確涉 responsive）：
+上表 `references/` 指 design-direction 的 references 目錄：`<plugin 根>/skills/design-direction/references/`（plugin 根 = 本 skill 的 Base directory 往上兩層）。只在命中那一列時讀對應段。
+
+**Viewport 規格**（排版類跑三組；功能類跑 desktop + mobile；只有該頁有書面依據不給手機用——spec、design-map 或專案說明寫明——才只跑 desktop，依據寫進報告；「看起來是後台」不算依據）：
 
 | 名稱 | 寬 x 高 |
 |---|---|
@@ -115,7 +120,33 @@ headless 時 8b-8d 一律 B 類 `frontend-test/fail`（`headless-mode`）。
       user 一次決
 ```
 
-**特殊規則**：screenshot 對但 console 有 error → **仍 FAIL**；mobile FAIL / desktop PASS → 不算過；既有 flow regression → **必 FAIL**、回 execute-plan。
+**特殊規則**：screenshot 對但 console 有 error → **仍 FAIL**；mobile FAIL / desktop PASS → 不算過；既有 flow regression → **必 FAIL**、回 execute-plan；豁免超過 5 筆、或同一個 FAIL 已修 2 輪 → 當 FAIL 走 8b（見 §證據分級）。
+
+## §證據分級（誠實回報）
+
+> 來源：繁中改寫，非逐字翻譯——tt-a1i/archify @3dccf81（delivery-contract.md）、Leonxlnx/taste-skill @952435f（gate.md）、cathrynlavery/diagram-design @8a6398c（SKILL.md 第 10 節）。**只借規則，不借 taste-skill 在結束時自動執行的 hook**。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
+PASS 只代表「矩陣裡的斷言過了」，不代表畫面沒問題。回報畫面時分開寫四種宣稱，**不得互相代替**：
+
+| 宣稱 | 意思 | 怎樣才算有 |
+|---|---|---|
+| 機器檢查 | test / lint / build | verify-done 跑過、有輸出 |
+| 瀏覽器量測 | 在真瀏覽器裡用 snapshot / `browser_evaluate` / console 量到的事實 | runner 回報的斷言結果 |
+| 截圖 | 截圖檔存在 | 拍在**最後一次改到畫面檔之後**；頁面改過，舊截圖作廢 |
+| 目視 | 能讀圖的模型或真人**實際開圖看過** | 模型：圖讀進 context 並寫出找毛病結果；真人：user 說看過 |
+
+**`visual_review` 只能是 `not_requested / passed / failed / skipped`**：`passed` / `failed` 必須寫是誰看的（`model` / `human`）並附找毛病結果；沒開圖就是 `skipped`（附原因）或 `not_requested`，**不准寫 `passed`**。**沒跑到的檢查不算通過**——`skipped` 照實進 PR body。
+
+> 為什麼：「截圖存在」常被講成「看過沒問題」，「斷言全過」常被講成「畫面正常」。四件事成本不同、抓得到的問題也不同；混在一起寫，reviewer 以為有人看過，其實沒有。
+
+**禁止為過關而改**：為了讓檢查變綠而做下列任何一件，等於造假——藏溢出（在 `body` 或容器加 `overflow: hidden` 蓋掉橫捲）、裁內容（截斷、`display: none`、刪文字）、把字縮到可讀性底線以下、刪元素、改檢查器（放寬斷言、改 expected、從矩陣拿掉失敗的 scenario、換 viewport 避開）、讓頁面偵測無頭瀏覽器或測試環境走另一條路。只有兩條路：修真正的原因，或照實回報缺口。
+> 為什麼：檢查過了但畫面還是壞的，比檢查沒過更糟——後面不會再有人看。
+
+**修正輪數上限**：同一個 FAIL（或同一個目視毛病）AI 自己修最多 **2 輪**（一輪＝改 → 重拍 / 重跑），8b 選 retry / adjust + retry 也算輪數。兩輪後仍不過就停，把缺口照實列出走 8b。與 rules.md §Fail handling「同前提連敗不准修第三次」同一個道理。
+
+**豁免**：某項檢查對某個目標不適用（刻意橫捲的寬表格、sr-only 文字、裝飾性疊放、刻意的「…」截斷）→ 寫一筆 `{check, target, reason}`，`reason` 至少 12 個字、說明**為什麼不適用**（「不重要」「之後再修」不是理由）。豁免由 AI 提出、寫進 report.md 與 PR body 讓 user 看；**超過 5 筆本身算 FAIL** 走 8b——代表檢查標準跟這個專案不合，或在用豁免躲問題，要 user 決定。
+
+**看截圖找毛病**（誰做目視誰做；runner 做的結果在它的回報裡）：每張圖至少指出一個毛病，或逐項說明為什麼沒有——文字被裁、元素重疊、對比不足、窄螢幕破版、字型沒載到、該有內容的地方空白、對齊歪掉。毛病分兩級：**壞**（看不到內容、重疊、破版）→ 該 scenario FAIL；**瑕疵**（間距不一、對齊差一點）→ 列為發現、不擋。修的順序：先改結構（版面、容器、換行規則）再挪位置（margin、偏移）——反過來只會在這個寬度剛好對、換個寬度又壞。**量測與目視衝突時信量測**（看起來沒溢出、`scrollWidth` 卻大於視窗寬 → 有溢出）。沒有瀏覽器、沒開圖 → 寫「未目視」。
 
 ## §hand-off state（本 skill 寫入欄位）
 
@@ -133,6 +164,14 @@ state:
     blocker: <bool>
     preview_url: <url>
     unexpected_findings: [<從 agent summary 抓>]
+    evidence:                     # §證據分級；四種宣稱分開寫，機器檢查在 verify_results
+      measured: <n>               # 斷言實際跑過的 scenario 數
+      screenshots: <n>            # 拍在最後一次畫面改動之後的張數
+      visual_review: not_requested | passed | failed | skipped
+      visual_reviewer: model | human | null   # passed / failed 必填
+      visual_note: <找毛病結果一句；skipped 時寫原因>
+    fix_rounds: <n>               # 同一個 FAIL 的最大修正輪數，上限 2
+    waivers: [{check, target, reason}]        # 超過 5 筆走 8b
   current_phase: verify-done-frontend-test-done
 ```
 
@@ -156,6 +195,10 @@ user 直接呼叫：
 |---|---|
 | 「unit test 過了不必跑 browser」「Playwright MCP 沒在就跳過」 | unit ≠ user 體驗，達門檻必跑 e2e；MCP 沒在必告知 user，T3 UI 沒 e2e 不能 ship |
 | 「截圖太麻煩」「screenshot 直接貼對話」「branch 名含 / 要轉成 `-`」 | 失敗截圖是診斷關鍵，T3 連 PASS 也落作 baseline；對話貼 path、檔落 docs/work/<branch-name>/test-reports/、`/` 不轉；含 user 資料先 mask |
-| 「desktop 過就算過」「console error 可忽略」「跑一次過就算過」 | 至少 desktop + mobile；console error 是 regression 訊號、必修；flaky 至少 retry，連續 3 次仍 flaky 標 flaky_tests |
+| 「desktop 過就算過」「console error 可忽略」「跑一次過就算過」 | 至少 desktop + mobile（只有依據寫明不給手機用的頁才例外，見 §測試矩陣 Viewport 規格）；console error 是 regression 訊號、必修；flaky 至少 retry，連續 3 次仍 flaky 標 flaky_tests |
+| 「斷言全過，畫面就沒問題」「截圖有存，就當看過了」 | 量測、截圖、目視是不同宣稱，分開寫；沒開圖 `visual_review` 只能是 `skipped` / `not_requested` |
+| 「溢出藏起來就過了」「把失敗的 scenario 拿掉」「字縮小一點就放得下」 | 為過關而改等於造假；修真正的原因，或照實回報缺口 |
+| 「再修一輪應該就好」「這幾項先豁免掉」 | 同一個 FAIL 最多修 2 輪；豁免要寫 12 字以上的不適用理由，超過 5 筆當 FAIL 交 user |
+| 「看起來沒溢出，量測那個數字應該是誤差」 | 量測與目視衝突時信量測 |
 | 「dev server 沒起就 navigate」「INCONCLUSIVE 當 FAIL 處」「production URL 也能跑」 | 先確認 server 起，否則測的是 connection refused；環境 vs code 問題下游處置不同、必分流；只跑 local / preview / ephemeral |
 | 「Playwright MCP session 只能主 context 跑、不能 spawn subagent」 | **錯**；session 跨對話共用、agent 內可呼叫 browser tool，**但**必加 lifecycle 管理 |

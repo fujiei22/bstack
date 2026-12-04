@@ -16,7 +16,7 @@ description: |
 
 1. 讀 §對外契約 的輸入欄位。
 2. **對齊假設 ＋ 確認設計路徑**：
-   - 受眾 / 核心訊息 / **輸出尺寸** / 真實內容來源，缺任一走 `AskUserQuestion` 問。**輸出尺寸在這一步定案**、三版共用才能橫向比較；它是**截圖用的視口**，產出必須**填滿瀏覽器視窗**（`100vw` / `100vh` 或等效）、不留黑邊。
+   - 受眾 / 核心訊息 / **輸出尺寸** / 真實內容來源，缺任一走 `AskUserQuestion` 問。**輸出尺寸在這一步定案**、三版共用才能橫向比較；它是**截圖用的視口**，產出必須**填滿瀏覽器視窗**（寬 `100%`、高 `100dvh` 或等效；`100vw` 在有捲軸時會多出橫捲、`100vh` 在手機會被網址列遮住）、不留黑邊。
    - **設計路徑已於 `brainstorm` 0c/0d 合併確認第 3 題選定**（出三版／跳過三方向）；走到本 skill 就是選了出三版，**此處不重複問**。本步只對齊上面那四項假設。
 3. 依 `design.precedent` 決定**可變維度**（見 §可變維度）。
 4. 圖片前置：判斷圖片是不是**內容必需**（判準見 §圖片是不是必需）。必需就先取齊真圖，三版共用同一批。
@@ -72,7 +72,7 @@ user_choice_quote: <user 選擇原話>                         # 回寫 spec.md
 
 1. **從既有 context 長出來，不憑空畫**：`design.precedent=true` 時用 `design-language` 抄出的 exact values，**不臨場發明**。
 2. **先對齊假設，再動手做**：四項對齊是 §使用契約 第 2 步，不是選配；理解錯了早改比晚改便宜。
-3. **給 variations，不給「最終答案」**：三版跨不同維度，讓 user 能 mix and match（「A 版結構 ＋ B 版層級」是合法選擇）。
+3. **給 variations，不給「最終答案」**：三版跨不同維度，讓 user 能 mix and match（「表格優先的結構 ＋ 卡片瀏覽的層級」是合法選擇）。
 4. **Placeholder 優於爛實現**：沒圖示留灰方塊 ＋ 文字標籤，沒資料寫註解等真資料；**誠實的 placeholder 比拙劣的真實嘗試好**。
 5. **系統優先，不要填充**：每個元素都要 earn its place；警惕沒用的 stats、每個標題配 icon、所有背景上漸層。
 
@@ -91,6 +91,8 @@ user_choice_quote: <user 選擇原話>                         # 回寫 spec.md
 
 **唯一合法的破例是「該區設計語言本來就這樣」**。**別誤殺整片暗色**：禁的只是「均勻深藍底 ＋ 通用霓虹」這一種偷懶解。
 
+上表只列視覺；**文案 slop**（「賦能」「無縫」、`LABEL // YEAR`、「Scroll to explore」、John Doe / Acme 假名）與**預覽流程字樣**見 `references/content-guidelines.md` §文案陷阱 / §預覽流程字樣。**後台 / 資料畫面的 slop 長得不一樣**（KPI 卡堆圖示、斑馬紋、到處上色），拿上表去對幾乎全不適用，改對 `references/app-screens.md` §7。
+
 **正向做什麼**（完整清單見 `references/content-guidelines.md`）：
 - `text-wrap: pretty`、CSS Grid、container queries 這類排版細節——看起來像有人設計過
 - **不憑空發明新顏色**：用 `design-language` 抄出的值，或從中推導
@@ -107,6 +109,8 @@ user_choice_quote: <user 選擇原話>                         # 回寫 spec.md
 
 **可讀性硬底線（任何風格都不豁免）**：正文 ≥14px、行動端 ≥16px、標籤 ≥12px、對比度 ≥4.5:1、hit target ≥44×44；留白必須是**構圖**（首屏有視覺錨點），不是內容缺席。
 
+**動態底線（有任何動畫或過場就適用）**：位移與縮放只動 `transform` / `opacity`（顏色過渡可以）、不寫 `transition: all`、`prefers-reduced-motion: reduce` 時直接顯示完成狀態、超過 5 秒的循環要能暫停（細則與數字見 `references/motion.md`）。Motion 刻度給得再高也不豁免——高動態版本最需要退路。
+
 ## §可變維度
 
 三版要差在哪，取決於 `design.precedent`：
@@ -116,8 +120,22 @@ user_choice_quote: <user 選擇原話>                         # 回寫 spec.md
 | **`true`**（該區有可繼承的設計語言） | 色彩 token / 字型 / 元件庫（用 `design-language` 抄出的 exact values） | 版面結構、資訊層級、互動模式 |
 | **`false`**（0→1 或全新區塊、無先例） | —— | 連設計語言本身一起變 |
 
-**`precedent=true` 硬要求**：三版**骨架必須互異**——導航 / 構圖 / 內容區結構至少一項結構性不同；**不許只換色換字型**，一眼看穿是換皮。
+**`precedent=true` 硬要求**：三版**骨架必須互異**——下面 §骨架指紋 兩兩過門檻；**不許只換色換字型**，一眼看穿是換皮。
 **`precedent=false`**：從 `references/design-styles.md` §網頁風格庫 取三個差異化方向；**兩條路徑都要讀**同檔 §色彩推導協議。
+
+> 本節以下四小段為繁中改寫，來源：jakubkrehel/skills @672ae44（variant）、zarazhangrui/frontend-slides @9906a34（SKILL.md）、Nutlope/hallmark @04977e1（macrostructures、anatomy）、google-labs-code/stitch-skills @74b8bcf（taste-design §1）；授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
+**1. 先命名差異軸**：spawn 前用一句話寫出三版差在哪，從 結構 / 密度 / 強調 / 字型 / 語氣 挑 1–2 軸（`precedent=true` 時字型鎖死，從其餘四軸挑）。**版名取自它在軸上的位置**（「表格優先」「卡片瀏覽」「單欄敘事」），不叫 A / B / C。
+> 為什麼：沒命名差異軸，三版會各自亂變、user 無從比較；版名有意義，user 才說得出「要表格優先的結構＋卡片瀏覽的強調」。
+
+**2. 配比：一穩、一大膽、一自由**：穩妥版最貼近該區既有做法或同類產品慣例；大膽版在差異軸上推到極端；自由版由 subagent 自選角度（仍受鎖死維度約束）。**高正式度**（董事會、法務、醫療、財報）三版都收斂在穩妥側，只在結構與層級上分化。**穩妥版照樣要過反 slop 表**——穩妥不等於範本。
+> 為什麼：三版都安全，user 看不到可能性；三版都大膽，沒有能直接上線的選項。
+
+**3. 骨架指紋**：每版回報六軸的值——標題位置（置左 / 置中 / 分割 / 疊圖）、內文排法（單欄 / 多欄 / 格線 / 表格）、分隔方式（留白 / 線 / 底色 / 卡片）、按鈕語氣（實心 / 外框 / 文字連結）、圖片處理（滿版 / 框內 / 裁切 / 無圖）、進場動畫（無 / 一次錯落 / 捲動觸發）。**三版兩兩至少 4 軸不同**；該頁客觀上沒有的軸（例：無圖的後台頁沒有「圖片處理」）扣掉，門檻改為剩下軸數減 1。不到門檻＝換皮，退回重產。
+> 為什麼：原本的「骨架差在哪」一句話靠自評，三句寫得不一樣、畫面卻雷同的情況擋不住；六軸是可以逐項對的欄位。
+
+**4. Density / Variance / Motion 刻度（各 1–10）**：Density＝資訊密度（1 大量留白、10 資料牆）、Variance＝版面變化（1 規整格線、10 每區不同）、Motion＝動態量（1 幾乎不動、10 捲動敘事）。spawn 時指派三版各自的位置，**至少一個刻度三版之間差距 ≥4**。後台 / 資料畫面通常 Density ≥5、Motion ≤3（`references/app-screens.md`）。Motion ≥4 的那一版必讀 `references/motion.md`。
+> 為什麼：「大膽一點」對 subagent 不可執行，數字才指派得清楚、事後對得起來。
 
 ## §圖片是不是必需
 
@@ -137,11 +155,11 @@ user_choice_quote: <user 選擇原話>                         # 回寫 spec.md
 
 **用 subagent 平行，不開 Agent Teams，也不問 user**：rules.md §協作模式判定 判準 1、3 成立（3 塊、不同檔 `design-demos/*.html`、T2+），判準 2「需要互相反駁或交換發現」**不成立**——三版必須**獨立 context、互不參考**才不會趨同；唯讀 fan-out 一律 subagent。
 
-**spawn 範本**（三個各一，只換 `<方向名>` 與可變維度的指派）：
+**spawn 範本**（三個各一，只換 `<版名>`、配比角色與刻度的指派）：
 
 ```yaml
 Agent:
-  description: "design-direction 方向 <方向名>"
+  description: "design-direction 方向 <版名>"
   subagent_type: general-purpose
   prompt: |
     你要產出一版真實的設計視覺（純 HTML/CSS，必要時 inline React）。
@@ -152,40 +170,61 @@ Agent:
     - <skill 絕對路徑>/references/react-setup.md           # 用 inline React 時必讀，含 6 個 integrity hash
     - <skill 絕對路徑>/references/design-styles.md §色彩推導協議   # 一律讀（決定色彩就要）
     - <skill 絕對路徑>/references/design-styles.md §網頁風格庫     # 僅 precedent=false 時
+    - <skill 絕對路徑>/references/app-screens.md       # 僅設計含後台 / 表格 / 儀表板 / 圖表時
+    - <skill 絕對路徑>/references/motion.md            # 僅本版 Motion ≥4 或有任何動畫 / 過場時
+    - <skill 絕對路徑>/references/interaction-floor.md # 僅設計含表單 / dialog / 自訂 Enter 送出時
 
     設計語言（必須照抄 exact values，不得臨場發明）：<design_language_summary>
     對齊假設：受眾 <audience> / 核心訊息 <core_message> / 輸出尺寸 <output_size>
     真實內容：<content_source 提供的實際文字，不是 Lorem>
     真圖：<共用的那批圖，或「無，用誠實 placeholder」>
-    你這一版的可變維度指派：<結構 / 層級 / 互動 三選一的具體方向>
+    差異軸：<§可變維度 第 1 段命名的軸>；你這一版：<版名>，配比角色 <穩妥 / 大膽 / 自由>
+    刻度：Density <n> / Variance <n> / Motion <n>
 
     產出：
-    1. 一份 HTML 落 docs/work/<branch>/design-demos/<方向名>.html
-    2. 一句話說明「本版的骨架差在哪」（導航 / 構圖 / 內容區結構挑一項）
+    1. 一份 HTML 落 docs/work/<branch>/design-demos/<版名>.html；</body> 前加
+       <script>document.fonts.ready.then(()=>document.documentElement.setAttribute('data-fonts-ready',''))</script>
+       （截圖指令等這個屬性出現才拍，字型沒載完拍到的是後備字型）
+    2. 一句話說明「本版的骨架差在哪」，加上骨架指紋六軸的值（標題位置 / 內文排法 / 分隔方式 / 按鈕語氣 / 圖片處理 / 進場動畫，沒有的軸寫「無此軸」）
 
     禁止參考其他兩版；禁止 Lorem；禁止發明新顏色。
+    畫面上禁止出現流程字樣：版名、Option A/B/C、穩妥 / 大膽 / 自由、preview、template、mockup、檔名路徑、「受眾：」「核心訊息：」——頁首頁尾只放真實內容。
     你不是 headless 主流程：禁 gh issue comment / git push / 寫 snapshot / 印 [bstack headless] 行；要問 user 的問題回報給派工你的 agent，由它決定。
 ```
 
 **截圖**（`--viewport-size` **必須帶引號**，PowerShell 下逗號會被當參數分隔、實測回 `Invalid viewport size format`）：
 
 ```bash
-npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>.png" "--viewport-size=<output_size>"
+# 主尺寸，再加一張 390 寬（手機）——三版都要兩張；--wait-for-selector 等字型載完（spawn 範本要求 HTML 帶這個屬性）
+npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>.png" "--viewport-size=<output_size>" "--wait-for-selector=html[data-fonts-ready]"
+npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>-390.png" "--viewport-size=390,844" "--wait-for-selector=html[data-fonts-ready]"
 ```
+
+> 為什麼加 390：`output_size` 通常是桌面寬，三版在手機上誰會崩只有這張看得出來。為什麼等字型：不等的話截到的是後備字型，user 比較的是三個 Times New Roman。
 
 > 為什麼沒 playwright CLI 就改用 `frontend-test`：本機能跑靠的是 `@playwright/mcp` 附帶的 browser binary、不保證有；不做會卡在現場下載，流程停擺。
 
-**產出自檢（進 §選定與落檔 前必查）**：`design-demos/` 下有 **3 個 `.html`**（少於 3 = 沒跑完，補齊）；三句「骨架差在哪」不是講同一件事（雷同 = 換皮，退回重產）；`grep -E 'width: *(1440|1280|1920)px' *.html` 零命中（命中 = 大螢幕有信箱框，退回改成填滿視口）。
+**產出自檢（進 §選定與落檔 前必查）**：
+1. `design-demos/` 下有 **3 個 `.html`**（少於 3 = 沒跑完，補齊），每版兩張截圖（主尺寸＋390）。
+2. 骨架指紋六軸兩兩過門檻（§可變維度 第 3 段），三句「骨架差在哪」不是講同一件事（雷同 = 換皮，退回重產）。
+3. `grep -E 'width: *(1440|1280|1920)px' *.html` 零命中（命中 = 大螢幕有信箱框，退回改成填滿視口）。
+4. **流程字樣與文案 slop**：
+   ```bash
+   grep -niE 'option [abc]\b|方向 ?[abc]\b|穩妥|大膽|自由版|preview|template|mockup|design-demos|受眾[:：]|核心訊息[:：]' *.html
+   grep -niE 'elevate|seamless|unleash|next-gen|scroll to explore|john doe|jane smith|acme|lorem|賦能|無縫|釋放潛能|[A-Z]{3,} *// *[0-9]{4}' *.html
+   ```
+   命中要**人工複看**（可能在註解或 class 名、或是真實內容本來就有），在畫面上看得到的才退回改。
+5. **看截圖找毛病**：逐張開截圖（真的讀圖，不是看檔案在不在），每版至少指出一個毛病（修掉，或寫進三版說明），或逐項說明為什麼沒有（文字被裁、重疊、對比、390 寬破版、字型沒載到）。修正**最多 2 輪**；兩輪後還有的毛病照實寫進三版說明，不再修。規則同 `frontend-test` §證據分級——沒開圖不准寫「看過沒問題」；不准用藏溢出、縮字、刪內容讓畫面「看起來過了」。
 
 ## §選定與落檔
 
-**三版全部完成後一起攤出來**，每版標明可變維度上的選擇、骨架差在哪、為什麼；並排展示用 `assets/design_canvas.jsx`（讀內容 → inline 進展示 HTML 的 `<script>` → 三版 slot 進去）。
+**三版全部完成後一起攤出來**，每版標明可變維度上的選擇、骨架差在哪、為什麼，附一張取捨表（版名 / 適合什麼時候 / 代價，例「表格優先｜每天比對大量資料的人｜第一次來的人看不出重點」）；並排展示用 `assets/design_canvas.jsx`（讀內容 → inline 進展示 HTML 的 `<script>` → 三版 slot 進去）。展示頁可以有版名與說明，三版 HTML 本身不行（§產出自檢 第 4 項）。
 
 **走 `AskUserQuestion`**（rules.md §決策點選單；**禁文字 token NLP**，不得從「就這個吧」「不錯」推斷選擇）：
 
-1. A 版 —— `<骨架差異一句話>`
-2. B 版 —— `<骨架差異一句話>`
-3. C 版 —— `<骨架差異一句話>`
+1. `<版名 1>` —— `<骨架差異一句話>`
+2. `<版名 2>` —— `<骨架差異一句話>`
+3. `<版名 3>` —— `<骨架差異一句話>`
 4. 混合（選了之後我再問你要取哪版的哪部分）
 5. 都不對，重跑三版
 
@@ -218,6 +257,11 @@ user 提「評審 / 好不好看 / 打分」或你想主動質檢時，按 `refe
 | 三版要用 inline React + Babel | `references/react-setup.md`（**含 6 個 integrity hash，subagent 必讀**） |
 | 走 §評審 | `references/critique-guide.md` |
 | 設計裡要出現具名的第三方產品 / 品牌 | `references/brand-asset-protocol.md` |
+| 設計含後台 / 表格 / 儀表板 / 圖表（行銷頁、文件站不讀） | `references/app-screens.md` |
+| 某一版 Motion ≥4，或任何一版有動畫 / 過場（只有 hover 變色不算） | `references/motion.md`（只給那一版的 subagent） |
+| 設計含表單 / dialog / 自訂 Enter 送出 | `references/interaction-floor.md` |
+
+後三份也是 `design-language` §對齊檢查清單 第 1、5、6 項的細則，小改時由該清單依條件讀，不經本 skill。
 
 **資產**：
 
@@ -235,7 +279,10 @@ user 提「評審 / 好不好看 / 打分」或你想主動質檢時，按 `refe
 | 想法 | 真相 |
 |---|---|
 | 「直接做一版」「先給文字方案讓 user 選」 | 大改一律三版真實視覺，沒看到視覺的選擇無效；豁免只來自選單 |
-| 「換色換字型就好」「尺寸之後再說」 | `precedent=true` 骨架必須互異，三句雷同就是換皮；尺寸是第 2 步產物，不同就無法橫向比較 |
+| 「換色換字型就好」「尺寸之後再說」 | `precedent=true` 骨架必須互異，骨架指紋兩兩至少 4 軸不同；尺寸是第 2 步產物，不同就無法橫向比較 |
+| 「三版都做穩一點比較保險」「差異軸做完再說」 | 一穩一大膽一自由，高正式度才全收斂；先命名差異軸，否則三版各自亂變、user 無從比較 |
+| 「頁首寫『方向 A：大膽版』比較好認」「截圖不用等字型」 | 流程字樣讓 user 評的是草稿不是設計，版名只放展示頁；不等字型截到的是後備字型 |
+| 「截圖存在就算看過」「這個溢出藏起來就好」 | 要真的開圖找毛病；藏溢出、縮字、刪內容是為過關而改，禁止（`frontend-test` §證據分級） |
 | 「三個 subagent 互相看一下」「開 Agent Teams 跑」 | 獨立 context 是產出價值本身；判準 2 不成立，subagent 平行即可、不問不開 |
 | 「user 說『不錯』就是選 A」「都不對就一直重跑」 | 禁文字 token NLP，一律走 `AskUserQuestion`；重跑上限 1 次，之後走選單改路徑 |
 | 「reference 讀不到照摘要做」「截圖路徑寫進 spec」 | 摘要不是細則，`integrity` hash 自己生不出來；截圖驗完即刪，spec 記文字與 user 原話 |
