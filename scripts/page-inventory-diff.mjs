@@ -1,0 +1,98 @@
+/**
+ * 改版前後功能清單比對（零依賴）。輸入是 scripts/page-inventory.js 在同一頁、同一視口擷取的兩份 JSON。
+ *   node scripts/page-inventory-diff.mjs <before.json> <after.json> [--json]
+ * exit 0 = 沒有少東西；1 = 有 FAIL（原有的連結 / 欄位 / 按鈕 / 測試掛勾 / 標題 / 區塊不見了）；2 = 用法或檔案錯誤。
+ *
+ * 判定（少了就 FAIL、多了列為資訊；以下是例外，降為 WARN 要人確認）：
+ *   - 連結：同一個 href 還在、只是名稱變了 → WARN「改名」；href 是 javascript: / # 的只能靠名稱認，不做改名判斷
+ *   - 欄位：tag / type / name / id 都對得上、只有 label 變了 → WARN
+ *   - 標題：同樣文字還在、只是層級變了 → WARN
+ *   - 數字：文案改了數字也會變，少了列 WARN
+ *   - 東西還在但從看得到變成看不到（連結 / 欄位 / 按鈕）→ WARN
+ *   - 前後視口不同 → WARN（同條件才比得準）
+ *
+ * 參考來源（自己寫，沒有複製任何程式碼；授權見 THIRD_PARTY_NOTICES.md）：Nutlope/hallmark @04977e1（sloplint --before / --kept）。
+ */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+
+/** 多重集合：key → 次數。 */
+const bag = (items, keyFn) => { const m = new Map(); for (const it of items || []) { const k = keyFn(it); m.set(k, (m.get(k) || 0) + 1); } return m; };
+const NAV = /^(javascript:|#$)/i;
+
+/**
+ * 比對兩份清單，回傳 { fail, warn, info }；每筆 { kind, key, before, after, note }。
+ * 純函式、不讀檔，給契約腳本直接呼叫。
+ */
+export function diffInventory(before, after) {
+  const out = { fail: [], warn: [], info: [] };
+  const push = (lvl, kind, key, b, a, note) => out[lvl].push({ kind, key, before: b, after: a, note });
+  const bv = before.viewport || {}, av = after.viewport || {};
+  if (bv.width !== av.width || bv.height !== av.height) push('warn', 'viewport', `${bv.width}x${bv.height} → ${av.width}x${av.height}`, 1, 1, '前後視口不同，比對可能失真；同一個視口重抓');
+
+  /** 通用：依 key 比次數；少了交給 onMissing 決定等級，多了列 info。 */
+  const compare = (kind, keyFn, onMissing) => {
+    const B = bag(before[kind], keyFn), A = bag(after[kind], keyFn);
+    for (const [k, n] of B) { const m = A.get(k) || 0; if (m < n) onMissing(k, n, m); }
+    for (const [k, m] of A) { const n = B.get(k) || 0; if (m > n) push('info', kind, k, n, m, '新增'); }
+  };
+  /** 看得到 → 看不到：同一個 key 前後都在，但看得到的數量變少。 */
+  const visibility = (kind, keyFn) => {
+    const B = bag((before[kind] || []).filter((x) => x.visible), keyFn), A = bag((after[kind] || []).filter((x) => x.visible), keyFn);
+    const allA = bag(after[kind], keyFn);
+    for (const [k, n] of B) { const m = A.get(k) || 0; if (m < n && (allA.get(k) || 0) >= n) push('warn', kind, k, n, m, '還在，但從看得到變成看不到'); }
+  };
+
+  const linkKey = (l) => `${l.href} | ${l.name}`;
+  const afterHrefs = bag(after.links, (l) => l.href);
+  const beforeHrefs = bag(before.links, (l) => l.href);
+  compare('links', linkKey, (k, n, m) => {
+    const h = k.slice(0, k.indexOf(' | '));
+    const renamed = !NAV.test(h) && (afterHrefs.get(h) || 0) >= (beforeHrefs.get(h) || 0);
+    push(renamed ? 'warn' : 'fail', 'links', k, n, m, renamed ? '同一個 href 還在，名稱變了' : '連結不見了');
+  });
+  visibility('links', linkKey);
+
+  // 沒 name 也沒 id 的欄位（只靠前端 JS 收值的表單常見）只剩 label 能認，把 label 併進 key
+  const fieldKey = (f) => `${f.tag}[type=${f.type}] name=${f.name} id=${f.id}${f.name || f.id ? '' : ` label=${f.label}`}`;
+  compare('fields', fieldKey, (k, n, m) => push('fail', 'fields', k, n, m, '欄位不見了'));
+  const bl = new Map((before.fields || []).map((f) => [fieldKey(f), f.label])), al = new Map((after.fields || []).map((f) => [fieldKey(f), f.label]));
+  for (const [k, lb] of bl) if (al.has(k) && al.get(k) !== lb) push('warn', 'fields', k, lb, al.get(k), 'label 變了');
+  visibility('fields', fieldKey);
+
+  const btnKey = (b) => `${b.role} | ${b.name}`;
+  compare('buttons', btnKey, (k, n, m) => push('fail', 'buttons', k, n, m, '按鈕不見了'));
+  visibility('buttons', btnKey);
+
+  compare('testids', (t) => t, (k, n, m) => push('fail', 'testids', k, n, m, '測試掛勾不見了'));
+
+  const afterHeadText = bag(after.headings, (h) => h.text);
+  compare('headings', (h) => `h${h.level} ${h.text}`, (k, n, m) => {
+    const text = k.replace(/^h\d+ /, '');
+    const moved = (afterHeadText.get(text) || 0) >= n;
+    push(moved ? 'warn' : 'fail', 'headings', k, n, m, moved ? '文字還在，層級變了' : '標題不見了');
+  });
+
+  compare('landmarks', (l) => `${l.role} | ${l.name}`, (k, n, m) => push('fail', 'landmarks', k, n, m, '區塊不見了'));
+  compare('numbers', (x) => x, (k, n, m) => push('warn', 'numbers', k, n, m, '數字不見了（文案改動也會這樣，要人確認）'));
+  return out;
+}
+
+/** CLI：印人看的報告或 JSON，exit code 見檔頭。 */
+function main(argv) {
+  const files = argv.filter((a) => !a.startsWith('--'));
+  if (files.length !== 2) { console.error('用法：node scripts/page-inventory-diff.mjs <before.json> <after.json> [--json]'); return 2; }
+  let before, after;
+  try { [before, after] = files.map((f) => JSON.parse(readFileSync(f, 'utf8'))); } catch (e) { console.error(`讀不到或不是 JSON：${e.message}`); return 2; }
+  const r = diffInventory(before, after);
+  if (argv.includes('--json')) console.log(JSON.stringify(r, null, 2));
+  else {
+    for (const lvl of ['fail', 'warn', 'info']) for (const x of r[lvl]) console.log(`${lvl.toUpperCase().padEnd(4)}  ${x.kind}  ${x.key}  (${x.before} → ${x.after})  ${x.note}`);
+    console.log(`\n少了 ${r.fail.length} 項（FAIL）、要確認 ${r.warn.length} 項（WARN）、新增 ${r.info.length} 項（INFO）`);
+  }
+  return r.fail.length ? 1 : 0;
+}
+
+// 被 import 時不跑 CLI；Windows 上磁碟代號大小寫可能不同，比對前一律轉小寫
+if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) process.exitCode = main(process.argv.slice(2));

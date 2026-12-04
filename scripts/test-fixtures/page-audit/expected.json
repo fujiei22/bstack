@@ -1,0 +1,13 @@
+{
+  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（desktop 1280x720 與 390x844 皆然）；inventory 兩份 JSON 由瀏覽器實際擷取，契約 P25 直接跑 diffInventory 比對。",
+  "broken": ["overflow-x", "text-clipped", "text-overlap", "contrast-text", "contrast-nontext", "target-size",
+    "focus-visible", "focus-unreachable", "font-size", "font-loaded", "hidden-content", "motion-reduce",
+    "img-broken", "img-alt", "img-size", "name-missing", "h1-count", "meta-viewport", "html-lang",
+    "anchor-broken", "id-duplicate"],
+  "clean": [],
+  "inventory": {
+    "fail": ["links /pricing | 方案價格", "fields input[type=tel] name=phone id=phone"],
+    "warn": ["links /about | 關於我們"],
+    "info": ["links /about | 公司介紹", "links /blog | 部落格"]
+  }
+}

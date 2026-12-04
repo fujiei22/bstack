@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<!-- page-audit 的正例 fixture：不違反任何檢查，並刻意放進白名單情境（固定標頭、sr-only、
+     刻意橫捲的寬表格、輪播、ellipsis 截斷、裝飾疊放、絕對定位的收合選單、有減少動態退路的動畫），
+     驗證這些不會被誤報。期望：零 FAIL、零 WARN。 -->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>page-audit 正例</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; color: #222; background: #fff; }
+  :focus-visible { outline: 3px solid #1a4fd6; outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  header { position: sticky; top: 0; z-index: 10; background: #102a43; color: #fff; }
+  header nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 16px; position: relative; }
+  header :focus-visible { outline-color: #ffd166; }
+  header a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 16px; color: #fff; }
+  .menu { position: absolute; top: 100%; left: 16px; visibility: hidden; opacity: 0; background: #fff; color: #222; padding: 8px; }
+  .menu a { color: #102a43; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+  section { margin: 0 0 40px; position: relative; }
+  .muted { color: #595959; }
+  .scroller { overflow-x: auto; }
+  .scroller table { width: 1400px; border-collapse: collapse; }
+  .scroller td { border: 1px solid #767676; padding: 8px; }
+  .carousel { overflow: hidden; width: 100%; }
+  .track { display: flex; width: 200%; }
+  .slide { width: 50%; flex: none; padding: 16px; background: #f1f5f9; }
+  .truncate { width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blob { position: absolute; top: -10px; right: 0; width: 160px; height: 60px; background: rgba(26, 79, 214, 0.08); border-radius: 30px; }
+  label { display: block; margin-bottom: 4px; }
+  input { font: inherit; padding: 10px 12px; min-height: 44px; border: 1px solid #767676; border-radius: 6px; background: #fff; }
+  button { font: inherit; min-height: 44px; min-width: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #1a4fd6; color: #fff; cursor: pointer; }
+  @keyframes pulse { 50% { opacity: .6; } }
+  .pulse { display: inline-block; width: 44px; height: 44px; border-radius: 50%; background: #1a4fd6; animation: pulse 2s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+  footer { padding: 24px 16px; font-size: 14px; color: #595959; }
+  img { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <nav aria-label="主選單">
+    <a href="#intro">介紹</a>
+    <a href="#data">資料</a>
+    <a href="#form">表單</a>
+    <div class="menu"><a href="#intro">收合選單項目</a></div>
+  </nav>
+</header>
+<main>
+  <h1>正例頁面</h1>
+
+  <section id="intro">
+    <div class="blob" aria-hidden="true"></div>
+    <p>這是一段正常的內文，裡面有一個 <a href="#data">行內連結</a>，句中的連結不受點擊尺寸限制。</p>
+    <p class="muted">次要文字用 #595959，對白底超過 4.5:1。</p>
+    <p class="truncate">這一行刻意用 ellipsis 截斷，後面還有很長很長很長很長很長的內容</p>
+    <button>送出<span class="sr-only">（只給螢幕閱讀器的補充）</span></button>
+    <span class="pulse" role="img" aria-label="狀態燈"></span>
+  </section>
+
+  <section id="data">
+    <h2>寬表格（刻意橫捲）</h2>
+    <div class="scroller" tabindex="0" role="region" aria-label="寬表格">
+      <table><tr><td>欄一</td><td>欄二</td><td>欄三</td><td>欄四</td><td>欄五</td><td>欄六</td></tr></table>
+    </div>
+    <h2>輪播</h2>
+    <div class="carousel"><div class="track"><div class="slide">第一張投影片</div><div class="slide">第二張投影片在框外</div></div></div>
+    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%23cbd5e1'/%3E%3C/svg%3E" alt="示意圖" width="120" height="60">
+  </section>
+
+  <section id="form">
+    <h2>表單</h2>
+    <label for="name">姓名</label>
+    <input id="name" name="name" type="text">
+  </section>
+
+  <section style="height: 1200px"><p>撐出捲動長度，讓固定標頭在捲動時蓋到內容。</p></section>
+</main>
+<footer>頁尾文字 14px。</footer>
+</body>
+</html>
