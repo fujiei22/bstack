@@ -82,7 +82,7 @@ headless 時 → B 類 `brainstorm/route-sketch`：路線是高成本決定，�
 
    每檔一行 `SCREEN` / `NOT` / `EXCLUDED`，最後一行 `involved=true|false`。腳本會先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`；**不用裸 `skills/` 比對**——某些專案有叫 `skills/` 的產品目錄），再逐檔過三層：第 1 層內建副檔名、第 2 層 `<專案>/docs/reference/design-map.md` 的 `## 本專案畫面檔類型` 段、第 3 層依類型分流（樣板與樣式語言看名稱、程式碼與其他類型數帶 class / style 的標籤）。腳本跑不起來 → 照 design-language §畫面檔判斷 的「跑不起來」處理，不要自己另寫一套。
    > 為什麼不只比對副檔名：清單認不得 `.blade.php`、Pug、Twig 這類專案自己的樣板，那些畫面改動會靜默漏掉設計對齊（實測一個 Laravel 專案有 757 個 `.blade.php`）。為什麼交給腳本：三層有十幾張清單與兩個門檻，照文字手動跑容易出錯，兩處各抄一份也會漂。成本只有跑一次腳本（讀地圖一段、對程式碼與其他類型的改動檔數行），仍不載 design-language。
-2. **不命中** → hand-off state 寫 `design: {involved: false, scope: null, scope_evidence: null, size: null, precedent: false, map_status: unknown}`，**不載 design-language**，直接進 0c。
+2. **不命中** → hand-off state 寫 `design: {involved: false, scope: null, scope_evidence: null, size: null, precedent: false, map_status: unknown, three_d: {asked: false, use: false, existing: false, model_source: null, model_paths: [], reference: null, reason: "不涉及 UI"}}`，**不載 design-language**，直接進 0c。
 3. **命中才載**：載入 `design-language`，**照它的使用契約從第 1 步跑**（第 1 步會重算 `involved`，結果必為 true，多一層自我校驗），取回六欄寫進 `design:` 區塊。
 4. **`involved=true`** → 判定結果進 §Phase 0c/0d 合併確認 的第 3 題一起問；題目描述附上**哪個檔、第幾層命中**（抄腳本輸出的依據欄，例「`resources/views/a.blade.php` 第 3 層② 樣板複合類型 .blade.php」），user 才看得出為什麼判成畫面改動。
 
@@ -128,7 +128,7 @@ T0 / T1 / T2 / T3。Heuristic：
 | `design.involved=true` 且 3D 題觸發 | 上一列再加 1 題「3D」（見 §3D 題） |
 | 0d 拆 PR 提議成立 | 上面再加 1 題「跑法」 |
 
-一次呼叫最多 4 題。3D 題和「跑法」同時成立會變 5 題：前 4 題照常一次問，3D 題緊接著單獨再問一次，不要拿掉任何一題。
+**一次問不完時**：Claude Code 一次最多 4 題，Codex 的 `request_user_input` 一次最多 3 題（`devwork/hosts.md`）。超過時，3D 題以外的題目照常一起問，3D 題留到這次回答之後**接著問**（第二次呼叫只有 3D 這一題），不要拿掉任何一題。跑法選了 session-team 時不問 3D 題：brainstorm 到此結束，每個 worker 自己跑 devwork 時會再判一次。
 
 **第 3 題（UI 判定）的選項**，題目描述必須同時顯示 `scope` / `scope_evidence` / `map_status` 三項，讓 user 看得到判斷依據。
 
@@ -155,14 +155,22 @@ T0 / T1 / T2 / T3。Heuristic：
 
 ### §3D 題（條件題）
 
-**先決條件**：0b′ 判出 `design.involved=true`。沒有畫面的改動不問 3D、也不准做 3D。
+**先決條件**：0b′ 判出 `design.involved=true`。沒有畫面的改動不問 3D、也不准做 3D（`three_d` 寫法見 §Phase 0b′ 第 2 點）。
+
+**先看專案是不是本來就有 3D 場景**：在專案根目錄跑
+
+```bash
+git grep -lE "from ['\"]three['\"]|three@[0-9]|getContext\(['\"]webgl" -- <改動檔>
+```
+
+有命中，或 `package.json` 的 dependencies 有 `three`，就是既有場景。這次只改它（修 bug、換文字、調參數）→ 不出題，寫 `{asked: false, use: true, existing: true, model_source: null, model_paths: [], reference: null, reason: "沿用既有 3D 場景"}`：沿用專案原本的載入方式與版本，改到的部分照 3D 規範檢查，沒改到的部分不要求補齊。需求是在**別處新增**一個 3D 場景 → 照下面出題。
 
 **什麼時候出題**（任一條成立；`size` 小改大改都適用）：
 
-1. 需求裡提到 3D、立體、模型、WebGL、three.js 這類字眼，或附了模型檔（`.glb` / `.gltf` / `.obj` / `.fbx`）。
-2. 內容的主角本身是立體的：空間、建築、產品、地形，或資料本身有空間維度（座標、立體結構）。
+1. 需求明說要 3D：寫到 3D、立體場景、3D 模型、WebGL、three.js，或附了模型檔（`.glb` / `.gltf` / `.obj` / `.fbx`）。只寫「模型」不算（常指資料模型、AI 模型）。
+2. 內容的主角本身是立體的實體：空間、建築、實體產品、地形，或資料本身有空間維度（座標、立體結構）。軟體產品、SaaS 的產品頁不算。
 
-都不成立就不出題，`design.three_d` 寫 `{asked: false, use: false, model_source: null, reason: "<一句不出題的理由>"}`，spec 的「設計方向」段照抄這句，user 看 spec 時看得到。
+都不成立就不出題，`design.three_d` 寫 `{asked: false, use: false, existing: false, model_source: null, model_paths: [], reference: null, reason: "<一句不出題的理由>"}`，spec 的「設計方向」段照抄這句，user 看 spec 時看得到。
 
 **選項**（模型來源攤平進來，理由同上面的設計路徑：`options` 沒有巢狀）：
 
@@ -181,7 +189,8 @@ T0 / T1 / T2 / T3。Heuristic：
 **選了之後**：
 
 - 「不用 3D」→ 本 task 全程不准用 three.js / WebGL 做場景，三版也一樣。
-- 用 3D → 寫 `design.three_d`，載入點：走三方向時 `design-direction` 把 3D 規範交給每一版；不走三方向（小改，或大改跳過三版）時，`design-language` 對齊檢查第 5 項照讀。
+- 用 3D → 寫 `design.three_d`：`model_paths` 抄 user 附的模型檔路徑（選項 2；還沒給就寫空陣列，交棒前向 user 要）；`reference` 抄需求附的參考圖或 user 指名的作品，沒有就 `null`（不另外問，做的人照 `webgl-3d-quality.md` §1 寫一段目標畫面）。
+- 規範在哪裡讀：走三方向時 `design-direction` 把兩份 3D 規範交給每一版；施工時 `execute-plan` §前端檔處理 的「3D 場景」段，碰到 3D 場景的 task 動工前先讀。
 
 **headless**：推薦「不用 3D」→ A 類，採推薦；推薦用 3D → B 類 `brainstorm/0cd-3d`（新增外部依賴與模型來源要人決定，見 `headless-mode`）。
 
@@ -217,7 +226,8 @@ T0 / T1 / T2 / T3。Heuristic：
 - 區塊（`scope`）：　依據（`scope_evidence`）：
 - 地圖狀態（`map_status`）：
 - `size`：小改 / 大改
-- 3D（`three_d`）：不用 / 用＋模型來源（user 提供 / 程式生成 / 誠實 placeholder）；沒出題時寫不出題的理由
+- 3D（`three_d`）：不用 / 用＋模型來源（user 提供 / 程式生成 / 誠實 placeholder）/ 沿用既有場景；沒出題時寫不出題的理由
+  - 用 3D 時另寫三行（`webgl-3d-quality.md` §1）：風格、參考（或目標畫面）、招牌元素；走三方向時選定後回寫定案那版的
 - 設計語言摘要：<六類值的重點；N/A 的類別要寫依據>
 - **以下 `size=大改` 走過三方向時才填**（小改留空並註明「小改，未走三方向」）：
   - `direction_decided`：<定案方向的文字描述>
@@ -299,7 +309,10 @@ state:
     three_d:                  # §3D 題
       asked: <bool>
       use: <bool>
+      existing: <bool>        # 專案本來就有 3D 場景、這次只改它
       model_source: <user|procedural|placeholder|null>
+      model_paths: [...]      # model_source=user 時 user 給的模型檔
+      reference: <參考圖路徑或作品網址|null>
       reason: <不出題的理由|null>
   memory_loaded: true
   current_phase: brainstorm-done

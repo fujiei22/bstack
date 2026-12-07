@@ -197,7 +197,7 @@ npx playwright screenshot "file:///<絕對路徑>.html?progress=0.5&motion=reduc
 2. `fallback` 那張有 poster 和全部文字，頁面讀得完。
 3. `reduce` 那張場景停在定格，內容全部看得到。
 
-**畫質**：上面拍場景的每一個位置，再各拍一張 `?look=clay`，照 `webgl-3d-quality.md` §5 分層看、評分，未達合格不交。
+**畫質**：上面拍場景的每一個位置，再各拍一張 `?look=clay`，照 `webgl-3d-quality.md` §5 分層看、評分；未合格時照該節「卡住就重想」的輪數上限處理，到上限仍未合格就附分數與扣分點交件，不要卡著不交。
 
 **frontend-test**：runner 用同樣的網址參數導覽，不需要改瀏覽器啟動參數。拍場景、量測前等 `html[data-scene="ready"]`，驗退路時等 `fallback`：
 

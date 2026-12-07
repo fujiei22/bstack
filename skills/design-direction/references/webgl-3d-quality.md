@@ -1,8 +1,12 @@
 # 3D 畫質規範
 
-> 來源：繁中改寫並取交集，非逐字翻譯、沒有複製程式碼——scottstts/Threejs-Awesome-Graphics-Agent-Skills @9384ecd（threejs-reference-reading、threejs-visual-validation：風格決定做法、錨定原則、分層截圖、在問題所在的那層修）、achimala/dream-loop @9bddb90（pro-mode workflow：對照參考圖逐項評分、卡住就重想）。色彩管線依 three.js 官方 Color management 文件。數值與門檻是 bstack 自訂或實測。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+> 來源：繁中改寫並取交集，非逐字翻譯、沒有複製程式碼——scottstts/Threejs-Awesome-Graphics-Agent-Skills @9384ecd（threejs-reference-reading、threejs-visual-validation：風格決定做法、錨定原則、分層截圖、在問題所在的那層修）、achimala/dream-loop @9bddb90（pro-mode workflow：對照參考圖逐項評分、卡住就重想）。色彩管線依 three.js 官方 Color management 文件。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
 >
-> **實測範圍**：標「實測」的句子於 2026-12 用一個原型頁驗過（three.js 0.187.0、本機 Playwright 1.59 內建 Chromium、無 GPU 的軟體繪製）。沒標的是上述來源的通則，沒在 bstack 實測，照做時以自己的截圖為準。
+> **數字與宣稱分四種**，讀的時候分清楚：
+> - 標「實測」：2026-12 用一個原型頁驗過（three.js 0.187.0、本機 Playwright 1.59 內建 Chromium、無 GPU 的軟體繪製）。
+> - 標「原始碼」：讀 three.js 0.187.0 的原始碼確認，沒做畫面測試。
+> - 標「起始值」：bstack 自訂的起點，沒有對錯，照 §5 的截圖調。合格門檻與輪數上限也是 bstack 自訂。
+> - 其他沒標的：上述來源的通則，沒在 bstack 實測，照做時以自己的截圖為準。
 >
 > **誰讀**：`design.three_d.use=true`（brainstorm §3D 題 user 選了用 3D）時，做 3D 場景的人讀完 `webgl-3d.md` 接著讀本檔：三版的每一版 subagent、施工時改到 3D 場景的 task。`webgl-3d.md` 管做得對（載入、退路、無障礙、效能），本檔管做得好看。
 
@@ -21,10 +25,12 @@
 
 ## 2. 不分風格都要做到
 
+例外只有一個：**抽象風格（資料、粒子）不適用「光：三層」「接地」「縱深」三段**。資料的位置與顏色本身就是資訊，霧會讓遠處的資料點變淡、等於扭曲資料，光影會讓同值的點看起來不同色。抽象風格照 §3 那一列，色彩管線與「不靠後製」照常適用。
+
 ### 色彩管線
 
 - **貼圖**：顏色貼圖設 `texture.colorSpace = THREE.SRGBColorSpace`；法線、粗糙度、金屬度這類資料貼圖不要設（保持預設）。設反了，顏色會發灰、凹凸會歪。
-- **色調映射只做一次**：設在 `renderer.toneMapping`。有後製時改由最後一個 `OutputPass` 負責，兩邊都做等於做兩次。
+- **色調映射設在 `renderer.toneMapping`**：有後製時，renderer 畫到中間的畫布時不做色調映射，由最後一個 `OutputPass` 照 `renderer.toneMapping` 的設定做一次（原始碼）。不要在 shader 或調色裡再自己做一次。
 - **選哪一種色調映射**（實測：同一個場景，主光 2.5、半球光 0.6、環境貼圖 0.6，霧色等於背景色）：
 
 | 情況 | 用 | 實測結果 |
@@ -51,7 +57,7 @@
 
 - 即時陰影：`renderer.shadowMap.enabled = true`，類型用 `PCFShadowMap` 或 `VSMShadowMap`。**0.187 已移除 `PCFSoftShadowMap`**：實測設了會印一行 warning，退回 `PCFShadowMap`，退路測試的 console 檢查會被這行干擾。
 - 陰影相機的範圍框緊主體（範圍越大影子越糊）；`mapSize` 2048，窄視口 1024。
-- `bias` 從 -0.0005、`normalBias` 從 0.02 起調：表面出現條紋就加大，影子和物體分開就減小。
+- `bias` 從 -0.0005、`normalBias` 從 0.02 起調（起始值）：表面出現條紋就加大，影子和物體分開就減小。
 - 低階裝置關掉即時陰影時，在物體下方放一張半透明的漸層影子貼片，不是直接不要影子。
 
 ### 縱深
@@ -63,7 +69,7 @@
 - **剪影先對**：第一眼看到的是輪廓，比例錯了，材質再好都救不回來。
 - **邊角要倒角**：完全直角的方塊在光下抓不到高光邊，看起來像軟體的預設物件。核心的 `ExtrudeGeometry` 就有 `bevelEnabled`，不必多載 addon。
 - **著色方式全場一致**：平滑著色和平面著色（`flatShading`）不要混用。
-- **重複的東西要有變化**：自然物（樹、石頭）的大小、角度、色調各差 15–25%；人造物用規則的節奏（固定間距、交替）。不要完全相同的複製。
+- **重複的東西要有變化**：自然物（樹、石頭）的大小、角度、色調各差 15–25%（來源的通則）；人造物用規則的節奏（固定間距、交替）。不要完全相同的複製。
 - **材質不要全場同一組參數**：粗糙度依實物分開設；金屬度只用 0 或 1。
 
 ### 不靠後製
@@ -72,7 +78,7 @@
 
 ## 3. 各風格的起始值
 
-起始值不是終點，照 §5 的截圖調。「實測」欄表示該寫法在原型頁畫得出來、console 沒有錯誤，不代表效果已調好。
+表裡的參數都是起始值，不是終點，照 §5 的截圖調。風格名稱旁的「實測」表示該寫法在原型頁畫得出來、console 沒有錯誤，不代表效果已調好。
 
 | 風格 | 材質 | 光 | 色調映射 | 影子 | 常見錯 |
 |---|---|---|---|---|---|
@@ -107,7 +113,7 @@
   // renderer、scene 建好之後：
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.6;   // 起始值；暗面太亮就降
+  scene.environmentIntensity = 0.6;   // 起始值（原型頁用這個值）；暗面太亮就降
 </script>
 ```
 
@@ -119,7 +125,7 @@
 
 | 參數 | 作用 | 寫法 |
 |---|---|---|
-| `?look=clay` | 全部換成同一種灰色材質，只看形體和光 | `scene.overrideMaterial = new THREE.MeshStandardMaterial({ color: 0xbfbfbf, roughness: 0.9 })`（實測可用） |
+| `?look=clay` | 全部換成同一種灰色材質，只看形體和光 | `scene.overrideMaterial = new THREE.MeshStandardMaterial({ color: 0xbfbfbf, roughness: 0.9 })`（實測可用）。線和點也會被換掉（原始碼：只看材質的 `allowOverride`，不分物件種類），先把它們的材質設 `allowOverride = false` 保留原樣 |
 | `?look=albedo` | 換成不受光的原色，只看配色 | 每個 mesh 換成 `new THREE.MeshBasicMaterial({ color: 原色, toneMapped: false })`（實測可用） |
 | 不帶 | 成品 | |
 
@@ -149,7 +155,7 @@
 | 材質 | 0–3 | 每個表面像它該是的東西，沒有塑膠感、沒有預設灰 |
 | 細節 | 0–1 | §1 的招牌元素都做出來了 |
 
-**合格**：總分 ≥7，且招牌元素都在（門檻是 bstack 自訂）。
+**合格**：總分 ≥7，且招牌元素都在（門檻是 bstack 自訂）。誠實 placeholder 與抽象風格的算法見 §6。
 
 **誰評**：三版階段每一版的 subagent 自己評、自己修，交件時附最後一次的分數與扣分點；主 agent 收件時用同一張表抽查。施工階段由做 3D 場景那個 task 的執行者評。
 
@@ -159,12 +165,14 @@
 - 大改後還是沒進步：停下來，把截圖和扣分點給 user 看，問要不要接受現況。三版階段這一步由主 agent 收件時一起列出，不是每一版各自去問 user。
 - 三版階段最多 3 輪（2 輪微調、1 次大改），算在每一版 subagent 自己的工作裡，不佔 design-direction 產出自檢的 2 輪修正。
 
-## 6. 依模型來源調整要求
+## 6. 依模型來源與風格調整要求
 
 | 模型來源（`three_d.model_source`） | 要求 |
 |---|---|
 | user 提供（`user`） | 不改模型本身；功夫放在光、材質微調、構圖 |
 | 程式生成（`procedural`） | §2 全部；招牌元素要有結構：接合、厚度、倒角 |
-| 誠實 placeholder（`placeholder`） | 只要求光、構圖、接地正確，畫面標明「模型待補」；評分不算材質與細節，滿分改 6，合格 ≥4 |
+| 沿用既有場景（`three_d.existing=true`） | 只對這次改到的部分評分與檢查；沒改到的部分不要求補齊，看到的問題寫進回報 |
+| 誠實 placeholder（`placeholder`） | 只要求光、構圖、接地正確，畫面標明「模型待補」；評分不算材質與細節，滿分改 6，合格 ≥4。§1 的招牌元素照寫，但只用來定構圖，不要求做出來（不用「招牌元素不能用方塊帶過」那條） |
+| 抽象風格（任何來源） | 不算 §5 評分表的「光」：滿分改 7，合格 ≥5；改看資料讀不讀得出來（同值同色、遠近不改變顏色） |
 
 **窄視口與低階裝置**：照 `webgl-3d.md` §6 降解析度和數量，影子 `mapSize` 降到 1024 或改用影子貼片；環境貼圖與三層光保留，那是畫質的底，不是裝飾。
