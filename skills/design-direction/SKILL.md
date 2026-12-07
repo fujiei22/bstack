@@ -108,7 +108,7 @@ user_choice_quote: <user 選擇原話>                         # 回寫 spec.md
 2. **多個 `<script type="text/babel">` 之間 scope 不共享**，用 `Object.assign(window, {...})` 導出
 3. **不要**用 `scrollIntoView`——會破壞容器捲動
 4. React / Babel 一律 **pinned 版本 ＋ `integrity` hash**；六個 sha384 值在 `references/react-setup.md`，**產 HTML 的 subagent 必須先讀**（自己生不出來）——省略 `integrity` 等於拿掉 CDN 被劫持時的唯一防線
-5. 3D 場景用 three.js 時一律 **pinned 版本 ＋ import map `integrity`**，兩個 sha384 值在 `references/webgl-3d.md` §2；用非壓縮的 build（jsDelivr 的 `.min.js` 是即時產生的，不能用 integrity）。用之前先過該檔 §1 的理由關；退路預設可見、`<html data-scene>` 標狀態（該檔 §4）
+5. **3D 場景只在 brainstorm §3D 題 user 選了用 3D（`design.three_d.use=true`）時才准做**；沒選或沒出題，三版都不准用 three.js / WebGL 做場景。用時一律 **pinned 版本 ＋ import map `integrity`**，兩個 sha384 值在 `references/webgl-3d.md` §2；用非壓縮的 build（jsDelivr 的 `.min.js` 是即時產生的，不能用 integrity）。用之前先過該檔 §1 的理由關；退路預設可見、`<html data-scene>` 標狀態（該檔 §4）
 
 **可讀性硬底線（任何風格都不豁免）**：正文 ≥14px、行動端 ≥16px、標籤 ≥12px、對比度 ≥4.5:1、點擊區桌機（滑鼠）≥24×24、觸控指標或窄視口（≤820px，含 390 寬截圖）≥44×44（細則 `references/interaction-floor.md` §1）；留白必須是**構圖**（首屏有視覺錨點），不是內容缺席。
 
@@ -175,7 +175,8 @@ Agent:
     - <skill 絕對路徑>/references/design-styles.md §網頁風格庫     # 僅 precedent=false 時
     - <skill 絕對路徑>/references/app-screens.md       # 僅設計含後台 / 表格 / 儀表板 / 圖表時
     - <skill 絕對路徑>/references/motion.md            # 僅本版 Motion ≥4 或有任何動畫 / 過場時
-    - <skill 絕對路徑>/references/webgl-3d.md          # 每版都給；決定用 3D 場景（three.js / WebGL）就必須先讀完，含 2 個 integrity hash
+    - <skill 絕對路徑>/references/webgl-3d.md          # 僅 three_d.use=true；必讀，含 2 個 integrity hash
+    - <skill 絕對路徑>/references/webgl-3d-quality.md  # 僅 three_d.use=true；必讀，畫質底線、風格起始值、分層驗收
     - <skill 絕對路徑>/references/interaction-floor.md # 僅設計含表單 / dialog / 自訂 Enter 送出時
 
     設計語言（必須照抄 exact values，不得臨場發明）：<design_language_summary>
@@ -184,13 +185,15 @@ Agent:
     真圖：<共用的那批圖，或「無，用誠實 placeholder」>
     差異軸：<§可變維度 第 1 段命名的軸>；你這一版：<版名>，配比角色 <穩妥 / 大膽 / 自由>
     刻度：Density <n> / Variance <n> / Motion <n>
+    3D：<three_d.use=false 時寫「不准用 three.js / WebGL 做場景」；true 時寫「用 3D，模型來源 <user / procedural / placeholder>（user 給的模型檔路徑）」>
+    3D 參考：<three_d.reference 的路徑或網址；null 時寫「無，照 webgl-3d-quality.md §1 自寫目標畫面」；不用 3D 時省略這行>
 
     產出：
     1. 一份 HTML 落 docs/work/<branch>/design-demos/<版名>.html；</body> 前加
        <script>document.fonts.ready.then(()=>document.documentElement.setAttribute('data-fonts-ready',''))</script>
        （截圖指令等這個屬性出現才拍，字型沒載完拍到的是後備字型）
     2. 一句話說明「本版的骨架差在哪」，加上骨架指紋六軸的值（標題位置 / 內文排法 / 分隔方式 / 按鈕語氣 / 圖片處理 / 進場動畫，沒有的軸寫「無此軸」）
-    3. 用 3D 場景時：webgl-3d.md §1 格式的理由句，加一句退路怎麼做；沒用寫「無 3D」
+    3. 用 3D 場景時：webgl-3d.md §1 格式的理由句，加一句退路怎麼做；webgl-3d-quality.md §1 的風格、參考、招牌元素三行；§5 最後一次評分與扣分點。沒用寫「無 3D」
 
     禁止參考其他兩版；禁止 Lorem；禁止發明新顏色。
     畫面上禁止出現流程字樣：版名、Option A/B/C、穩妥 / 大膽 / 自由、preview、template、mockup、檔名路徑、「受眾：」「核心訊息：」——頁首頁尾只放真實內容。
@@ -202,7 +205,7 @@ Agent:
 ```bash
 # 主尺寸，再加一張 390 寬（手機）——三版都要兩張；--wait-for-selector 等字型載完（spawn 範本要求 HTML 帶這個屬性）
 # 用 3D 場景的版本：這兩張改等 html[data-fonts-ready][data-scene=ready]，否則可能拍到退路的 poster；
-# 另加 4–5 張（捲動進度或固定角度、退路、減少動態），指令見 references/webgl-3d.md §7
+# 另加捲動停點或固定角度、退路、減少動態，以及每個場景位置的 ?look=clay，指令見 references/webgl-3d.md §7
 npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>.png" "--viewport-size=<output_size>" "--wait-for-selector=html[data-fonts-ready]"
 npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>-390.png" "--viewport-size=390,844" "--wait-for-selector=html[data-fonts-ready]"
 ```
@@ -212,7 +215,7 @@ npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>-390.png" "--vi
 > 為什麼沒 playwright CLI 就改用 `frontend-test`：本機能跑靠的是 `@playwright/mcp` 附帶的 browser binary、不保證有；不做會卡在現場下載，流程停擺。`npx` 拉到較新版 Playwright、本機卻沒有對應的 browser build 時同樣報錯，一樣改用 `frontend-test`。HTML 沒帶 `data-fonts-ready` 屬性時 `--wait-for-selector` 會逾時失敗、不會拍出半成品（fail-closed）。
 
 **產出自檢（進 §選定與落檔 前必查）**：
-1. `design-demos/` 下有 **3 個 `.html`**（少於 3 = 沒跑完，補齊），每版兩張截圖（主尺寸＋390；用 3D 場景的版本另加 `references/webgl-3d.md` §7 的 4–5 張，依場景類型）。
+1. `design-demos/` 下有 **3 個 `.html`**（少於 3 = 沒跑完，補齊），每版兩張截圖（主尺寸＋390；用 3D 場景的版本另加 `references/webgl-3d.md` §7 的捲動停點或固定角度、退路、減少動態，以及每個場景位置一張 `?look=clay`）。
 2. 骨架指紋六軸兩兩過門檻（§可變維度 第 3 段），三句「骨架差在哪」不是講同一件事（雷同 = 換皮，退回重產）。
 3. `grep -E 'width: *(1440|1280|1920)px' *.html` 零命中（命中 = 大螢幕有信箱框，退回改成填滿視口）。
 4. **流程字樣與文案 slop**：
@@ -223,7 +226,7 @@ npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>-390.png" "--vi
    `preview` / `template` / `mockup` 只比對獨立的字：前後接 `-` `_` 英文字母的（`grid-template-areas`、`.preview-card`）與 `<template>` 標籤不算。命中仍要**人工複看**（可能在註解、`class="preview"`、或是真實內容本來就有），在畫面上看得到的才退回改。
 5. **頁面量測**：`node <plugin 根>/scripts/static-serve.mjs docs/work/<branch>/design-demos <port>` 起伺服器（Playwright MCP 擋 `file://`），三版各在主尺寸與 390 寬跑 `<plugin 根>/scripts/page-audit.js`（`Read` 全文當 `browser_evaluate` 的 `function`；換寬度 `browser_resize` 後跑 `() => window.__pageAudit()`，做法同 `frontend-e2e-runner` §頁面量測）。FAIL 要修（算進第 6 項的 2 輪上限），WARN 與 `skipped` 寫進三版說明；跑完關伺服器、`browser_close`。沒有 Playwright MCP → 三版說明寫「未量測」，不准跳過不提。plugin 根 = 本 skill 的 Base directory 往上兩層。
 6. **看截圖找毛病**：逐張開截圖（真的讀圖，不是看檔案在不在），每版至少指出一個毛病（修掉，或寫進三版說明），或逐項說明為什麼沒有（文字被裁、重疊、對比、390 寬破版、字型沒載到）。修正**最多 2 輪**；兩輪後還有的毛病照實寫進三版說明，不再修。規則同 `frontend-test` §證據分級——沒開圖不准寫「看過沒問題」；不准用藏溢出、縮字、刪內容讓畫面「看起來過了」。
-7. **用 3D 場景的版本**：理由句過 `references/webgl-3d.md` §1 的審核（套到任何同類網站都成立 = 萬用句，退回給那一版改平面做法，算進第 6 項的 2 輪修正，改完重對第 2 項的骨架指紋與刻度門檻）；HTML 有 `three@0.187.0`，import map 有兩筆 `integrity`；`fallback` 那張截圖讀得完全部內容。第 5 項的頁面量測等 `html[data-scene]` 出現再跑，canvas 裡的內容量不到（`webgl-3d.md` §3）。
+7. **用 3D 場景的版本**：理由句過 `references/webgl-3d.md` §1 的審核（套到任何同類網站都成立 = 萬用句，退回給那一版改場景、讓它承載具體內容，不改回平面；算進第 6 項的 2 輪修正，改完重對第 2 項的骨架指紋與刻度門檻）；HTML 有 `three@0.187.0`，import map 有兩筆 `integrity`；`fallback` 那張截圖讀得完全部內容；用 `references/webgl-3d-quality.md` §5 的表抽查評分，和 subagent 交的分數差 2 分以上就退回重評（算進第 6 項的 2 輪修正）。`three_d.use=false` 時改查三版都沒有 `three@` 與 `getContext('webgl`。 第 5 項的頁面量測等 `html[data-scene]` 出現再跑，canvas 裡的內容量不到（`webgl-3d.md` §3）。
 
 ## §選定與落檔
 
@@ -266,7 +269,7 @@ user 提「評審 / 好不好看 / 打分」或你想主動質檢時，按 `refe
 | 三版要用 inline React + Babel | `references/react-setup.md`（**含 6 個 integrity hash，subagent 必讀**） |
 | 走 §評審 | `references/critique-guide.md` |
 | 設計裡要出現具名的第三方產品 / 品牌 | `references/brand-asset-protocol.md` |
-| 每一版（路徑都給，3D 是否使用由各版決定） | `references/webgl-3d.md`（理由關、載入方式與 **2 個 integrity hash**、退路、截圖；路徑每版都給，決定用 3D 的版本必讀） |
+| `design.three_d.use=true`（brainstorm §3D 題 user 選了用 3D），每一版都給 | `references/webgl-3d.md`（理由關、載入方式與 **2 個 integrity hash**、退路、截圖）＋ `references/webgl-3d-quality.md`（風格與參考、畫質底線、各風格起始值、分層驗收與評分） |
 | 設計含後台 / 表格 / 儀表板 / 圖表（行銷頁、文件站不讀） | `references/app-screens.md` |
 | 某一版 Motion ≥4，或任何一版有動畫 / 過場（只有 hover 變色不算） | `references/motion.md`（只給那一版的 subagent） |
 | 設計含表單 / dialog / 自訂 Enter 送出 | `references/interaction-floor.md` |
@@ -295,5 +298,6 @@ user 提「評審 / 好不好看 / 打分」或你想主動質檢時，按 `refe
 | 「截圖存在就算看過」「這個溢出藏起來就好」 | 要真的開圖找毛病；藏溢出、縮字、刪內容是為過關而改，禁止（`frontend-test` §證據分級） |
 | 「三個 subagent 互相看一下」「開 Agent Teams 跑」 | 獨立 context 是產出價值本身；判準 2 不成立，subagent 平行即可、不問不開 |
 | 「user 說『不錯』就是選 A」「都不對就一直重跑」 | 禁文字 token NLP，一律走 `AskUserQuestion`；重跑上限 1 次，之後走選單改路徑 |
-| 「加個會轉的 3D 物件比較有質感」「3D 是 AI 常見的東西，避開比較安全」 | 兩個都錯：沒有內容的 3D 是裝飾；有內容的 3D（拿掉就講不清楚）可以是設計核心，理由成立就放手用。判準與退路見 `references/webgl-3d.md` §1 |
+| 「加個會轉的 3D 物件比較有質感」「user 沒選 3D，但這版用 3D 一定更好」 | 3D 只在 user 選了用 3D 時才做；選了以後，場景要承載內容（拿掉就講不清楚），理由成立就放手用。判準與退路見 `references/webgl-3d.md` §1 |
+| 「3D 畫得出來就好，畫質之後再調」「調一下曝光和飽和度就好看了」 | 先宣告風格與參考，照 `references/webgl-3d-quality.md` 分層看、評分；形體或光的問題用調色蓋，換個角度就露餡 |
 | 「reference 讀不到照摘要做」「截圖路徑寫進 spec」 | 摘要不是細則，`integrity` hash 自己生不出來；截圖驗完即刪，spec 記文字與 user 原話 |

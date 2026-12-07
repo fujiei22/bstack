@@ -131,6 +131,7 @@ state:
     map_status: <ok|remapped|absent|unknown|pending>
     direction_decided: <定案方向文字|null>   # size=大改 且走過三方向才有
     user_choice_quote: <user 選擇原話|null>  # 同上
+    three_d: {asked: <bool>, use: <bool>, existing: <bool>, model_source: <user|procedural|placeholder|null>, model_paths: [...], reference: <str|null>, reason: <str|null>}  # brainstorm §3D 題
   memory_loaded: <bool>       # 0a 是否讀過 memory
   plan_path: <docs/work/<branch-name>/plan.md | null>  # T3 write-plan 完寫入；T1 / T2 為 null
   parallel_groups: [...]      # T3 來自 plan、T2 來自 spec 施工清單 group 欄
