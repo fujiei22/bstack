@@ -1,5 +1,7 @@
 # 設計評審深度指南
 
+> 來源：改寫自 alchaincyf/huashu-design @a790f70（`references/critique-guide.md`，簡體中文原文轉繁中並刪改）。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+>
 > `design-direction` §評審 的詳細參考。提供評分標準、場景側重、常見問題清單。
 
 ---

@@ -1,5 +1,7 @@
 # React + Babel 原型規範
 
+> 來源：改寫自 alchaincyf/huashu-design @a790f70（`references/react-setup.md`，簡體中文原文轉繁中並刪改）。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
 用 HTML + React + Babel 做原型時必須遵守的技術規範。不遵守會炸。
 
 ## Pinned Script Tags（必須用這些版本）

@@ -1,5 +1,7 @@
 # Content Guidelines：反 AI slop、內容準則、Scale 規範
 
+> 來源：改寫自 alchaincyf/huashu-design @a790f70（`references/content-guidelines.md`，簡體中文原文轉繁中並刪改）；後來補的段落另在段首註明來源。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
 AI 設計裡最容易掉進去的陷阱。這是一份「不做什麼」的清單，比「做什麼」更重要——因為 AI slop 是**預設值**，你不主動避開就會發生。
 
 ## AI Slop 完整黑名單
@@ -64,6 +66,9 @@ AI 設計裡最容易掉進去的陷阱。這是一份「不做什麼」的清�
 - Fraunces（AI 發現這個之後就用濫了）
 - Space Grotesk（近期 AI 的最愛）
 
+**⚠️ 太常見，要給理由才能用**：
+- Instrument Serif、Cormorant（含 Cormorant Garamond）——AI 生成頁面的預設選擇，用了容易看起來像罐頭。不禁用，但要寫出為什麼非它不可（該區既有、user 或品牌指定）；沒有理由就換 `typography.md` §3「太常見名單」列的替代字型
+
 **✅ 用有特點的 display ＋ body 配對**。靈感方向：
 - 襯線 display ＋ 無襯線 body（editorial feel）
 - Mono display ＋ sans body（technical feel）
@@ -71,7 +76,7 @@ AI 設計裡最容易掉進去的陷阱。這是一份「不做什麼」的清�
 - Variable font 做 hero 的粗細動態
 
 字型資源：
-- Google Fonts 的冷門好選項（Instrument Serif、Cormorant、Bricolage Grotesque、JetBrains Mono）
+- Google Fonts 的冷門好選項（Gloock、Abril Fatface、Bricolage Grotesque、JetBrains Mono；挑新的先對 `typography.md` §3 兩份名單，別換一個熱門預設頂上去）
 - 開源字型站
 - **不要憑空發明字型名**
 
@@ -164,7 +169,7 @@ John Doe、Jane Smith、Acme Corp、王小明、某某科技——一看就是�
 ```markdown
 我的設計系統：
 - 色彩：#1A1A1A 主體 ＋ #F0EEE6 背景 ＋ #D97757 accent（來自你的品牌）
-- 字型：Instrument Serif 做 display ＋ Geist Sans 做 body
+- 字型：Gloock 做 display ＋ Figtree 做 body
 - 節奏：section title 用 full-bleed 彩色背景 ＋ 白字；一般 section 用白背景
 - 圖像：hero 用 full-bleed 照片，feature section 用 placeholder 等你提供
 - 最多用 2 種背景色，避免雜亂
@@ -194,7 +199,7 @@ user 確認後再動手。這個 check-in 能避免「做完一半才發現方�
 
 - 正文最小 **14px**（要對長輩友善就用 16px）
 - 行動端正文 **16px**（避免 iOS 自動縮放）
-- Hit target（可點擊元素）最小 **44×44px**
+- 點擊區（可點擊元素）：桌機（滑鼠）最小 **24×24px**；觸控指標或窄視口（≤820px）最小 **44×44px**（細則見 `interaction-floor.md` §1）
 - 行高 1.5-1.7（中文 1.7-1.8）
 
 ### 對比度

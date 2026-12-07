@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# 來源：改自 alchaincyf/huashu-design @a790f70（scripts/fetch_images.py），MIT，Copyright (c) 2026 alchaincyf (花叔 · 花生)
+# 授權全文見 repo 根目錄 THIRD_PARTY_NOTICES.md
 """
 從 Wikimedia Commons 抓真實圖片（公共領域／CC），供 `design-direction` 三方向流程取真圖用。
 
