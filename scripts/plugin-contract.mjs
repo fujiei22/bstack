@@ -950,6 +950,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 // P24b references 路由：design-direction/references/ 底下每個檔都在 §References 路由 出現、路由提到的檔都存在；
 //      design-language 對齊清單與 frontend-test 測試矩陣引用的細則檔都存在（跨 skill 用路徑讀，斷鏈不會報錯只會讀空）。
 // P24c 借用來源：任何 skill / agent 檔「來源：」那一行寫的 `owner/repo @sha`，都要在 THIRD_PARTY_NOTICES.md 有同一個 repo 與 commit。
+//      反向：NOTICES 出處表點名的 skills/ 底下程式檔（assets / scripts），檔頭要有同 repo 與 commit 的「來源：」（2026-12-07 補 huashu-design）。
 // P24d hand-off：visual_review 四值在 frontend-test 產、verify-done 抄、finish-branch PR 範本讀，三端一致。
 {
   const bad = [];
@@ -998,7 +999,25 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 
   const notices = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   if (!notices) bad.push('缺 THIRD_PARTY_NOTICES.md');
-  const srcFiles = [...skillDirs.map((s) => `skills/${s}/SKILL.md`), ...refDocs, ...agentFiles.map((f) => `agents/${f}`)];
+  // skill 附帶的程式（skills/<n>/assets、skills/<n>/scripts）也可能改自他人原始碼，檔頭「來源：」一起掃
+  const skillCode = [];
+  for (const n of skillDirs) for (const sub of ['assets', 'scripts']) {
+    const dir = join(REPO, 'skills', n, sub);
+    if (existsSync(dir)) for (const f of readdirSync(dir)) if (/\.(jsx?|mjs|py|ps1|sh)$/.test(f)) skillCode.push(`skills/${n}/${sub}/${f}`);
+  }
+  const srcFiles = [...skillDirs.map((s) => `skills/${s}/SKILL.md`), ...refDocs, ...agentFiles.map((f) => `agents/${f}`), ...skillCode];
+  // 反向：NOTICES 出處表點名的 skills/ 底下程式檔，檔頭必須有「來源：」寫同一個 repo 與 commit——
+  // 改自他人原始碼的程式，MIT 要求複本保留著作權聲明，檔頭被刪掉時上面的正向掃描不會紅（沒有來源行就沒得比）。
+  // 只管 skills/ 底下：repo 根 scripts/ 的量測腳本是參考門檻自寫、不是改自原始碼，不要求檔頭。
+  for (const row of notices.split(/\r?\n/).filter((l) => /^\| \[[\w.-]+\/[\w.-]+\]\(/.test(l))) {
+    const repo = row.match(/^\| \[([\w.-]+\/[\w.-]+)\]/)[1];
+    const sha = (row.split('|')[2].match(/`([0-9a-f]{7,40})`/) || [])[1];
+    for (const m of row.matchAll(/`(skills\/[\w./-]+\.(?:jsx?|mjs|py|ps1|sh))`/g)) {
+      if (!exists(m[1])) { bad.push(`THIRD_PARTY_NOTICES.md 列的 ${m[1]} 不存在`); continue; }
+      const head = rd(m[1]).split(/\r?\n/).slice(0, 15).find((l) => /來源：/.test(l) && l.includes(repo) && sha && l.includes(`@${sha}`));
+      if (!head) bad.push(`${m[1]} 檔頭（前 15 行）沒有「來源：${repo} @${sha}」`);
+    }
+  }
   let cited = 0;
   for (const p of srcFiles) {
     for (const line of rd(p).split(/\r?\n/).filter((l) => /來源：/.test(l))) {

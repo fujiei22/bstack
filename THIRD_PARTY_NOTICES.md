@@ -1,6 +1,6 @@
 # Third-party notices
 
-bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**（重新組織、取交集、刪去不適用的部分）。除 huashu-design 外，都沒有逐字翻譯，也沒有複製任何程式碼；huashu-design 借得比較深（含兩支程式），範圍見下方 §huashu-design 的借用範圍。每份借用的規則文件在檔頭註明來源 repo 與 commit（程式檔例外見 §huashu-design 的借用範圍）；本檔列出出處與授權，供追溯。
+bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**（重新組織、取交集、刪去不適用的部分）。除 huashu-design 外，都沒有逐字翻譯，也沒有複製任何程式碼；huashu-design 借得比較深（含兩支程式），範圍見下方 §huashu-design 的借用範圍。每份借用的檔案在檔頭註明來源 repo 與 commit；本檔列出出處與授權，供追溯。
 
 各專案的著作權屬原作者。下表的「commit」是改寫時讀取的版本。
 
@@ -25,9 +25,35 @@ bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**
 bstack 的設計流程（`design-direction` 整個 skill、`design-language` 的設計語言抽取）最早是從 huashu-design 精選整合而來，借用比上表其他來源深：
 
 - **規則文件**：上游是簡體中文，轉成繁體中文並刪改（刪去不適用的動畫影音、簡報產線、作者個人案例的人名），段落結構與不少例子沿用原文。上表列的檔在檔頭註明來源與 commit。
-- **程式**：`skills/design-direction/assets/design_canvas.jsx`（三版並排展示元件）與 `skills/design-direction/scripts/fetch_images.py`（從 Wikimedia Commons 取圖）以上游原始碼為基礎修改（註解轉繁中、調整用途說明與部分邏輯），不是自行重寫。這兩支程式沒有加檔頭註記，以本表為準。
+- **程式**：`skills/design-direction/assets/design_canvas.jsx`（三版並排展示元件）與 `skills/design-direction/scripts/fetch_images.py`（從 Wikimedia Commons 取圖）以上游原始碼為基礎修改（註解轉繁中、調整用途說明與部分邏輯），不是自行重寫。兩支程式的檔頭都註明來源、commit、MIT 與著作權行，並指向本檔的授權全文。
 - **授權**：上游自 2026-05-14 起改採 MIT（之前是個人使用授權）；bstack 讀取的 commit `a790f70`（2026-08-25）在改授權之後。
-- **補列**：整合時（2026-08）沒有放出處與授權聲明，本檔補上；著作權人見上表，MIT 授權全文見下方。
+- **補列**：整合時（2026-08）沒有放出處與授權聲明，本檔補上。
+
+huashu-design 的授權全文（照錄上游 `LICENSE` @a790f70）：
+
+```
+MIT License
+
+Copyright (c) 2026 alchaincyf (花叔 · 花生)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Apache-2.0 專案的修改說明
 
