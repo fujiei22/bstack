@@ -1102,6 +1102,9 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
         }
         const flagged = keys(r.fixed.filter((x) => x.maybe_unmeasured)), wantFlag = [...(c.fixed_maybe_unmeasured || [])].sort().join(' / ');
         if (flagged !== wantFlag) bad.push(`基準比對案例「${c.name}」修好但可能只是沒量到的附註不符：得到 [${flagged}]，期望 [${wantFlag}]`);
+        // 警告（例：基準是舊版 page-audit 量的）：案例沒列就必須沒有，列了就要逐條含指定字串
+        const warns = r.warnings || [], wantWarn = c.warnings || [];
+        if (warns.length !== wantWarn.length || !wantWarn.every((w, i) => String(warns[i]).includes(w))) bad.push(`基準比對案例「${c.name}」warnings 不符：得到 [${warns.join(' / ')}]，期望含 [${wantWarn.join(' / ')}]`);
       }
       const { spawnSync: runG } = await import('node:child_process');
       const { mkdtempSync, writeFileSync: wG, rmSync } = await import('node:fs');
@@ -1113,9 +1116,26 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
           wG(bf, JSON.stringify(c.baseline)); wG(cf, JSON.stringify(c.current));
           const rr = runG(process.execPath, [join(REPO, 'scripts/page-audit-baseline.mjs'), bf, cf], { encoding: 'utf8' });
           if (rr.status !== c.exit) bad.push(`page-audit-baseline.mjs 案例「${c.name}」應 exit ${c.exit}，得到 ${rr.status}（${(rr.stdout + rr.stderr).trim().slice(-80)}）`);
+          for (const w of c.warnings || []) if (!rr.stdout.includes(w)) bad.push(`page-audit-baseline.mjs 案例「${c.name}」的 CLI 輸出沒印警告「${w}」`);
         }
         const usage = runG(process.execPath, [join(REPO, 'scripts/page-audit-baseline.mjs'), join(dir, 'nope.json')], { encoding: 'utf8' });
         if (usage.status !== 2) bad.push(`page-audit-baseline.mjs 少給一個檔應 exit 2（用法錯），得到 ${usage.status}`);
+        // 從連結路徑執行（Windows junction / 其他平台 symlink 指向 scripts/）：Node 把 import.meta.url 解成實體路徑、argv[1] 留連結路徑，
+        // 進入判斷沒先 realpath 兩邊就對不上，main() 不跑、exit 0——基準比對會變成「沒有新 FAIL」
+        const { symlinkSync } = await import('node:fs');
+        const link = join(dir, 'linked-scripts');
+        let linked = false; try { symlinkSync(join(REPO, 'scripts'), link, 'junction'); linked = true; } catch (e) { bad.push(`建不了指向 scripts/ 的連結，無法驗連結路徑執行：${e.message}`); }
+        if (linked) {
+          const nf = cases.find((x) => x.exit === 1);
+          if (nf) {
+            const bf = join(dir, 'b.json'), cf = join(dir, 'c.json');
+            wG(bf, JSON.stringify(nf.baseline)); wG(cf, JSON.stringify(nf.current));
+            const rl = runG(process.execPath, [join(link, 'page-audit-baseline.mjs'), bf, cf], { encoding: 'utf8' });
+            if (rl.status !== 1 || !rl.stdout.includes('NEW')) bad.push(`從連結路徑執行 page-audit-baseline.mjs 案例「${nf.name}」應 exit 1 並列出 NEW，得到 exit ${rl.status}、輸出 ${rl.stdout.length} 字（CLI 沒跑等於回報沒有新 FAIL）`);
+          }
+          const ri = runG(process.execPath, [join(link, 'page-inventory-diff.mjs'), '--slug', 'abc'], { encoding: 'utf8' });
+          if (ri.status !== 0 || !/^abc-[0-9a-f]{8}\s*$/.test(ri.stdout)) bad.push(`從連結路徑執行 page-inventory-diff.mjs --slug abc 應印出 abc-<8 碼>，得到 exit ${ri.status}、輸出「${ri.stdout.trim()}」`);
+        }
       } finally { rmSync(dir, { recursive: true, force: true }); }
     } catch (e) { bad.push(`page-audit-baseline.mjs 載入或執行失敗：${e.message}`); }
     let caps = {};
@@ -1165,6 +1185,19 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   for (const k of ['new_fail:', 'existing_fail:', 'fixed:', 'baseline_created:', 'baseline_update_request:']) if (!ftState2.includes(k)) bad.push(`frontend-test §hand-off state 的 page_audit 缺 ${k}`);
   if (!/page_audit: \{[^}]*new_fail, existing_fail, fixed, baseline_created, baseline_update_request\}/.test(vdState)) bad.push('verify-done §hand-off state 的 page_audit 沒抄 new_fail / existing_fail / fixed / baseline_created / baseline_update_request');
   if (!/頁面量測 FAIL <n>（新 <n> \/ 既有 <n>/.test(fbMd)) bad.push('finish-branch PR 範本的頁面量測沒分新 / 既有');
+  // 派工前核對要含 working tree（沒 commit 的覆寫）與未追蹤的新檔，新增的要對 baseline_created 與量測版本（measured_at）
+  const ftBase = (ftAudit.match(/^\*\*既有問題的基準[\s\S]*?(?=^\*\*改版前記 base)/m) || [''])[0];
+  if (!ftBase.includes(`git diff --name-status <base> -- ${BASELINE_DIR}`) || ftBase.includes(`<base>...HEAD -- ${BASELINE_DIR}`)) bad.push(`frontend-test 派工前核對基準要用 git diff --name-status <base> -- ${BASELINE_DIR}（含 working tree；<base>...HEAD 抓不到沒 commit 的覆寫）`);
+  if (!ftBase.includes(`git ls-files --others --exclude-standard -- ${BASELINE_DIR}`)) bad.push('frontend-test 派工前核對沒查未追蹤的新基準檔（git diff 看不到 untracked）');
+  if (!/baseline_created[\s\S]*measured_at/.test(ftBase) || !/baseline_created: \[\{[^}]*\bmeasured_at\b/.test(ftState2))bad.push('frontend-test 新增的基準檔要對 baseline_created 清單與 measured_at（量的是不是還沒改過畫面的版本），hand-off 要有 measured_at');
+  // 建基準與 runner 同一種量法、視口寬高完全相同；maxPerCheck 有基準時一律蓋成 100000（專案 audit_config 自帶的也蓋掉）
+  if (!/browser_resize/.test(ftBase) || !/寬高完全相同/.test(ftBase) || !/寬高完全相同/.test(runnerAudit)) bad.push('建基準要寫明用和 runner 相同的量法（Playwright MCP＋browser_resize），比對要求寬高完全相同（frontend-test 與 runner 都要寫）');
+  for (const [doc, text] of [['runner §頁面量測', runnerAudit], ['frontend-test', ftMd], ['execute-plan', exMd]]) {
+    if (!text.includes('maxPerCheck: 100000')) bad.push(`${doc} 沒把有基準時的 maxPerCheck 寫成 100000`);
+    if (/maxPerCheck: 1000(?!0)/.test(text)) bad.push(`${doc} 還留著 maxPerCheck: 1000`);
+  }
+  if (!/蓋掉/.test(runnerAudit.split(/\r?\n/).find((l) => l.includes('maxPerCheck: 100000')) || '')) bad.push('runner §頁面量測 沒寫 maxPerCheck: 100000 會蓋掉 audit_config 自帶的值');
+  if (!/^ \* 回傳 \{[^}]*\bchecks\b/m.test(pa)) bad.push('page-audit.js 檔頭的回傳形狀沒列 checks（基準比對靠它判斷這次有沒有跑該項）');
   const notices2 = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   let cited2 = 0;
   for (const f of ['scripts/page-audit.js', 'scripts/page-inventory.js', 'scripts/page-inventory-diff.mjs']) {

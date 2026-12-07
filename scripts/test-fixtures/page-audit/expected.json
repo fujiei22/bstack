@@ -405,6 +405,7 @@
     {
       "name": "新 FAIL 要擋（基準沒有的 contrast-text）",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -452,6 +453,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -521,6 +523,7 @@
     {
       "name": "既有 FAIL 不擋，量到的數值變了 key 仍相同",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -568,6 +571,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -625,6 +629,7 @@
     {
       "name": "基準裡的問題修好了要回報",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -682,6 +687,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -741,6 +747,7 @@
     {
       "name": "同一個 key 比基準多一筆算新 FAIL（比次數）",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -788,6 +795,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -853,6 +861,7 @@
     {
       "name": "基準裡是 WARN、這次變 FAIL 算新 FAIL",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -900,6 +909,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -957,6 +967,7 @@
     {
       "name": "新的 WARN 不擋、也不列",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -992,6 +1003,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1047,6 +1059,7 @@
     {
       "name": "這次沒跑那一項，不能算修好",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1094,6 +1107,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1138,6 +1152,7 @@
     {
       "name": "這次被豁免，不能算修好",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1185,6 +1200,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1236,6 +1252,7 @@
     {
       "name": "修好的那一項這次有 skipped，要附註可能只是沒量到",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1283,6 +1300,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1336,6 +1354,7 @@
     {
       "name": "已知限制：選擇器變了，舊問題算成新 FAIL＋修好一筆（照擋，人決定要不要更新基準）",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1383,6 +1402,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1442,6 +1462,7 @@
     {
       "name": "FAIL 明細被 maxPerCheck 截斷，無法逐筆比對",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1489,6 +1510,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1542,6 +1564,7 @@
     {
       "name": "基準與這次的視口不同，不能比",
       "baseline": {
+        "version": 1,
         "viewport": {
           "width": 1280,
           "height": 720
@@ -1577,6 +1600,7 @@
         "skipped": []
       },
       "current": {
+        "version": 1,
         "viewport": {
           "width": 390,
           "height": 844
@@ -1612,6 +1636,312 @@
         "skipped": []
       },
       "error": "視口",
+      "exit": 2
+    },
+    {
+      "name": "視口差 1px 也不能比（要求寬高完全相同，不設容差）",
+      "baseline": {
+        "version": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "checks": [
+          "overflow-x",
+          "text-clipped",
+          "text-overlap",
+          "contrast-text",
+          "contrast-nontext",
+          "target-size",
+          "focus-visible",
+          "focus-unreachable",
+          "font-size",
+          "font-loaded",
+          "hidden-content",
+          "motion-reduce",
+          "img-broken",
+          "img-alt",
+          "img-size",
+          "name-missing",
+          "h1-count",
+          "meta-viewport",
+          "html-lang",
+          "anchor-broken",
+          "id-duplicate"
+        ],
+        "summary": {
+          "by_check": {}
+        },
+        "results": [],
+        "waived": [],
+        "skipped": []
+      },
+      "current": {
+        "version": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 719
+        },
+        "checks": [
+          "overflow-x",
+          "text-clipped",
+          "text-overlap",
+          "contrast-text",
+          "contrast-nontext",
+          "target-size",
+          "focus-visible",
+          "focus-unreachable",
+          "font-size",
+          "font-loaded",
+          "hidden-content",
+          "motion-reduce",
+          "img-broken",
+          "img-alt",
+          "img-size",
+          "name-missing",
+          "h1-count",
+          "meta-viewport",
+          "html-lang",
+          "anchor-broken",
+          "id-duplicate"
+        ],
+        "summary": {
+          "by_check": {}
+        },
+        "results": [],
+        "waived": [],
+        "skipped": []
+      },
+      "error": "視口",
+      "exit": 2
+    },
+    {
+      "name": "基準是舊版 page-audit 量的：照比、加警告請 user 決定是否重建",
+      "baseline": {
+        "version": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "checks": [
+          "overflow-x",
+          "text-clipped",
+          "text-overlap",
+          "contrast-text",
+          "contrast-nontext",
+          "target-size",
+          "focus-visible",
+          "focus-unreachable",
+          "font-size",
+          "font-loaded",
+          "hidden-content",
+          "motion-reduce",
+          "img-broken",
+          "img-alt",
+          "img-size",
+          "name-missing",
+          "h1-count",
+          "meta-viewport",
+          "html-lang",
+          "anchor-broken",
+          "id-duplicate"
+        ],
+        "summary": {
+          "by_check": {
+            "contrast-text": {
+              "FAIL": 1,
+              "WARN": 0
+            }
+          }
+        },
+        "results": [
+          {
+            "id": "contrast-text",
+            "level": "FAIL",
+            "target": "main > section:nth-of-type(2) > p.lead",
+            "measured": "3.10:1"
+          }
+        ],
+        "waived": [],
+        "skipped": []
+      },
+      "current": {
+        "version": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "checks": [
+          "overflow-x",
+          "text-clipped",
+          "text-overlap",
+          "contrast-text",
+          "contrast-nontext",
+          "target-size",
+          "focus-visible",
+          "focus-unreachable",
+          "font-size",
+          "font-loaded",
+          "hidden-content",
+          "motion-reduce",
+          "img-broken",
+          "img-alt",
+          "img-size",
+          "name-missing",
+          "h1-count",
+          "meta-viewport",
+          "html-lang",
+          "anchor-broken",
+          "id-duplicate"
+        ],
+        "summary": {
+          "by_check": {
+            "contrast-text": {
+              "FAIL": 1,
+              "WARN": 0
+            }
+          }
+        },
+        "results": [
+          {
+            "id": "contrast-text",
+            "level": "FAIL",
+            "target": "main > section:nth-of-type(2) > p.lead",
+            "measured": "3.10:1"
+          }
+        ],
+        "waived": [],
+        "skipped": []
+      },
+      "new": [],
+      "existing": [
+        "contrast-text | main > section:nth-of-type(2) > p.lead"
+      ],
+      "fixed": [],
+      "unchecked": [],
+      "warnings": [
+        "舊版"
+      ],
+      "exit": 0
+    },
+    {
+      "name": "這次的量測缺 checks，不能判斷修好還是沒跑，拒比",
+      "baseline": {
+        "version": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "checks": [
+          "overflow-x",
+          "text-clipped",
+          "text-overlap",
+          "contrast-text",
+          "contrast-nontext",
+          "target-size",
+          "focus-visible",
+          "focus-unreachable",
+          "font-size",
+          "font-loaded",
+          "hidden-content",
+          "motion-reduce",
+          "img-broken",
+          "img-alt",
+          "img-size",
+          "name-missing",
+          "h1-count",
+          "meta-viewport",
+          "html-lang",
+          "anchor-broken",
+          "id-duplicate"
+        ],
+        "summary": {
+          "by_check": {
+            "focus-visible": {
+              "FAIL": 1,
+              "WARN": 0
+            }
+          }
+        },
+        "results": [
+          {
+            "id": "focus-visible",
+            "level": "FAIL",
+            "target": "header > nav > a:nth-of-type(1)",
+            "measured": "沒有可見差異"
+          }
+        ],
+        "waived": [],
+        "skipped": []
+      },
+      "current": {
+        "version": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "summary": {
+          "by_check": {}
+        },
+        "results": [],
+        "waived": [],
+        "skipped": []
+      },
+      "error": "checks",
+      "exit": 2
+    },
+    {
+      "name": "基準缺 checks，拒比",
+      "baseline": {
+        "version": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "summary": {
+          "by_check": {}
+        },
+        "results": [],
+        "waived": [],
+        "skipped": []
+      },
+      "current": {
+        "version": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 720
+        },
+        "checks": [
+          "overflow-x",
+          "text-clipped",
+          "text-overlap",
+          "contrast-text",
+          "contrast-nontext",
+          "target-size",
+          "focus-visible",
+          "focus-unreachable",
+          "font-size",
+          "font-loaded",
+          "hidden-content",
+          "motion-reduce",
+          "img-broken",
+          "img-alt",
+          "img-size",
+          "name-missing",
+          "h1-count",
+          "meta-viewport",
+          "html-lang",
+          "anchor-broken",
+          "id-duplicate"
+        ],
+        "summary": {
+          "by_check": {}
+        },
+        "results": [],
+        "waived": [],
+        "skipped": []
+      },
+      "error": "checks",
       "exit": 2
     }
   ]

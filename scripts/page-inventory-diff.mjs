@@ -15,7 +15,7 @@
  *
  * 參考來源（自己寫，沒有複製任何程式碼；授權見 THIRD_PARTY_NOTICES.md）：Nutlope/hallmark @04977e1（sloplint --before / --kept）。
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -143,5 +143,13 @@ function main(argv) {
   return r.fail.length ? 1 : 0;
 }
 
-// 被 import 時不跑 CLI；Windows 上磁碟代號大小寫可能不同，比對前一律轉小寫
-if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) process.exitCode = main(process.argv.slice(2));
+/**
+ * 是否被直接執行（不是被 import）。兩邊都先 realpathSync.native 再比（同 gen-codex-agents.mjs、headless-reply.mjs）：
+ * 從 symlink / junction 路徑執行時 argv[1] 是連結路徑、import.meta.url 是實體路徑，直接比會對不上，CLI 不跑卻 exit 0；
+ * 也消掉磁碟代號大小寫與 8.3 短檔名差異。
+ */
+function isMainModule() {
+  const n = (p) => { try { return realpathSync.native(p).replace(/\\/g, '/').toLowerCase(); } catch { return resolve(p).replace(/\\/g, '/').toLowerCase(); } };
+  return !!process.argv[1] && n(process.argv[1]) === n(fileURLToPath(import.meta.url));
+}
+if (isMainModule()) process.exitCode = main(process.argv.slice(2));

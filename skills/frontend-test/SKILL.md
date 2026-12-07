@@ -51,7 +51,7 @@ Agent:
       inventory_script: <plugin 根>/scripts/page-inventory.js
       diff_script: <plugin 根>/scripts/page-inventory-diff.mjs
       baseline_script: <plugin 根>/scripts/page-audit-baseline.mjs
-      audit_config: <{allow: [{check, selector, reason}]}，沒有豁免就省略；有 audit_baseline_dir 時 runner 自己加 maxPerCheck: 1000>
+      audit_config: <{allow: [{check, selector, reason}]}，沒有豁免就省略；有 audit_baseline_dir 時 runner 一律設 maxPerCheck: 100000，這裡自帶的值也會被蓋掉>
       inventory_base_dir: <docs/work/<branch-name>/inventory/base/，沒有 base 就省略>
       audit_baseline_dir: <docs/reference/page-audit-baseline/，目錄不存在就省略>
 
@@ -182,8 +182,8 @@ PASS 只代表「矩陣裡的斷言過了」，不代表畫面沒問題。回報
 **既有問題的基準（page-audit）**：既有專案第一次量常是每頁 30–150 筆 FAIL（實測，多數是整站沒有焦點樣式），全擋會讓這次的改動被舊問題淹沒。做法：在 base 上量到的結果存成基準，之後只擋基準裡沒有的新 FAIL。
 
 1. **放哪**：專案的 `docs/reference/page-audit-baseline/<頁名>-<WxH>.json`，**入版控**——跨 branch 有效，下一次、下一個人都讀得到。頁名與功能清單 base 同一套（`--page-name`），檔名同為 `<頁名>-<WxH>.json`。內容就是 `page-audit.js` 在 base 上的原始回傳，原樣存，不手改。專案把 `docs/reference/` 列進 `.gitignore` → 照實告訴 user 基準進不了版控，不自己改 `.gitignore`。
-2. **何時建立**：與功能清單 base 同一刻（`execute-plan` 動第一個畫面檔之前，working tree 還是 base），本次會動到的每個既有頁 × 每個 viewport，**基準檔不存在才建**；量之前設 `window.__PAGE_AUDIT__ = { maxPerCheck: 1000 }`（明細被截斷的基準比對時會被拒）。錯過了照下面「改版前記 base」第 3 步用 git worktree 在 base commit 上量，**不准拿施工後的頁面建基準**——那會把這次造成的 FAIL 當成既有。全新頁面沒有基準，FAIL 全擋。新建的基準檔隨本 branch commit，`page_audit.baseline_created` 列出檔名與各幾筆既有 FAIL，PR body 照列。
-3. **何時更新**：**只有人明確要求才更新**（user 指名要更新哪幾頁的基準），原話記進 `page_audit.baseline_update_request`。更新時重量、先列出會移除 / 新增哪些條目給 user 看，確認後才寫。agent 為了過關自己覆寫、刪條目、刪檔、在施工後重建，都是 §證據分級「禁止為過關而改」。**派工前核對**：`git diff --name-status <base>...HEAD -- docs/reference/page-audit-baseline/` 有 `M` / `D` 而 `baseline_update_request` 是空的 → 停下、還原那幾個檔、回報 user。
+2. **何時建立**：與功能清單 base 同一刻（`execute-plan` 動第一個畫面檔之前，working tree 還是 base），本次會動到的每個既有頁 × 每個 viewport，**基準檔不存在才建**；**量法和 runner 相同**：Playwright MCP 先 `browser_resize` 到該 viewport 的寬高，設 `window.__PAGE_AUDIT__ = { maxPerCheck: 100000 }`（專案的豁免照帶；明細被截斷的基準比對時會被拒），再整檔注入 `page-audit.js`——比對要求基準與這次回傳的 viewport 寬高完全相同、不設容差，量法不同（例如不 resize、改用瀏覽器視窗大小）就對不上、拒比。錯過了照下面「改版前記 base」第 3 步用 git worktree 在 base commit 上量，**不准拿施工後的頁面建基準**——那會把這次造成的 FAIL 當成既有。全新頁面沒有基準，FAIL 全擋。新建的基準檔隨本 branch commit，`page_audit.baseline_created` 列出檔名、各幾筆既有 FAIL、`measured_at`（量的時候頁面所在的 commit：當下記就是 HEAD，用 git worktree 補記就是 base commit），PR body 照列。
+3. **何時更新**：**只有人明確要求才更新**（user 指名要更新哪幾頁的基準），原話記進 `page_audit.baseline_update_request`。更新時重量、先列出會移除 / 新增哪些條目給 user 看，確認後才寫。agent 為了過關自己覆寫、刪條目、刪檔、在施工後重建，都是 §證據分級「禁止為過關而改」。**派工前核對**（每次派 runner 前）：跑 `git diff --name-status <base> -- docs/reference/page-audit-baseline/`（base commit 對 working tree：沒 commit、沒 add 的覆寫也看得到）與 `git ls-files --others --exclude-standard -- docs/reference/page-audit-baseline/`（未追蹤的新檔 git diff 看不到）。下列任一就是違規 → 停下、還原那幾個檔（新增的刪掉）、回報 user：① `M` / `D` 而 `baseline_update_request` 是空的；② `A` 或未追蹤的新檔不在 `baseline_created` 清單裡；③ 在清單裡，但 `git diff --name-only <base> <measured_at>` 列得出畫面檔（量的是已經改過畫面的版本，等於建立晚於第一個畫面檔改動）。
 4. **比對**：runner 跑完 `audit` 用 `page-audit-baseline.mjs` 比（`frontend-e2e-runner` §頁面量測 第 6 步）。key ＝ 檢查項 id ＋ 選擇器（頁面與視口由檔名分開），**量到的數值不進 key**——對比從 3.1 變 2.4 仍是同一個舊問題；同一個 key 比次數，多出來的算新。只比 FAIL；基準裡是 WARN、這次變 FAIL 算新。
 5. **修好的怎麼回報**：基準裡有、這次沒有的列「已修好 <n> 筆」，提示「可以請人更新基準」；這次沒跑該項或被豁免的列「沒比」，不算修好；該項這次有 `skipped` 的，修好那筆附註「可能只是沒量到」。
 6. **已知限制**：選擇器變了（上層多包一層、前面插了同類兄弟讓 `nth-of-type` 變、清單筆數不同）→ 同一個舊問題會算成「新 FAIL ＋ 已修好一筆」，照擋；確認只是選擇器變了，由 user 決定要不要更新基準。基準記的是 `page-audit.js` 當時的判斷，腳本改版改了判準時舊基準可能對不上，同樣交 user 決定是否重建。
@@ -238,7 +238,7 @@ state:
       new_fail: <n>               # 基準裡沒有的 FAIL（擋）；沒有基準時等於 fail
       existing_fail: <n>          # 基準裡就有的 FAIL（不擋）
       fixed: <n>                  # 基準裡有、這次沒有；> 0 時提示可以請人更新基準
-      baseline_created: [<檔：既有 FAIL n 筆>]   # 本 branch 新建的基準檔
+      baseline_created: [{file, existing_fail, measured_at}]   # 本 branch 新建的基準檔；measured_at = 量的時候頁面所在的 commit
       baseline_update_request: <user 要求更新基準的原話 | null>   # 沒有這句就不准改既有基準
     inventory_diff:
       ran: <bool>

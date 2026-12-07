@@ -32,7 +32,7 @@ description: |
 
 ## §前端檔處理
 
-**動第一個畫面檔之前先記 base**（本 branch 只做一次）：會改到既有頁面時，在還沒動任何畫面檔的此刻起 preview，對每個會動到的頁、每個預定的 viewport 記功能清單與同條件截圖，存 `docs/work/<branch-name>/inventory/base/<頁名>-<WxH>.json`（截圖同名 `.png`；頁名的取法見下面那節，runner 用同一個名字找 base）。同一刻對同一批頁 × viewport 跑 `page-audit.js`（先設 `maxPerCheck: 1000`），`docs/reference/page-audit-baseline/<頁名>-<WxH>.json` **不存在才存成既有問題基準**、已存在的不准覆寫（更新只能由人明確要求）。做法、錯過時用 git worktree 補記、沒有可開的頁面時怎麼記，照 `frontend-test` §頁面量測與功能比對。全新頁面沒有 base 也沒有基準，跳過。
+**動第一個畫面檔之前先記 base**（本 branch 只做一次）：會改到既有頁面時，在還沒動任何畫面檔的此刻起 preview，對每個會動到的頁、每個預定的 viewport 記功能清單與同條件截圖，存 `docs/work/<branch-name>/inventory/base/<頁名>-<WxH>.json`（截圖同名 `.png`；頁名的取法見下面那節，runner 用同一個名字找 base）。同一刻對同一批頁 × viewport 跑 `page-audit.js`（量法同 runner：先 `browser_resize` 到該 viewport，設 `maxPerCheck: 100000`），`docs/reference/page-audit-baseline/<頁名>-<WxH>.json` **不存在才存成既有問題基準**、已存在的不准覆寫（更新只能由人明確要求）；新建的記進 `baseline_created`，`measured_at` 填當下的 HEAD。做法、錯過時用 git worktree 補記、沒有可開的頁面時怎麼記，照 `frontend-test` §頁面量測與功能比對。全新頁面沒有 base 也沒有基準，跳過。
 > 為什麼在這裡記：改完才想比對，原本的頁面已經不在 working tree 裡；這時記只要開一次 preview。
 
 **常規**：task 要動的前端檔**在** `codebase_impact.files` 裡 → §Task 推進規則 第 3 步之前載 `design-language`、寫完跑 `design-language §對齊檢查清單` 六項（元件與資料區塊狀態 / 斷點 / 表單 / dark mode / 動態效果與減少動態 / 互動與無障礙底線）。見 `dev-workflow` §跨流程 skill 載入。
