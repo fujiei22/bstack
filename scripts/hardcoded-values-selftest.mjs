@@ -10,6 +10,8 @@
  *   反面：token 檔、var() 後備值、<script> 內容、三種註解、currentColor / transparent / inherit、非畫面檔（文件 / 測試 / 純 API controller）、
  *         沒改到的舊行、錨點 href、issue 編號與 HTML 實體、選擇器裡的 #id、url(#id)、vh 後接 dvh 覆寫、@font-face、max-width: 100vw、
  *         vendor 壓縮檔、skill 定義目錄、不跨區拿別區 token 當建議
+ *   沒有 token 來源（N1–N5 / P1–P4）：沒地圖、沒 --tokens、檔內沒變數 → 只記錄、exit 3、提醒一輪一次；
+ *         有 token 來源（--tokens、地圖列檔、列了讀不到、給了空檔）與自己定義 :root 色盤的頁 → 照常處理、輸出不變
  * 做法：把 scripts/test-fixtures/hardcoded-values/ 的 base/ 與 head/ 依序 commit 進一個臨時 git repo，untracked/ 疊上去不 add，
  * 用四種模式（a..b、a...b、--diff、工作區）跑 CLI，結果與 expected.json 逐筆比對（不多不少）。
  */
@@ -454,6 +456,112 @@ try {
 
   const r8 = cli(['HEAD~1..HEAD'], repo);
   check('可讀輸出：每筆有 檔:行、為什麼、原文，結尾有判讀提醒', /src\/components\/Card\.vue:\d+ {2}\[/.test(r8.out) && r8.out.includes('為什麼：') && r8.out.includes('原文：') && r8.out.includes('命中不一定錯'), r8.out.slice(0, 400));
+
+  // ── 收假決定（2026-12-07）：專案完全沒有 token 來源時，命中只記錄、不擋 ──
+  // 定義（掃描器檔頭）：沒給 --tokens、地圖不存在或沒列任何 token 檔、命中所在的檔自己也沒定義色值 / 字型變數。
+  // 正面：只記錄的輪次 exit 3、JSON 帶 no_token_source / record_only / token_reminder、第一行標「沒有 token 來源、只記錄」、提醒一輪一次。
+  // 反面：有 token 來源（--tokens、地圖列了檔、地圖列了但讀不到、--tokens 給的檔抽不到 token）時輸出與離開碼不變；
+  //       沒有 token 來源但頁面自己在 :root 定義色盤，那頁的命中照常處理（exit 1）。
+  {
+    const nt = join(tmp, 'no-token');
+    mkdirSync(join(nt, 'src'), { recursive: true });
+    const gn = gitAt(nt);
+    gn('init', '-q');
+    writeFileSync(join(nt, 'src', 'a.css'), '.x { margin: 0; }\n');
+    writeFileSync(join(nt, 'src', 'tok.css'), ':root { --c-red: #ff0000; }\n');
+    writeFileSync(join(nt, 'src', 'empty-tok.css'), '/* 還沒有變數 */\n');
+    gn('add', '-A'); gn('commit', '-q', '-m', 'base');
+    // 沒有變數的樣式檔：兩筆命中（色值、字型）
+    writeFileSync(join(nt, 'src', 'plain.css'), '.a { color: #ff0000; font-family: "Brand", serif; }\n');
+    gn('add', '-A'); gn('commit', '-q', '-m', 'plain');
+    const REMIND = '可以建立 token 檔';
+    const count = (s, sub) => s.split(sub).length - 1;
+
+    const n1 = cli(['HEAD~1..HEAD', '--json'], nt);
+    const n1t = cli(['HEAD~1..HEAD'], nt);
+    const n1h = n1.json?.hits || [];
+    check('N1 沒有 token 來源（沒地圖、沒 --tokens、檔內沒變數）：exit 3、JSON no_token_source=true、record_only=2、每筆 record_only、ok=false、有 token_reminder',
+      n1.code === 3 && n1.json?.no_token_source === true && n1.json?.record_only === 2 && n1h.length === 2 && n1h.every((h) => h.record_only === true) && n1.json?.ok === false && (n1.json?.token_reminder || '').includes(REMIND),
+      `code=${n1.code} ${JSON.stringify({ nts: n1.json?.no_token_source, ro: n1.json?.record_only, hits: n1h.length, rem: n1.json?.token_reminder })}`);
+    check('N1 可讀輸出：exit 3、第一行標「沒有 token 來源、只記錄」、提醒整輪只出現一次（不是每筆一次）、沒有「照常處理」的判讀句',
+      n1t.code === 3 && /沒有 token 來源、只記錄/.test(n1t.out.split('\n')[0]) && count(n1t.out, REMIND) === 1 && !n1t.out.includes('命中不一定錯'),
+      `code=${n1t.code} 提醒 ${count(n1t.out, REMIND)} 次\n     ${n1t.out.slice(0, 300)}`);
+
+    // N2 混合：同一輪另有一頁自己在 :root 定義了色盤 → 那頁的寫死值照常處理（exit 1），只記錄的兩筆逐筆標出
+    writeFileSync(join(nt, 'src', 'page.html'), '<style>\n:root { --c-brand: #112233; }\n.b { color: #445566; }\n</style>\n<p class="b">x</p>\n');
+    writeFileSync(join(nt, 'src', 'plain2.css'), '.c { color: #00ff00; }\n');
+    gn('add', '-A'); gn('commit', '-q', '-m', 'mixed');
+    const n2 = cli(['HEAD~1..HEAD', '--json'], nt);
+    const n2t = cli(['HEAD~1..HEAD'], nt);
+    const n2h = n2.json?.hits || [];
+    const pageHit = n2h.find((h) => h.file === 'src/page.html');
+    check('N2 沒有 token 來源、但 page.html 自己定義了 :root 變數：那頁的 #445566 照常處理（沒有 record_only）、:root 定義不報；plain2.css 只記錄；exit 1',
+      n2.code === 1 && n2h.length === 2 && pageHit?.value === '#445566' && !('record_only' in (pageHit || {})) && n2.json?.record_only === 1 && n2.json?.no_token_source === true,
+      `code=${n2.code} ${JSON.stringify(n2h.map((h) => [h.file, h.value, h.record_only]))}`);
+    check('N2 可讀輸出：只記錄的那筆標「・只記錄」、照常處理的不標；提醒一次；照常處理的判讀句還在',
+      count(n2t.out, '・只記錄') === 1 && /src\/plain2\.css:1 {2}\[color-literal・只記錄\]/.test(n2t.out) && /src\/page\.html:3 {2}\[color-literal\]/.test(n2t.out) && count(n2t.out, REMIND) === 1 && n2t.out.includes('命中不一定錯'),
+      n2t.out.slice(0, 400));
+
+    // N3 地圖在、但每個區塊的 token 來源都是「—」：仍算沒有 token 來源
+    writeFileSync(join(tmp, 'map-no-token.md'), '# 設計語言區塊地圖\n\n| 區塊 | 檔案範圍 | 選擇器範圍 | token 來源 | dark 機制 | 框架 | CSS 方案 |\n|---|---|---|---|---|---|---|\n| 全站 | `src/**` | — | — | 無 | 無 | 純 CSS |\n');
+    const n3 = cli(['HEAD~2..HEAD~1', '--map', join(tmp, 'map-no-token.md'), '--json'], nt);
+    check('N3 地圖存在但沒列任何 token 檔：仍是沒有 token 來源、exit 3', n3.code === 3 && n3.json?.no_token_source === true && n3.json?.record_only === 2, `code=${n3.code} ${JSON.stringify({ nts: n3.json?.no_token_source, ro: n3.json?.record_only })}`);
+
+    // N4 沒有 token 來源、0 筆命中：exit 0（真的乾淨），提醒照樣出現一次
+    const n4 = cli(['--files', 'src/a.css'], nt);
+    const n4j = cli(['--files', 'src/a.css', '--json'], nt);
+    check('N4 沒有 token 來源、0 筆命中：exit 0、提醒照樣一次、JSON no_token_source=true record_only=0',
+      n4.code === 0 && count(n4.out, REMIND) === 1 && n4j.json?.no_token_source === true && n4j.json?.record_only === 0, `code=${n4.code} ${n4.out.slice(0, 200)}`);
+
+    // N5 只記錄的命中＋畫面檔讀不到：exit 3（有命中優先於沒掃完整），讀不到的檔照樣列出
+    const sha = gn('rev-parse', 'HEAD').trim();
+    writeFileSync(join(nt, 'src', 'plain3.css'), '.d { color: #0000ff; }\n');
+    gn('add', 'src/plain3.css');
+    gn('update-index', '--add', '--cacheinfo', `160000,${sha},src/sub.css`);
+    gn('commit', '-q', '-m', 'n5');
+    const n5 = cli(['HEAD~1..HEAD', '--json'], nt);
+    const n5t = cli(['HEAD~1..HEAD'], nt);
+    check('N5 只記錄的命中＋畫面檔讀不到：exit 3、unreadable_screen 列出 src/sub.css、可讀輸出不寫「exit 1」',
+      n5.code === 3 && (n5.json?.unreadable_screen || []).includes('src/sub.css') && n5.json?.record_only === 1 && /1 個畫面檔讀不到、沒掃/.test(n5t.out) && !n5t.out.includes('exit 1'),
+      `code=${n5.code} ${n5t.out.slice(0, 300)}`);
+
+    // 反面 P1–P3：有 token 來源 → 與原本相同。每例分兩條：行為不變（舊版也該綠）、新欄位的值（false / 0 / null）
+    /** 有 token 來源的輪次不能出現任何「只記錄」痕跡。 */
+    const unchanged = (label, args) => {
+      const j = cli([...args, '--json'], nt), t = cli(args, nt);
+      const hs = j.json?.hits || [];
+      check(`${label}：行為不變——exit 1、2 筆命中、命中物件沒有 record_only 欄、可讀輸出沒有「只記錄」與提醒、照常處理的判讀句還在`,
+        j.code === 1 && t.code === 1 && hs.length === 2 && hs.every((h) => !('record_only' in h)) && !t.out.includes('只記錄') && !t.out.includes(REMIND) && t.out.includes('命中不一定錯'),
+        `code=${j.code}/${t.code}\n     ${t.out.slice(0, 300)}`);
+      check(`${label}：新欄位 no_token_source=false、record_only=0、token_reminder=null`,
+        j.json?.no_token_source === false && j.json?.record_only === 0 && j.json?.token_reminder === null,
+        JSON.stringify({ nts: j.json?.no_token_source, ro: j.json?.record_only, rem: j.json?.token_reminder }));
+    };
+    unchanged('P1 有 --tokens', ['HEAD~3..HEAD~2', '--tokens', 'src/tok.css']);
+    writeFileSync(join(tmp, 'map-stale.md'), '# 設計語言區塊地圖\n\n| 區塊 | 檔案範圍 | 選擇器範圍 | token 來源 | dark 機制 | 框架 | CSS 方案 |\n|---|---|---|---|---|---|---|\n| 全站 | `src/**` | — | `src/gone.css` | 無 | 無 | 純 CSS |\n');
+    unchanged('P2 地圖列了 token 檔但讀不到（地圖過期，不算沒有）', ['HEAD~3..HEAD~2', '--map', join(tmp, 'map-stale.md')]);
+    unchanged('P3 --tokens 給的檔抽不到任何 token（給了就算有來源）', ['HEAD~3..HEAD~2', '--tokens', 'src/empty-tok.css']);
+  }
+
+  // 反面 P4：主 fixture（地圖列了 token 檔）——JSON 新欄位是 false / 0 / null、命中物件沒有 record_only、可讀輸出沒有只記錄與提醒
+  {
+    const p4 = cli(['HEAD~1..HEAD', '--json'], repo);
+    const p4t = cli(['HEAD~1..HEAD'], repo);
+    check('P4 主 fixture（有地圖 token）：行為不變——exit 1、命中沒有 record_only、可讀輸出沒有「只記錄」與提醒',
+      p4.code === 1 && p4t.code === 1 && (p4.json?.hits || []).every((h) => !('record_only' in h)) && !p4t.out.includes('只記錄') && !p4t.out.includes('可以建立 token 檔'),
+      `code=${p4.code}/${p4t.code}`);
+    check('P4 主 fixture：新欄位 no_token_source=false、record_only=0、token_reminder=null',
+      p4.json?.no_token_source === false && p4.json?.record_only === 0 && p4.json?.token_reminder === null,
+      JSON.stringify({ nts: p4.json?.no_token_source, ro: p4.json?.record_only, rem: p4.json?.token_reminder }));
+  }
+
+  // 離開碼優先序（純函式）：有要處理的命中 1 > 只記錄 3 > 讀不到 2 > 0
+  {
+    const ec = typeof M.exitCode === 'function' ? M.exitCode : null;
+    const cases = [[[1, 0, 0], 1], [[1, 5, 1], 1], [[0, 2, 0], 3], [[0, 2, 1], 3], [[0, 0, 1], 2], [[0, 0, 0], 0]];
+    const bad = ec ? cases.filter(([a, want]) => ec(...a) !== want).map(([a, want]) => `${a} 應 ${want} 得 ${ec(...a)}`) : ['沒有 exitCode 函式'];
+    check('exitCode：要處理的命中 1 > 只記錄 3 > 讀不到 2 > 乾淨 0（6 例）', bad.length === 0, bad.join('；'));
+  }
 
   // exit code 0 / 2
   const codes = [

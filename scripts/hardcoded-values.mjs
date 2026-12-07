@@ -19,6 +19,14 @@
  * 不拿別區的 token 當建議（design-language 禁止跨區頂替）；`--tokens <檔>` 另外指定的 token 檔對所有檔都適用。
  * 值剛好等於某個 token 的寫死值**照報**，建議欄寫「同值」：要防的正是 token 改了這裡沒跟著變。
  *
+ * 沒有 token 來源（只記錄、不擋）：同時符合下面三條的命中標 `record_only: true`——專案根本沒有 token 可換，擋了也改不成 token。
+ *   1. 沒給 --tokens
+ *   2. 設計地圖不存在，或地圖每個區塊的「token 來源」欄都沒列檔（列了但讀不到不算「沒有」：那是地圖過期，照常擋）
+ *   3. 命中所在的檔自己也沒定義色值 / 字型變數（`--x` / `$x` / `@x`，parseTokens 抽得到的那種）
+ *   1、2 是整個專案的事（summary.no_token_source），3 是逐檔的事：專案沒 token、但某頁自己在 :root 定義了色盤，那頁的命中照常擋。
+ *   不從檔名猜 token 檔：實測一個 Laravel 專案有 16 個檔名像 token 檔（_variables.scss、theme.less），全在第三方套件目錄。
+ *   這種輪次輸出會多一句「可以建立 token 檔」的提醒（一輪一次，不是每筆一次）；有 token 來源的專案輸出與離開碼完全不變。
+ *
  * 用法（在被施工的專案裡跑）：
  *   node <plugin 根>/scripts/hardcoded-values.mjs [<range>] [選項]
  *     <range> 省略     → HEAD 到工作區（含未追蹤檔）：execute-plan 改完、還沒 commit 時用
@@ -33,8 +41,10 @@
  *     --diff <檔|->    不跑 git，直接讀一份 unified diff（`-` = stdin）；只知道 hunk 裡的行，判斷註解 / script 的範圍以 hunk 為準
  *     --files <檔…>    不看 diff，整檔都當新增行（給 design-direction 三版 demo 這類不進版控的檔）；收到下一個 -- 選項為止
  *     --json           輸出 JSON
- * exit code：0 = 沒有命中；1 = 有命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、讀不到 design-language 清單、地圖或 diff 解析失敗）或沒掃完整（沒有命中、但有畫面檔讀不到內容）。
- *   有命中時一律 1，就算同時有畫面檔讀不到——讀不到的檔另外列在輸出（第一行與 unreadable_screen），呼叫端照命中處理並記進 hardcoded_values.unreadable_screen。
+ * exit code：0 = 沒有命中；1 = 有要處理的命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、讀不到 design-language 清單、地圖或 diff 解析失敗）或沒掃完整（沒有命中、但有畫面檔讀不到內容）；
+ *   3 = 有命中、但全部是「沒有 token 來源、只記錄」（不擋，但也不是乾淨：呼叫端照樣記下每筆，不能當 0）。
+ *   優先序 1 > 3 > 2 > 0：有要處理的命中一律 1；只有只記錄的命中是 3；兩種情況都可能同時有畫面檔讀不到——讀不到的檔另外列在輸出（第一行與 unreadable_screen），
+ *   呼叫端記進 hardcoded_values.unreadable_screen。
  * 判讀：命中不一定錯——每筆要改成 token，或附理由才能留（例「第三方元件要求的固定色」）；規則見呼叫它的 skill。
  *
  * 參考來源（只借檢查項目與思路，程式自行撰寫，沒有移植原始碼）：
@@ -240,6 +250,15 @@ export function parseTokens(text, file) {
     if (isJs) for (const m of line.matchAll(/(?:^|[\s{,])['"]?([\w-]+)['"]?\s*:\s*(['"`])([^'"`]+)\2/g)) push(m[1], m[1], m[3]);
   }
   return out;
+}
+
+/**
+ * 一個檔自己定義的色值 / 字型變數（--x / $x / @x），在它沒有任何外部 token 來源時當它的 token。
+ * 只用 CSS 的抽法（假檔名 .css），不抽 JS 物件屬性：否則 `style={{ color: '#c5221f' }}` 會被當成名叫 color 的 token。
+ * scanContent 拿來當建議、scanFiles 拿來判斷「這個檔是不是也沒有 token 來源」——兩處共用這一個，判斷才不會漂開。
+ */
+export function ownTokens(content) {
+  return parseTokens(content, 'own.css');
 }
 
 // ───────────────────────────── 色值解析與距離 ─────────────────────────────
@@ -575,9 +594,8 @@ export function scanContent(path, content, added, ctx) {
   };
   // 這個檔沒有任何 token 來源（地圖沒涵蓋、也沒給 --tokens）：檔內自己用 --x / $x / @x 定義的變數就是它的 token——
   // 不報這些定義，並拿來當建議。實測一個 Laravel 專案的獨立文件頁與後台 Blade 頁各自在 :root 定義整套色票，
-  // 照「token 檔以外定義變數」報會有 114 筆，全是該頁自己的 token。只抽 CSS 變數（假檔名 .css），不抽 JS 物件屬性：
-  // 否則 `style={{ color: '#c5221f' }}` 會被當成名叫 color 的 token，建議變成「同值」。
-  const own = ctx.tokens.length ? null : parseTokens(content, 'own.css');
+  // 照「token 檔以外定義變數」報會有 114 筆，全是該頁自己的 token。抽法見 ownTokens。
+  const own = ctx.tokens.length ? null : ownTokens(content);
   const tokens = own || ctx.tokens;
   const seen = new Set();
   const add = (li, col, kind, value, reason, suggest) => !seen.has(`${li}|${kind}|${value}`) && seen.add(`${li}|${kind}|${value}`) && hits.push({ file: path, line: li + 1, col: col + 1, kind, value, reason, suggest: suggest || null, text: rawLines[li].trim().slice(0, 160) });
@@ -821,7 +839,9 @@ export function excludeReason(p, content, opts) {
 
 /**
  * 掃一組 {path, content, added}：先用 excludeReason 剔除 skill 定義目錄、vendor、壓縮檔、--ignore、token 檔，再判畫面檔，最後套規則。
- * opts = {rules, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, siblings(path)→string[]}
+ * opts = {rules, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, siblings(path)→string[], noTokenSource}
+ * noTokenSource = 整個專案沒有 token 來源（檔頭「沒有 token 來源」第 1、2 條）：此時自己也沒定義變數的檔，命中加 `record_only: true`；
+ * 其餘情況命中物件與原本完全相同（不加這個欄位）。
  * 回 {hits, scanned[], skipped[]}。
  */
 export function scanFiles(items, opts) {
@@ -837,7 +857,10 @@ export function scanFiles(items, opts) {
     const region = map.regions.find((r) => r.globs.some((g) => g.test(p)));
     const tokens = [...extraTokens, ...(region ? region.tokenFiles.flatMap((f) => (opts.tokenFiles && opts.tokenFiles[f]) || []) : [])];
     scanned.push({ file: p, how: j.how, region: region ? region.name : null, tokens: tokens.length });
-    hits.push(...scanContent(p, it.content, it.added, { tokens, mapTypes: map.types }));
+    const found = scanContent(p, it.content, it.added, { tokens, mapTypes: map.types });
+    // 第 3 條：專案沒有 token 來源、這個檔也沒自己定義變數 → 只記錄
+    if (opts.noTokenSource && !tokens.length && !ownTokens(it.content).length) for (const h of found) h.record_only = true;
+    hits.push(...found);
   }
   return { hits, scanned, skipped };
 }
@@ -916,6 +939,8 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     extraTokens.push(...parseTokens(t, f));
   }
   const tokenPathList = [...map.regions.flatMap((r) => r.tokenFiles), ...o.tokens.map((f) => f.replace(/\\/g, '/').replace(/^\.\//, ''))];
+  // 沒有 token 來源（檔頭第 1、2 條）：沒給 --tokens、地圖不存在或沒有任何區塊列 token 檔。列了但讀不到不算（地圖過期，照常擋）
+  const noTokenSource = o.tokens.length === 0 && map.regions.every((r) => r.tokenFiles.length === 0);
 
   // 要掃的內容
   if (o.files) {
@@ -987,7 +1012,7 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
       for (const l of out.split(/\r?\n/)) { const m = l.match(/^(.*): linguist-(?:vendored|generated): (?:set|true)$/); if (m) vendored.add(m[1]); }
     } catch { /* 舊版 git 沒有 --stdin 時不略過，寧可多報 */ }
   }
-  const res = scanFiles(items, { rules, map, tokenFiles, extraTokens, ignore: o.ignore, tokenPathList, skillDir, siblings, vendored, explicit: !!o.files });
+  const res = scanFiles(items, { rules, map, tokenFiles, extraTokens, ignore: o.ignore, tokenPathList, skillDir, siblings, vendored, explicit: !!o.files, noTokenSource });
   // 讀不到內容的檔：先過與 scanFiles 同一組排除（vendor、--ignore 等不算數），剩下看名稱判得出是畫面檔的，才是「沒掃完整」
   const unreadableScreen = [];
   let unreadCount = 0;
@@ -1003,6 +1028,7 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
   const hashed = res.skipped.filter((x) => x.why === HASHED_WHY).map((x) => x.file);
   if (hashed.length) notes.push(`另有 ${hashed.length} 個檔名像打包產物、已略過：${hashed.slice(0, 5).join('、')}${hashed.length > 5 ? '…' : ''}（是手寫檔就用 --files 明列重掃）`);
   const allTokens = [...extraTokens, ...Object.values(tokenFiles).flat()];
+  const recordOnly = res.hits.filter((h) => h.record_only).length;
   const summary = {
     ok: res.hits.length === 0 && unreadableScreen.length === 0,
     hits: res.hits,
@@ -1011,24 +1037,46 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     tokens: { map: mapText != null ? mapRel : null, files: [...new Set(tokenPathList)], colors: allTokens.filter((t) => Array.isArray(t.rgba)).length, fonts: allTokens.filter((t) => t.font).length },
     notes,
     unreadable_screen: unreadableScreen,
+    // 沒有 token 來源：呼叫端靠這三欄分辨「只記錄」與「掃完乾淨」（ok 照樣是 false）
+    no_token_source: noTokenSource,
+    record_only: recordOnly,
+    token_reminder: noTokenSource ? TOKEN_REMINDER : null,
   };
-  // 離開碼優先序：有命中 = 1（讀不到的檔另外列在輸出裡）；沒有命中、但有畫面檔讀不到 = 2（沒掃完整）；都沒有 = 0
-  return { result: true, code: res.hits.length ? 1 : unreadableScreen.length ? 2 : 0, out: o.json ? JSON.stringify(summary, null, 2) : format(summary) };
+  return { result: true, code: exitCode(res.hits.length - recordOnly, recordOnly, unreadableScreen.length), out: o.json ? JSON.stringify(summary, null, 2) : format(summary) };
 }
 
-/** 給人看的輸出：一行摘要、每筆命中一段、最後一行判讀提醒。 */
+/** 沒有 token 來源時一輪提醒一次的那句（--json 的 token_reminder 與可讀輸出共用）。 */
+const TOKEN_REMINDER = '這個專案沒有 token 來源，命中只記錄、不擋。可以建立 token 檔（把重複出現的色值、字型收成變數），登記到設計地圖的「token 來源」欄，或用 --tokens 指定既有的 token 檔；之後的命中才有建議、也照常要處理。';
+
+/**
+ * 離開碼優先序：有要處理的命中 = 1；只有「沒有 token 來源、只記錄」的命中 = 3；沒有命中、但有畫面檔讀不到 = 2（沒掃完整）；都沒有 = 0。
+ * 3 排在 2 前面，理由同 1：有命中就照命中的方式交代，讀不到的檔另外列在輸出（unreadable_screen）。
+ */
+export function exitCode(blocking, recordOnly, unreadable) {
+  return blocking ? 1 : recordOnly ? 3 : unreadable ? 2 : 0;
+}
+
+/**
+ * 給人看的輸出：一行摘要、每筆命中一段、最後一行判讀提醒。
+ * 有 token 來源時（no_token_source=false）輸出與加入「只記錄」之前逐字相同；沒有時第一行標「沒有 token 來源、只記錄」、
+ * 加一句 token_reminder（一輪一次），只記錄與照常處理的命中混在一起時每筆只記錄的命中標「・只記錄」。
+ */
 function format(s) {
   const L = [];
-  const tk = s.tokens.files.length ? `token 檔 ${s.tokens.files.join('、')}（色值 ${s.tokens.colors} 個、字型 ${s.tokens.fonts} 個）` : '沒有 token 檔（沒地圖也沒給 --tokens），建議欄留空';
+  const ro = s.record_only || 0, blocking = s.hits.length - ro;
+  const tk = s.tokens.files.length ? `token 檔 ${s.tokens.files.join('、')}（色值 ${s.tokens.colors} 個、字型 ${s.tokens.fonts} 個）` : '沒有 token 來源（沒給 --tokens、設計地圖沒列 token 檔）';
+  const roTag = !ro ? '' : !blocking ? '（沒有 token 來源、只記錄，不擋）' : `（其中 ${ro} 筆沒有 token 來源、只記錄；${blocking} 筆在自己定義了變數的檔裡，照常處理）`;
   const unread = s.unreadable_screen.length
     ? `有 ${s.unreadable_screen.length} 個畫面檔讀不到、沒掃（${s.unreadable_screen.slice(0, 3).join('、')}${s.unreadable_screen.length > 3 ? '…' : ''}）`
     : '';
   L.push(unread && !s.hits.length
     ? `寫死值掃描：${unread}；${s.scanned.length ? `其餘掃了 ${s.scanned.length} 個畫面檔，0 筆命中` : '其餘沒有可掃的畫面檔'}`
     : s.scanned.length
-    ? `寫死值掃描：${s.hits.length} 筆命中；掃了 ${s.scanned.length} 個畫面檔的新增行${unread ? `；另${unread}` : ''}；${tk}`
+    ? `寫死值掃描：${s.hits.length} 筆命中${roTag}；掃了 ${s.scanned.length} 個畫面檔的新增行${unread ? `；另${unread}` : ''}；${tk}`
     : `寫死值掃描：沒有畫面檔（改動的 ${s.skipped.length} 個檔都不是畫面檔或被略過），0 筆命中`);
-  if (unread && s.hits.length) L.push('  注意：這輪仍以命中處理（exit 1）；讀不到的畫面檔要和命中一起寫進報告（hardcoded_values.unreadable_screen）');
+  if (unread && blocking) L.push('  注意：這輪仍以命中處理（exit 1）；讀不到的畫面檔要和命中一起寫進報告（hardcoded_values.unreadable_screen）');
+  else if (unread && ro) L.push('  注意：讀不到的畫面檔要和只記錄的命中一起寫進報告（exit 3；hardcoded_values.unreadable_screen）');
+  if (s.token_reminder) L.push(`  提醒：${s.token_reminder}`);
   if (s.hits.length) {
     // 命中多時先看分布：同一個值重複出現幾十次，通常是同一個決定（該補 token 或該區慣例），不是幾十個問題
     const byKind = {};
@@ -1038,12 +1086,14 @@ function format(s) {
   }
   for (const n of s.notes) L.push(`  注意：${n}`);
   for (const h of s.hits) {
-    L.push(`${h.file}:${h.line}  [${h.kind}]  ${h.value}`);
+    // 只記錄與照常處理混在一起時才逐筆標；全部只記錄時第一行已經講了
+    L.push(`${h.file}:${h.line}  [${h.kind}${h.record_only && blocking ? '・只記錄' : ''}]  ${h.value}`);
     L.push(`    為什麼：${h.reason}`);
     if (h.suggest) L.push(`    建議：${h.suggest}`);
     L.push(`    原文：${h.text}`);
   }
-  if (s.hits.length) L.push('判讀：命中不一定錯。每筆改成 token，或在施工紀錄 / verify 結果寫一句理由才能留（例：第三方元件指定色、該區刻意且一致的慣例）。');
+  if (blocking) L.push('判讀：命中不一定錯。每筆改成 token，或在施工紀錄 / verify 結果寫一句理由才能留（例：第三方元件指定色、該區刻意且一致的慣例）。');
+  if (ro) L.push(`判讀：${blocking ? `標「只記錄」的 ${ro} 筆` : '這輪的命中'}沒有 token 可換，不用改、也不擋；照樣寫進報告（hardcoded_values.record_only）。`);
   return L.join('\n');
 }
 
@@ -1051,7 +1101,8 @@ const USAGE = `node hardcoded-values.mjs [<range>] [--tokens <檔>]… [--map <�
 node hardcoded-values.mjs --diff <檔|-> [--tokens <檔>]… [--json]
 node hardcoded-values.mjs --files <檔>… [--tokens <檔>]… [--json]
   <range>：省略 = HEAD 到工作區；<base> = base 到工作區；<a>..<b> / <a>...<b> = commit 範圍
-exit：0 沒有命中、1 有命中（另有畫面檔讀不到時也是 1，讀不到的檔列在輸出裡）、2 用法錯誤 / 沒跑成 / 沒有命中但有畫面檔讀不到（沒掃完整）`;
+exit：0 沒有命中、1 有要處理的命中（另有畫面檔讀不到時也是 1，讀不到的檔列在輸出裡）、2 用法錯誤 / 沒跑成 / 沒有命中但有畫面檔讀不到（沒掃完整）、
+      3 有命中但全部是「沒有 token 來源、只記錄」（不擋，但不是乾淨）`;
 
 // 直接執行才跑 CLI；被 import（自測、契約 P26）時只匯出函式
 if (process.argv[1] && /hardcoded-values\.mjs$/.test(process.argv[1].replace(/\\/g, '/'))) {

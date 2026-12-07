@@ -221,7 +221,7 @@ npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>-390.png" "--vi
    ```bash
    node <plugin 根>/scripts/hardcoded-values.mjs --files docs/work/<branch>/design-demos/<版名1>.html docs/work/<branch>/design-demos/<版名2>.html docs/work/<branch>/design-demos/<版名3>.html --tokens <scope_evidence>   # precedent=false 沒有 token 檔，拿掉 --tokens
    ```
-   判讀看 `kind`：`precedent=true` 時，`color-var-def`（版內 `:root` 抄 token）建議欄要全是「同值」，不是同值＝發明了新顏色，退回改；`color-literal`（沒經過變數的色值）每筆都要退回改成 `var()`。`precedent=false` 時沒有 token 檔，版內 `:root` 的變數就是它的 token、不會報，只看 `color-literal`：顏色要集中定義在 `:root`、其餘都用 `var()`，選定後才寫得出配方。`transition: all`、`100vw`、vh 的命中照 §技術紅線 與 §使用契約 第 2 步改。修正與第 6 項共用 2 輪上限。
+   判讀看 `kind`：`precedent=true` 時，`color-var-def`（版內 `:root` 抄 token）建議欄要全是「同值」，不是同值＝發明了新顏色，退回改；`color-literal`（沒經過變數的色值）每筆都要退回改成 `var()`。`precedent=false` 時沒有 token 檔，版內 `:root` 的變數就是它的 token、不會報，只看 `color-literal`：顏色要集中定義在 `:root`、其餘都用 `var()`，選定後才寫得出配方。exit 3 或命中標「只記錄」（沒有 token 來源、該版也沒定義任何變數）在這裡**不放行**：只記錄是給既有專案的施工用的，三版是新寫的，沒有 `:root` 就是還沒把顏色集中定義，照樣退回改。`transition: all`、`100vw`、vh 的命中照 §技術紅線 與 §使用契約 第 2 步改。修正與第 6 項共用 2 輪上限。
 
 ## §選定與落檔
 

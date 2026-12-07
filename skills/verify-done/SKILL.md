@@ -119,10 +119,12 @@ frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state
 node <plugin 根>/scripts/hardcoded-values.mjs <base>   # <base> 取法同 §漏網複查 第 1 步；含未 commit 的改動與未追蹤檔
 ```
 
-- 只看畫面檔（`design-language` §畫面檔判斷）的**新增行**，既有的寫死值不算這次的帳；離開碼 0 = 沒有命中、1 = 有命中、2 = 沒跑成（不是 git repo、參數錯）或**沒掃完整**（沒有命中、但有畫面檔讀不到；第一行印「寫死值掃描：有 N 個畫面檔讀不到、沒掃」，例：子模組、型別改變）。有命中時一律是 1，就算同時有畫面檔讀不到（第一行另帶「另有 N 個畫面檔讀不到、沒掃」）；只有讀不到、沒有可掃的畫面檔時第一行寫「其餘沒有可掃的畫面檔」。
-- **命中不一定錯，附理由才能留**：每筆不是改成 token，就是在施工紀錄（T2 spec `## 施工紀錄`、T3 plan 該 task）寫一句理由——第三方元件要求、該區刻意且一致的慣例、token 缺口已列進配方 Known Gaps。沒改也沒理由的命中 → 走 §verify 失敗處置，不進 review。
+- 只看畫面檔（`design-language` §畫面檔判斷）的**新增行**，既有的寫死值不算這次的帳；離開碼 0 = 沒有命中、1 = 有要處理的命中、2 = 沒跑成（不是 git repo、參數錯）或**沒掃完整**（沒有命中、但有畫面檔讀不到；第一行印「寫死值掃描：有 N 個畫面檔讀不到、沒掃」，例：子模組、型別改變）、3 = 有命中但全部是**沒有 token 來源、只記錄**（見下）。優先序 1 > 3 > 2 > 0：有命中時就算同時有畫面檔讀不到也照命中的離開碼（第一行另帶「另有 N 個畫面檔讀不到、沒掃」）；只有讀不到、沒有可掃的畫面檔時第一行寫「其餘沒有可掃的畫面檔」。
+- **沒有 token 來源 → 只記錄、不擋**：三條同時成立——沒給 `--tokens`、設計地圖不存在或沒有任何區塊列 token 檔（列了但讀不到不算，那是地圖過期）、命中所在的檔自己也沒定義色值 / 字型變數。這時沒有 token 可換，擋了也改不成 token。腳本第一行標「沒有 token 來源、只記錄，不擋」、JSON 的 `no_token_source: true`、每筆 `record_only: true`，並印一次「可以建立 token 檔」的提醒（一輪一次）。處理：每筆**不用改、不用寫理由、不走 §verify 失敗處置**，但照樣記下（`hits` 是總數、`record_only` 是其中只記錄的筆數；**不得**記成 `hits: 0`），提醒抄一次進驗證報告。專案沒有 token、但某頁自己在 `:root` 定義了色盤時，那頁的命中不標只記錄、照下一條處理（同一輪混在一起時腳本 exit 1，只記錄的逐筆標「・只記錄」）。有 token 來源的專案完全不受影響。
+- **命中不一定錯，附理由才能留**（只記錄的除外）：每筆不是改成 token，就是在施工紀錄（T2 spec `## 施工紀錄`、T3 plan 該 task）寫一句理由——第三方元件要求、該區刻意且一致的慣例、token 缺口已列進配方 Known Gaps。沒改也沒理由的命中 → 走 §verify 失敗處置，不進 review。
 - 判讀細則（同值的 token 用途對不上、色階不同要先問、不為湊數字新增 token）見 `design-language` §對齊檢查清單 開頭那段，本檔不重寫。
-- 離開碼 1 而第一行另有「N 個畫面檔讀不到、沒掃」→ 命中照上面的流程處理，讀不到的檔名記進 `unreadable_screen`（finish-branch 抄進 PR body），不能因為已經有命中就略過。
+- 離開碼 1 或 3 而第一行另有「N 個畫面檔讀不到、沒掃」→ 命中照上面的流程處理，讀不到的檔名記進 `unreadable_screen`（finish-branch 抄進 PR body），不能因為已經有命中就略過。
+- 離開碼 3 → 記 `ran: true, no_token_source: true`、`hits` 與 `record_only` 照實記，不擋（理由見上，不是「掃完乾淨」）。
 - 離開碼 2 → 記 `ran: false` 與原因，讀不到的畫面檔記進 `unreadable_screen`（**不得**記成 `ran: true, hits: 0`），不擋（掃描是輔助，不是唯一防線；對齊檢查已逐項看過）。
 
 結果寫 `state.verify_results.hardcoded_values`，finish-branch 抄進 PR body。
@@ -136,7 +138,7 @@ state:
     build: pass | fail
     type_check: pass | fail
     e2e: pass | fail | skipped | smoke   # smoke = 文字節點豁免、主 agent 三步 smoke 代替整套
-    hardcoded_values: {ran: <bool>, hits: <n>, kept: [{at: <file:line>, value: <值>, reason: <一句>}], reason_if_not_ran: <一句 | null>, unreadable_screen: [<file>]}   # §寫死值掃描；unreadable_screen 是讀不到、沒掃的畫面檔（exit 1、2 都可能有，沒有寫 []）；hits 是命中總數，kept 是附理由留下的
+    hardcoded_values: {ran: <bool>, hits: <n>, kept: [{at: <file:line>, value: <值>, reason: <一句>}], reason_if_not_ran: <一句 | null>, unreadable_screen: [<file>], no_token_source: <bool>, record_only: <n>}   # §寫死值掃描；unreadable_screen 是讀不到、沒掃的畫面檔（exit 1、2、3 都可能有，沒有寫 []）；hits 是命中總數，kept 是附理由留下的；no_token_source / record_only 照腳本 JSON 同名欄位抄（沒有 token 來源、只記錄的筆數，不擋也不用理由）
     safety_facts:               # §安全依據；T1 為空
       - {fact: <一句>, level: L1 | L2 | L3 | L4 | L5 | unproven, evidence: <file:line / 指令 / 截圖路徑>}
   frontend_test:

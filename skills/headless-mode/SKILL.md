@@ -54,6 +54,7 @@ description: |
 | `review-plan/gate` | review-plan user gate | A / B | 無 critical → accept，留下的 major 數寫進 reason；有 critical → B；有路線級 finding 時改走 `review/route-level` |
 | `dispatch-parallel/mode` | 跑法 | A | 依判定實據選 subagent 平行或串行；**不列 Agent Teams** |
 | `design-language/confirm-map` | 首次偵測 / remapped 後的地圖確認 | A | 採 AI 判定的區塊與 exact values，記 `auto_decisions`；終止條件（重畫過仍落在所有區塊外）→ B |
+| `design-language/recipe-backfill` | 第一次畫地圖時問要不要替既有區塊補寫設計配方 | B | **記下不問**（本列例外：不留言、不結束本輪）：地圖寫「配方：未問（headless），<日期>」、不補寫；之後互動模式讀到這行補問一次。補不補是 user 的取捨，但不補寫不影響這次施工，不值得為它停一輪 |
 | `design-direction/pick` | 三方向讓 user 選 | B | 三版產出後留言列三方向 + 推薦；沒有人看過真實視覺就選是無效的 |
 | `receive-review/safe-fix` | 不危險類 auto-fix | A | 照舊自動修、一顆 commit；T3「先 diff 給 user 看」→ 不落 diff 檔，PR body 列 fix commit 的 sha |
 | `receive-review/danger-fix` | 危險類 / 多 reviewer 衝突 / reviewer fix 自己錯 | B | 留言 |

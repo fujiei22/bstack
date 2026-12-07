@@ -17,7 +17,7 @@
  *   P20 多資料庫結構   P21 方案草圖結構   P22 路線級退回結構（皆 2026-11-09 瘦身為只守結構）   P23 docs 站樣板包 <template>
  *   P24 設計規則文件：對齊清單項數多處一致、design-direction references 路由、借用來源與 THIRD_PARTY_NOTICES、visual_review 三端
  *   P25 瀏覽器檢查（只守結構）：page-audit 檢查項 id 清單四處一致、注入腳本形狀、功能清單比對 fixture 與小案例、base 檔名三處一致、page_audit / inventory_diff / ui_review hand-off、腳本參考來源
- *   P26 設計配方與寫死值掃描（只守結構）：掃描器 selftest、四處接線與 hardcoded_values hand-off、配方範本表頭 / 段落與失效檢查指令一致、§照設計稿施工 錨點、掃描器參考來源
+ *   P26 設計配方與寫死值掃描（只守結構）：掃描器 selftest、四處接線與 hardcoded_values hand-off（含 unreadable_screen / no_token_source / record_only）、配方範本表頭 / 段落與失效檢查指令一致、§照設計稿施工 錨點、掃描器參考來源
  *
  * **只守結構**（2026-11-09 user 定）：壞了會機械性出錯、可確定性判斷的才放進來——manifest / 版本 / 檔案存在 / 名稱與計數一致、
  * 產生器 --check、判定器 fixture、執行腳本驗輸出、表格固定欄位值、hand-off 欄位名與 enum、frontmatter 白 / 黑名單、跨檔 id 或 § 標題錨點存在、
@@ -1153,6 +1153,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 //      掃描器讀 design-language §畫面檔判斷 的清單，清單改了格式或判斷規則漂了，fixture 的「該報 / 不該報」會對不上。
 // P26b 接線：design-language §對齊檢查清單、design-direction §產出自檢、execute-plan §前端檔處理、verify-done §寫死值掃描 四處都寫得出腳本名；
 //      verify-done 產 verify_results.hardcoded_values、finish-branch PR 模板讀——兩端欄位名對不上，PR 就漏寫留下了哪些寫死值。
+//      沒有 token 來源的 no_token_source / record_only（2026-12-07）：腳本 JSON、verify-done hand-off、PR 模板三端同名。
 // P26c 配方格式：design-language §設計配方 範本的三行表頭（區塊 / token 來源 / 來由）與八個段落標題，和 §失效檢查 驗證指令 grep 的表頭字樣、
 //      design-direction 寫的配方路徑三處一致——表頭改字，驗證指令就靜默讀不到 token 來源（全部當成找不到、或全部跳過）。
 //      §照設計稿施工 錨點存在且 execute-plan 指得到。
@@ -1182,8 +1183,15 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   // 讀不到的畫面檔：verify-done 寫進 hardcoded_values.unreadable_screen、PR 模板抄出來——一端改名，PR 就漏寫哪些檔沒掃
   if (!/^\s+hardcoded_values: \{[^\n]*unreadable_screen: \[/m.test(section2(vdMd, /^## §hand-off state[^\n]*\n/m))) bad.push('verify-done hardcoded_values 缺 unreadable_screen 欄位');
   if (!fbMd.includes('`unreadable_screen`')) bad.push('finish-branch PR 模板沒抄 hardcoded_values.unreadable_screen');
+  // 沒有 token 來源、只記錄（2026-12-07 收假決定）：腳本 JSON 的 no_token_source / record_only → verify-done hand-off 同名欄位 → PR 模板抄 record_only。
+  // 一端改名，PR 就把只記錄的命中寫成 0，或把「沒 token 只記錄」誤寫成掃完乾淨
+  for (const f of ['no_token_source', 'record_only']) {
+    if (!new RegExp(`^\\s+hardcoded_values: \\{[^\\n]*\\b${f}: `, 'm').test(section2(vdMd, /^## §hand-off state[^\n]*\n/m))) bad.push(`verify-done hardcoded_values 缺 ${f} 欄位`);
+    if (!(exists(hv) && rd(hv).includes(`${f}:`))) bad.push(`${hv} 的 JSON 沒有 ${f}（verify-done 照同名欄位抄）`);
+  }
+  if (!fbMd.includes('`record_only`')) bad.push('finish-branch PR 模板沒抄 hardcoded_values.record_only');
   // verify-done 寫的「沒有畫面檔」那句要真的是腳本會印的字（第 3 批審查：文件寫一句、腳本印另一句，照文件判讀的人對不上）
-  for (const phrase of ['寫死值掃描：沒有畫面檔', '個畫面檔讀不到、沒掃']) {
+  for (const phrase of ['寫死值掃描：沒有畫面檔', '個畫面檔讀不到、沒掃', '沒有 token 來源、只記錄']) {
     if (!vdMd.includes(phrase) || !(exists(hv) && rd(hv).includes(phrase))) bad.push(`verify-done 與 hardcoded-values.mjs 要寫同一句「${phrase}」`);
   }
   // P26c
