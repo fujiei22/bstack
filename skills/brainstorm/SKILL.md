@@ -119,13 +119,16 @@ T0 / T1 / T2 / T3。Heuristic：
 
 ## §Phase 0c/0d 合併確認
 
-0b′ / 0c / 0d 判完後，**用一個 `AskUserQuestion` 一次確認**，不要問三次。headless 時 → A 類 `brainstorm/0cd-confirm` 採推薦、每題記 `auto_decisions`；第 3 題 `size=大改` → B 類 `brainstorm/0cd-design-size`（`headless-mode`）。
+0b′ / 0c / 0d 判完後，**用一個 `AskUserQuestion` 一次確認**，不要問三次。headless 時 → A 類 `brainstorm/0cd-confirm` 採推薦、每題記 `auto_decisions`；第 3 題 `size=大改` → B 類 `brainstorm/0cd-design-size`；3D 題見下方 §3D 題（`headless-mode`）。
 
 | 情境 | 問幾題 |
 |---|---|
-| `design.involved=false` | 2 題：Track、Tier |
+| `design.involved=false` | 2 題：Track、Tier（**不問 3D**） |
 | `design.involved=true` | 3 題：Track、Tier、UI 判定 |
-| 0d 拆 PR 提議成立 | 上兩列再加 1 題「跑法」（最多 4 題，仍是同一次呼叫） |
+| `design.involved=true` 且 3D 題觸發 | 上一列再加 1 題「3D」（見 §3D 題） |
+| 0d 拆 PR 提議成立 | 上面再加 1 題「跑法」 |
+
+一次呼叫最多 4 題。3D 題和「跑法」同時成立會變 5 題：前 4 題照常一次問，3D 題緊接著單獨再問一次，不要拿掉任何一題。
 
 **第 3 題（UI 判定）的選項**，題目描述必須同時顯示 `scope` / `scope_evidence` / `map_status` 三項，讓 user 看得到判斷依據。
 
@@ -149,6 +152,38 @@ T0 / T1 / T2 / T3。Heuristic：
 > **只前移「設計路徑」這一項**。`design-direction` §使用契約 第 2 步的四項對齊（受眾 / 核心訊息 / **輸出尺寸** / 內容來源）**留在 design-direction**——那四項在 Phase 0 根本問不出來。
 
 **`size=小改` 不問設計路徑**（沒有新視覺決策，問了是雜訊）。三者並列同一個選單，是讓 `Tier` 與 `design.size` 的錯位當場可見——「T1 ＋ 大改」或「T3 ＋ 小改」都是合法組合。
+
+### §3D 題（條件題）
+
+**先決條件**：0b′ 判出 `design.involved=true`。沒有畫面的改動不問 3D、也不准做 3D。
+
+**什麼時候出題**（任一條成立；`size` 小改大改都適用）：
+
+1. 需求裡提到 3D、立體、模型、WebGL、three.js 這類字眼，或附了模型檔（`.glb` / `.gltf` / `.obj` / `.fbx`）。
+2. 內容的主角本身是立體的：空間、建築、產品、地形，或資料本身有空間維度（座標、立體結構）。
+
+都不成立就不出題，`design.three_d` 寫 `{asked: false, use: false, model_source: null, reason: "<一句不出題的理由>"}`，spec 的「設計方向」段照抄這句，user 看 spec 時看得到。
+
+**選項**（模型來源攤平進來，理由同上面的設計路徑：`options` 沒有巢狀）：
+
+1. 不用 3D
+2. 用 3D，模型我提供
+3. 用 3D，用程式生成模型（幾何、地形、資料這類能用規則算出來的形體）
+4. 用 3D，先放誠實的 placeholder（標明「模型待補」，之後再換真模型）
+
+題目描述寫：觸發的是哪一條、3D 在這個需求裡能讓使用者多看到什麼（一句）、代價（多一個外部依賴、要做沒有 WebGL 時的退路、截圖與測試多幾張）。
+
+**推薦哪一個**：
+
+- 只因第 2 條觸發（需求沒提 3D）→ 推薦「不用 3D」，user 沒要求就不主動加。
+- 第 1 條觸發 → 推薦用 3D；附了模型檔推薦選項 2，主角能用規則算出來推薦選項 3，其他（真實產品、真實建築）推薦選項 4。**程式拼不出真實產品**，用方塊圓柱硬拼等於假圖（`design-direction` `references/content-guidelines.md`）。
+
+**選了之後**：
+
+- 「不用 3D」→ 本 task 全程不准用 three.js / WebGL 做場景，三版也一樣。
+- 用 3D → 寫 `design.three_d`，載入點：走三方向時 `design-direction` 把 3D 規範交給每一版；不走三方向（小改，或大改跳過三版）時，`design-language` 對齊檢查第 5 項照讀。
+
+**headless**：推薦「不用 3D」→ A 類，採推薦；推薦用 3D → B 類 `brainstorm/0cd-3d`（新增外部依賴與模型來源要人決定，見 `headless-mode`）。
 
 ## §spec 文件結構與落檔
 
@@ -182,6 +217,7 @@ T0 / T1 / T2 / T3。Heuristic：
 - 區塊（`scope`）：　依據（`scope_evidence`）：
 - 地圖狀態（`map_status`）：
 - `size`：小改 / 大改
+- 3D（`three_d`）：不用 / 用＋模型來源（user 提供 / 程式生成 / 誠實 placeholder）；沒出題時寫不出題的理由
 - 設計語言摘要：<六類值的重點；N/A 的類別要寫依據>
 - **以下 `size=大改` 走過三方向時才填**（小改留空並註明「小改，未走三方向」）：
   - `direction_decided`：<定案方向的文字描述>
@@ -260,6 +296,11 @@ state:
     map_status: <ok|remapped|absent|unknown|pending>
     direction_decided: <定案方向文字|null>   # size=大改 且走過三方向才有
     user_choice_quote: <user 選擇原話|null>  # 同上
+    three_d:                  # §3D 題
+      asked: <bool>
+      use: <bool>
+      model_source: <user|procedural|placeholder|null>
+      reason: <不出題的理由|null>
   memory_loaded: true
   current_phase: brainstorm-done
 ```
@@ -280,5 +321,6 @@ state:
 | 「spec 短到不用落檔 / 設計這麼簡單還要 spec」 | T1+ 都要落 docs/work/；spec 短也要、user approval 不可省（headless 時 spec gate 是 A 類，靠進度留言讓人喊停，見 `headless-mode`） |
 | 「純後端 task，0b′ 跳過」 | 0b′ 必跑；brainstorm 自己跑畫面檔判定腳本（不載 design-language），不命中就不載 |
 | 「副檔名不在清單，不是前端」 | 清單只是第 1 層；判定腳本還會看地圖學到的類型、第 3 層的樣板 / 樣式清單，其他類型看內容有沒有帶 class / style 的標籤 |
+| 「主角是立體的，直接做 3D 比較好看」「user 沒提，順手加個 3D」 | 3D 一律 user 選了才做：只因主角立體而出題時推薦不用；`three_d.use=false` 全程不准用 three.js / WebGL 做場景 |
 | 「T1 這麼小，不用問 UI 判定」 | 禁止用 Tier 推導 size；兩根尺各自判 |
 | 「T2 也寫個 plan.md 比較保險」 | rules.md §Tier 表：T2 的計畫就是施工清單，寫 plan.md 是走回舊 lane |

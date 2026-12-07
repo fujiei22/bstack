@@ -48,6 +48,7 @@ description: |
 | `brainstorm/route-sketch` | §方案草圖 選路線 | B | 留言列路線表（做法 / 使用者要做什麼 / 維護成本 / 風險）+ 推薦；路線是高成本決定，不自己選 |
 | `brainstorm/0cd-confirm` | 0c/0d 合併確認（Track / Tier / UI） | A | 採推薦；每題一筆 `auto_decisions` |
 | `brainstorm/0cd-design-size` | 合併確認第 3 題 `size=大改` | B | 三方向 vs 一版是設計決策 |
+| `brainstorm/0cd-3d` | 合併確認的 3D 題（`brainstorm` §3D 題） | A / B | 推薦「不用 3D」→ A，採推薦；推薦用 3D → B（新增外部依賴、模型從哪來要人決定） |
 | `branch/name` | guard 擋在主分支（`main / master / production / prod / release`） | A | `<type>/<short-desc>`，type 依 Track（Bug→fix、Dev→feat） |
 | `brainstorm/spec-gate` | spec gate | A | 選「spec 正確」；spec §待釐清 寫「headless 自動採用」子清單；接著留一則 `<!-- bstack-progress -->` 進度留言（spec 摘要 + 清單），**不等回覆、不結束本輪**，每個 issue 只發一次 |
 | `review/route-level` | review-plan / receive-review 抓到路線級 finding（**優先於** `review-plan/gate`、`receive-review/safe-fix`、`receive-review/danger-fix`） | B | 留言列路線級 finding 與「退回 §方案草圖 重選」推薦；不自己決定繼續或改向 |
