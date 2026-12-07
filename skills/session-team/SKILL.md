@@ -70,7 +70,7 @@ env -u CLAUDE_CODE_CHILD_SESSION wt.exe -w <主名>-team new-tab -d "<repo 絕�
 | 每個 worker 的成本 | 各自起一套 MCP server（本機實測是 mysql + playwright 各一）、各自載入全套 CLAUDE.md + skill | 實測（程序樹） |
 | 版本 | 原生 Windows 的 cross-session 訊息要 v2.1.234+；`notify_when_idle` 雙方都要 v2.1.236+ | 官方 cross-session-messaging |
 | 等它出現 | 起完約 10～20 秒：先在 `git worktree list` 看到 `<slug>`，再在 `ListAgents` 看到 `<主名>-<slug>`。沒看到隔 10 秒再查，**最多 3 次**（「禁迴圈輪詢」只對這一步例外）；3 次都沒有 → 請 user 切到該分頁看 | 實測（2026-10-15） |
-| 在別的 repo 起 | `-d` 指到該 repo 的絕對路徑即可，`-w` 的 worktree 建在那個 repo 底下；那個 repo 要先被信任過。開發 Claude Code plugin 本身時加 `--plugin-dir .` 載入 repo 內的 plugin | 實測（2026-10-15，從 PMIS 主 session 起 bstack worker） |
+| 在別的 repo 起 | `-d` 指到該 repo 的絕對路徑即可，`-w` 的 worktree 建在那個 repo 底下；那個 repo 要先被信任過。開發 Claude Code plugin 本身時加 `--plugin-dir .` 載入 repo 內的 plugin | 實測（2026-10-15，從另一個專案的主 session 起 bstack worker） |
 
 **permission mode 要同一類**：`default` / `auto` / `acceptEdits` / `dontAsk` 都算 **prompting** 類，`bypassPermissions` 是 **bypass** 類。接收端是 prompting → 只有發送端是 bypass 才扣住；接收端是 bypass → 只有發送端也是 bypass 才送達。扣住的訊息在互動終端跳核准框、5 分鐘沒人理就丟（官方 cross-session-messaging）。標頭 `from-mode="prompting"` 就是發送端自報的類別（屬性名官方查無、對應關係為推斷；實測 auto 模式送出的是 `prompting`）。**worker 禁開 `bypassPermissions`。**
 
