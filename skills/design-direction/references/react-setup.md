@@ -47,7 +47,7 @@ HTML 裡的載入方式：
 </script>
 ```
 
-**不要**用 `type="module"`——會和 Babel 衝突。
+**不要**用 `type="module"`——會和 Babel 衝突。這條指 Babel 的 script；three.js 的 import map 與 module script 照 `webgl-3d.md` §2，可以和 Babel 並存。
 
 ## 三條不可違反的規矩
 

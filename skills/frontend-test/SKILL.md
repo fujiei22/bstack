@@ -88,7 +88,7 @@ Agent:
 | 改 auth / login flow | 登入 e2e + 失敗訊息 + 登出 + protected route 擋 |
 | 改 i18n / 多語 | 切語言後排版不爛、文案出來 |
 | 改列表 / 表格 / 卡片 / 文字容器 | 只挑這次碰到的壓力軸（長字串、0 筆、10 倍數量、320 寬…；判準見 `references/interaction-floor.md` §5）各一個 case |
-| 改動畫 / 過場 / 捲動效果 | 起點、中途、終點各一張截圖；減少動態 runner 模擬不了（工具白名單沒有切換 media 的工具），報告列「減少動態手動驗證」待辦（步驟見 `references/motion.md` §7）；捲動驅動或大型媒體才加 mobile 快速捲動（判準見 `references/motion.md` §6） |
+| 改動畫 / 過場 / 捲動效果 | 起點、中途、終點各一張截圖；減少動態 runner 模擬不了（工具白名單沒有切換 media 的工具），報告列「減少動態手動驗證」待辦（步驟見 `references/motion.md` §7）；捲動驅動或大型媒體才加 mobile 快速捲動（判準見 `references/motion.md` §6）；含 3D 場景（three.js / WebGL）時另照 `references/webgl-3d.md` §7：用網址參數拍捲動進度或固定角度、退路與 `?motion=reduce`，拍場景等 `html[data-scene="ready"]`、驗退路等 `fallback`；頁面沒有這些參數時列手動驗證 |
 
 上表的 `audit` / `inventory` 是 runner 的兩種步驟，做法與判定見 §頁面量測與功能比對。上表 `references/` 指 design-direction 的 references 目錄：`<plugin 根>/skills/design-direction/references/`（plugin 根 = 本 skill 的 Base directory 往上兩層）。只在命中那一列時讀對應段。
 
