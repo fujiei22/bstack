@@ -397,7 +397,7 @@ node <plugin 根>/scripts/hardcoded-values.mjs <base>   # <base> = 本 branch �
 - [ ] **5 動態效果與減少動態**：這次新增或改動的動畫 / 過場，用的是該區既有的動畫 class 或時長 / 緩動 token 嗎？是 → 確認該區對它有 `prefers-reduced-motion: reduce` 的退路即可；否（新寫的）→ 位移與縮放只用 `transform` / `opacity`（顏色過渡可以）、時長與緩動照該區既有值（沒有就照 `motion.md` §3）、減少動態時停掉或直接顯示完成狀態、超過 5 秒的循環能暫停嗎？
 - [ ] **6 互動與無障礙底線**：這次新增或改動的可點元素、dialog、表單、自訂 Enter 送出、長字串容器，過了 `interaction-floor.md` 對應段（§1–§4）嗎？再對這次 diff 的新增行跑該檔 §6 的合併 grep（**本項是否 N/A 都要跑**），命中的逐條說明是「該區刻意且一致的慣例」還是要修。
 
-**細則在哪**（第 1、5、6 項；只在該項不是 N/A 時讀，讀對應那一段就好）：`<plugin 根>/skills/design-direction/references/` 底下的 `app-screens.md`（第 1 項，§2 狀態；改到表格 / 圖表且該區沒有慣例時加讀 §3 §5）、`motion.md`（第 5 項；改動含 3D 場景時加讀 `webgl-3d.md` 與 `webgl-3d-quality.md`，前提是 spec 的 `three_d.use=true`；`three_d.use=false` 卻新增了 three.js / WebGL 場景就是違規，退回）、`interaction-floor.md`（第 6 項）。plugin 根 = 本 skill 的 Base directory 往上兩層。
+**細則在哪**（第 1、5、6 項；只在該項不是 N/A 時讀，讀對應那一段就好）：`<plugin 根>/skills/design-direction/references/` 底下的 `app-screens.md`（第 1 項，§2 狀態；改到表格 / 圖表且該區沒有慣例時加讀 §3 §5）、`motion.md`（第 5 項）、`interaction-floor.md`（第 6 項）。plugin 根 = 本 skill 的 Base directory 往上兩層。
 
 **N/A 出口（六項通用）**：該區客觀上沒有這個維度時**標 N/A 並寫明依據**（檔名＋grep 結果），不算沒讀夠，例：`斷點：N/A（依據：docs/css/styles.css 全檔 @media 與 @container 皆零命中）`。第 5、6 項看的是**這次改動**而不是整區：
 - 第 5 項 N/A：這次 diff 的新增行沒有任何動畫或捲動觸發——CSS 過渡與動畫（`transition` `animation` `@keyframes`、Tailwind `animate-*`）、元件動畫（Vue `<Transition>`、framer-motion 的 `motion.` `whileHover` `whileInView`、GSAP / `ScrollTrigger`）、手寫逐格（`requestAnimationFrame`）、捲動觸發（`IntersectionObserver`、`scroll` 監聽、`onScroll` / `@scroll`）、自動播放（`autoplay`）。依據用這行，清單與上句一一對應：
