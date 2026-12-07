@@ -1,0 +1,77 @@
+{
+  "_說明": "scripts/screen-file-detect.mjs 的 fixture。tree/ 是虛構專案樹（路徑相對 tree/），檔名與內容都是自編的。放在 tests/ 底下，判定器對 bstack 自己判時會當測試檔排除。",
+  "types": [
+    ["index.blade.php", ".blade.php"],
+    ["user.profile.blade.php", ".blade.php"],
+    ["show.html.erb", ".html.erb"],
+    ["_base.pug", ".pug"],
+    ["jquery-3.2.1.js", ".js"],
+    [".env.example", ".example"],
+    [".gitignore", ""],
+    ["Makefile", ""]
+  ],
+  "kinds": [
+    ["index.blade.php", "tpl"], ["user.profile.blade.php", "tpl"], ["list.tpl.php", "tpl"],
+    ["billing.service.ts", "code"], ["user.controller.php", "code"], ["app.module.ts", "code"], ["types.d.ts", "code"],
+    ["jquery-3.2.1.js", "code"], ["contract-check.mjs", "code"], ["install-tool.ps1", "code"],
+    ["design-map.md", "doc"], ["i18n.json", "doc"],
+    ["_base.pug", "named"], ["_variable.sass", "named"], ["show.html.erb", "named"],
+    ["build.gradle", "other"], ["schema.graphql", "other"]
+  ],
+  "pattern": {
+    "pos": [
+      "<div class=\"card\">",
+      "$html .= '<li class=\"inventory\">';",
+      "return <span className={s.x}>{t}</span>;",
+      "<p style=\"color:red\">x</p>"
+    ],
+    "neg": [
+      "{{ $name }}",
+      "<link rel=\"stylesheet\" href=\"a.css\">",
+      "<!DOCTYPE html>",
+      "print(f\"{{x}}\")",
+      "protected $class = Foo::class;",
+      "const a: Array<string> = [];",
+      "/** @extends Factory<User> */",
+      "<div>",
+      "const html = 'class=\"x\"';",
+      "t('hello {{name}}')"
+    ]
+  },
+  "detect": [
+    { "path": "src/components/Card.vue", "verdict": "SCREEN", "how": "name", "why": "第 1 層" },
+    { "path": "skills/catalog/item.html", "verdict": "SCREEN", "how": "name", "why": "叫 skills 的產品目錄沒有 SKILL.md，不排除" },
+    { "path": "skills/demo-skill/assets/card.html", "verdict": "EXCLUDED", "why": "skill 定義目錄底下的工具範本" },
+    { "path": "resources/views/emails/notice.blade.php", "map": "docs/reference/design-map.md", "verdict": "SCREEN", "how": "name", "why": "第 2 層地圖類型" },
+    { "path": "resources/views/emails/notice.blade.php", "verdict": "SCREEN", "how": "name", "why": "沒有地圖時由樣板複合類型判到" },
+    { "path": "src/views/about.pug", "verdict": "SCREEN", "how": "name", "why": "樣式 / 樣板語言清單（冷啟動備援）" },
+    { "path": "public/img/logo.svg", "verdict": "NOT", "why": "圖片排除，即使內容有帶 class 的標籤" },
+    { "path": "yarn.lock", "verdict": "NOT", "why": "鎖檔" },
+    { "path": "Dockerfile", "verdict": "NOT", "why": "沒有副檔名 / File-type 硬規則" },
+    { "path": "tests/Feature/RenderTest.php", "verdict": "NOT", "why": "測試檔，帶 class 的標籤再多也不算" },
+    { "path": "README.md", "verdict": "NOT", "why": "文件不嗅探，範例 HTML 不算" },
+    { "path": "app/Helpers/PostRenderer.php", "verdict": "SCREEN", "how": "count", "why": "標籤跨行寫的 helper 只有 3 行，門檻 3 抓得到（門檻 5 時漏判）" },
+    { "path": "app/Helpers/TwoLineBadge.php", "verdict": "NOT", "why": "2 行，低於門檻" },
+    { "path": "app/Http/Controllers/OrderController.php", "verdict": "NOT", "why": "純後端 controller，$class = 不是標籤" },
+    { "path": "app/Helpers/EmptyHelper.php", "verdict": "SCREEN", "how": "count", "why": "空檔看同目錄同類型，PostRenderer 達標" },
+    { "path": "app/Http/Controllers/NewController.php", "verdict": "NOT", "why": "新檔看同類，OrderController 0 行" },
+    { "path": "app/Services/Billing/Invoice.php", "verdict": "NOT", "why": "新檔、同目錄沒有同類型的檔" },
+    { "path": "docs/demos/motion-demo.js", "verdict": "SCREEN", "how": "count", "why": "示範頁用 innerHTML 組畫面，3 行" },
+    { "path": "src/js/loading-overlay.js", "verdict": "NOT", "why": "已知限制：HTML 存在變數裡、只有 1 行，數行判不到" },
+    { "path": "src/js/page-transition.js", "verdict": "NOT", "why": "已知限制：2 行，低於門檻" },
+    { "path": "config/app.ini", "verdict": "NOT", "why": "其他類型、0 行" },
+    { "path": "docs/guide.mdx", "verdict": "SCREEN", "how": "count", "why": "其他類型命中 1 行就算" }
+  ],
+  "mapCheck": [
+    { "map": "docs/reference/design-map.md", "changed": ["resources/views/admin/users/index.blade.php", "app/Http/Controllers/OrderController.php"], "status": "ok", "stale": [],
+      "why": "檔案範圍含樣板目錄，改樣板不報第 2 條；非畫面檔不檢查；備註裡不存在的檔名不報第 1、5 條" },
+    { "map": "docs/reference/design-map.md", "changed": ["src/components/Card.vue"], "status": "stale", "stale": ["2 畫面檔不在任何區塊的檔案範圍 -> src/components/Card.vue"],
+      "why": "畫面檔真的落在所有區塊外，第 2 條照樣響" },
+    { "map": "maps/old-single-range.md", "changed": ["resources/views/admin/users/index.blade.php"], "status": "stale", "stale": ["2 畫面檔不在任何區塊的檔案範圍 -> resources/views/admin/users/index.blade.php"],
+      "why": "舊流程的檔案範圍只有樣式目錄，改樣板會觸發第 2 條（重現舊誤報，地圖要重畫）" },
+    { "map": "maps/no-type-section.md", "status": "stale", "stale": ["4 缺 本專案畫面檔類型 段"], "why": "舊地圖沒有類型段" },
+    { "map": "maps/missing-files.md", "status": "stale", "stale": ["1 token 來源不存在 -> public/theme/scss/_gone.scss", "5 類型依據檔不存在 -> resources/views/admin/gone.blade.php"],
+      "why": "token 來源欄與依據欄 → 左邊的檔不存在才報；→ 右邊不報" },
+    { "map": "maps/absent.md", "status": "absent", "stale": [], "why": "地圖不存在" }
+  ]
+}
