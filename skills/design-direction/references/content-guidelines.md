@@ -70,7 +70,7 @@ AI 設計裡最容易掉進去的陷阱。這是一份「不做什麼」的清�
 
 > 來源：Nutlope/hallmark @04977e1（`fonts.md` 的 Saturated 清單），繁中改寫。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
 
-- Instrument Serif、Cormorant（含 Cormorant Garamond）——AI 生成頁面的預設選擇，用了容易看起來像罐頭。不禁用，但要寫出為什麼非它不可（該區既有、user 或品牌指定）；沒有理由就換 `typography.md` §3「太常見名單」列的替代字型
+- Instrument Serif、Cormorant（含 Cormorant Garamond）、DM Serif Display——AI 生成頁面的預設選擇，用了容易看起來像罐頭。不禁用，但要寫出為什麼非它不可（該區既有、user 或品牌指定）；沒有理由就換 `typography.md` §3「太常見名單」列的替代字型
 
 **✅ 用有特點的 display ＋ body 配對**。靈感方向：
 - 襯線 display ＋ 無襯線 body（editorial feel）
