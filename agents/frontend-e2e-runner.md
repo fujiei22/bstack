@@ -123,17 +123,17 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 
 steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可讀性底線。
 
-1. 有 `audit_config` 或 `audit_baseline_dir` → 先 `browser_evaluate` `() => { window.__PAGE_AUDIT__ = <audit_config 的 JSON；有 audit_baseline_dir 時加 maxPerCheck: 1000> }`（基準比對要完整的 FAIL 明細，被截斷時比對腳本會拒比）
+1. 有 `audit_config` 或 `audit_baseline_dir` → 先 `browser_evaluate` `() => { window.__PAGE_AUDIT__ = <audit_config 的 JSON；有 audit_baseline_dir 時 maxPerCheck: 100000，audit_config 自帶的 maxPerCheck 也蓋掉> }`（基準比對要完整的 FAIL 明細，被截斷時比對腳本會拒比）
 2. `Read` `audit_script` 全文，**原封不動**當 `browser_evaluate` 的 `function` 參數（整檔就是一個沒有參數的 async 函式）。不准刪行、改門檻、改判斷——那是 frontend-test §證據分級 說的「改檢查器」
 3. 同一頁換視口：`browser_resize` 後 `browser_evaluate` `() => window.__pageAudit()`，不必重貼全文；換頁（navigate）後要重貼
 4. 回傳的 JSON 用 `Write` 存成 `output_dir/audit-<scenario 安全名>-<WxH>.json`（安全名見 §功能清單 第 1 步）
 5. 腳本跑完時頁面已捲到底再回頂端、等過 `document.fonts.ready` 與圖片——要拍全頁截圖就在這之後拍（`fullPage: true`），不必另外等固定秒數
-6. 有 `audit_baseline_dir` 且 `<audit_baseline_dir>/<頁名>-<WxH>.json` 存在（頁名取該列的 `page`）→ `Bash` 跑 `node <baseline_script> <基準.json> <第 4 步存的.json>`，輸出存 `output_dir/audit-baseline-<scenario 安全名>-<頁名>-<WxH>.txt`。基準檔不存在或該列沒有 `page` → 寫「無基準」，所有 FAIL 照擋。**你不寫、不改、不刪基準檔**：建立與更新由 frontend-test 處理，更新只能由人明確要求
+6. 有 `audit_baseline_dir` 且 `<audit_baseline_dir>/<頁名>-<WxH>.json` 存在（頁名取該列的 `page`）→ `Bash` 跑 `node <baseline_script> <基準.json> <第 4 步存的.json>`，輸出存 `output_dir/audit-baseline-<scenario 安全名>-<頁名>-<WxH>.txt`。比對要求基準與這次回傳的 viewport 寬高完全相同（不設容差），所以量之前一定先 `browser_resize` 到該列的 WxH（§跑單一 scenario 第 1 步）。基準檔不存在或該列沒有 `page` → 寫「無基準」，所有 FAIL 照擋。**你不寫、不改、不刪基準檔**：建立與更新由 frontend-test 處理，更新只能由人明確要求
 
 **判定**：
 
 - **沒有比對基準**：`results` 有任何 `FAIL` → 該 scenario FAIL，Failure detail 列前 5 筆的 `target` / `measured` / `threshold`
-- **有比對基準**，看第 6 步的 exit code：`1`（有新 FAIL）→ 該 scenario FAIL，Failure detail 列前 5 筆 `NEW` 行；`0` → 既有 FAIL 不改判定，Flaws 寫「既有 FAIL <n> 筆（基準裡就有，不擋）」加前 5 筆 target；`已修好` 的筆數寫進 report.md，附「可以請人更新基準」；`沒比`（這次沒跑該項或被豁免）照列、不算修好；`2`（視口不同、明細被截斷、檔案壞）→ 當作沒有基準，所有 FAIL 照擋，Failure detail 寫比對失敗的原因
+- **有比對基準**，看第 6 步的 exit code：`1`（有新 FAIL）→ 該 scenario FAIL，Failure detail 列前 5 筆 `NEW` 行；`0` → 既有 FAIL 不改判定，Flaws 寫「既有 FAIL <n> 筆（基準裡就有，不擋）」加前 5 筆 target；`已修好` 的筆數寫進 report.md，附「可以請人更新基準」；`沒比`（這次沒跑該項或被豁免）照列、不算修好；輸出開頭的 `WARN` 行（例：基準是舊版 page-audit 量的）照抄進 Flaws，請 user 決定是否重建基準，不改判定；`2`（視口寬高不完全相同、明細被截斷、缺 checks、檔案壞）→ 當作沒有基準，所有 FAIL 照擋，Failure detail 寫比對失敗的原因
 - `WARN` 寫進 Flaws，不改判定、不分新舊。`img-size` 腳本只回前 5 筆明細：Flaws 寫「img-size 共 <`summary.by_check` 的總數> 筆，前 5 筆：…」，不要寫成只有 5 筆
 - `waived` 每筆照抄進 Waivers（`{check, target, reason}`，筆數算進 frontend-test 的 5 筆上限）；`config_errors` 非空代表豁免寫錯、那幾筆沒生效，照列。`skipped` 是**沒量到**、不是通過，逐條寫進 report.md 與 Flaws（例「圖片背景上的字要目視」）。`summary.truncated` 為 true 時明細只列了前 `maxPerCheck` 筆（`img-size` 固定前 5 筆），數量以 `summary.by_check` 為準。
 

@@ -4,8 +4,10 @@
  *   node scripts/page-audit-baseline.mjs <基準.json> <這次的 audit.json> [--json]
  * 兩個檔都是 page-audit.js 的原始回傳（runner 存的 audit-*.json）；基準檔就是在 base 上量的那份原樣存下，
  * 放專案的 docs/reference/page-audit-baseline/<頁名>-<WxH>.json（入版控；頁名規則同功能清單 base）。
- * exit 0 = 沒有新 FAIL；1 = 有新 FAIL；2 = 用法或檔案錯誤，或無法可靠比對（視口不同、FAIL 明細被 maxPerCheck 截斷）
- * ——呼叫端遇 2 一律當作沒有基準，這次所有 FAIL 照擋。
+ * exit 0 = 沒有新 FAIL；1 = 有新 FAIL；2 = 用法或檔案錯誤，或無法可靠比對（視口寬高不完全相同、FAIL 明細被 maxPerCheck 截斷、
+ * 缺 checks）——呼叫端遇 2 一律當作沒有基準，這次所有 FAIL 照擋。
+ * 視口：要求 page-audit 回傳的 viewport 寬高與這次完全相同，不設容差；基準要用和 runner 相同的量法建
+ * （Playwright MCP 先 browser_resize 到檔名的 WxH 再量）。基準與這次的 page-audit version 不同時照比，但加警告請 user 決定是否重建。
  *
  * 比對規則：
  *   - 只比 FAIL：WARN 本來就不擋，不分新舊。基準裡是 WARN、這次同一處變 FAIL → 新 FAIL。
@@ -16,7 +18,7 @@
  * 已知限制：選擇器變了（上層多包一層、前面插了同類兄弟讓 nth-of-type 變、資料筆數不同）→ 同一個舊問題會被算成
  * 「新 FAIL ＋ 已修好一筆」，照擋；要不要更新基準由人決定，agent 不得自己更新。
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -33,23 +35,28 @@ const fails = (audit) => audit.results.filter((r) => r.level === 'FAIL').map(({ 
  */
 function assertComplete(audit, label) {
   if (!audit || !Array.isArray(audit.results) || !audit.summary || !audit.viewport) throw new Error(`${label}不是 page-audit.js 的回傳（缺 results / summary / viewport）`);
+  // checks 是「這次跑了哪些項」：缺了就分不出基準裡的 FAIL 是修好了還是根本沒跑
+  if (!Array.isArray(audit.checks)) throw new Error(`${label}缺 checks（這次跑了哪些檢查項），分不出修好還是沒跑，不能比`);
   for (const [id, n] of Object.entries(audit.summary.by_check || {})) {
     const listed = audit.results.filter((r) => r.id === id && r.level === 'FAIL').length;
-    if ((n.FAIL || 0) > listed) throw new Error(`${label}的 ${id} 有 ${n.FAIL} 筆 FAIL、明細只列 ${listed} 筆：明細被 maxPerCheck 截斷，無法逐筆比對。量測前設 window.__PAGE_AUDIT__ = { maxPerCheck: 1000 } 重量`);
+    if ((n.FAIL || 0) > listed) throw new Error(`${label}的 ${id} 有 ${n.FAIL} 筆 FAIL、明細只列 ${listed} 筆：明細被 maxPerCheck 截斷，無法逐筆比對。量測前設 window.__PAGE_AUDIT__ = { maxPerCheck: 100000 } 重量`);
   }
 }
 
 /**
- * 比對基準與這次的量測，回傳 { new, existing, fixed, unchecked }；每筆 { id, target, measured, note }，
- * fixed 另有 maybe_unmeasured（該項這次有 skipped）。純函式、不讀檔，給契約腳本直接呼叫。
- * 視口不同或明細被截斷時丟 Error。
+ * 比對基準與這次的量測，回傳 { new, existing, fixed, unchecked, warnings }；前四類每筆 { id, target, measured, note }，
+ * fixed 另有 maybe_unmeasured（該項這次有 skipped）；warnings 是不改判定、但要給 user 看的提醒（例：基準是舊版量的）。
+ * 純函式、不讀檔，給契約腳本直接呼叫。視口寬高不完全相同、明細被截斷、缺 checks 時丟 Error。
  */
 export function compareBaseline(baseline, current) {
   assertComplete(baseline, '基準');
   assertComplete(current, '這次的量測');
   const bv = baseline.viewport, cv = current.viewport;
-  if (bv.width !== cv.width || bv.height !== cv.height) throw new Error(`基準的視口 ${bv.width}x${bv.height} 與這次的 ${cv.width}x${cv.height} 不同，不能比（基準檔名的 <WxH> 要與這次相同）`);
-  const out = { new: [], existing: [], fixed: [], unchecked: [] };
+  // 寬高要完全相同、不設容差：差 1px 斷點與換行就可能不同，選擇器與 FAIL 跟著變
+  if (bv.width !== cv.width || bv.height !== cv.height) throw new Error(`基準的視口 ${bv.width}x${bv.height} 與這次的 ${cv.width}x${cv.height} 不同（要求寬高完全相同），不能比；基準要用和 runner 相同的量法（browser_resize 到檔名的 WxH）重建`);
+  const out = { new: [], existing: [], fixed: [], unchecked: [], warnings: [] };
+  // 腳本改版可能改了判準：照比（不改判定），但要人知道既有 / 新的分界可能不準
+  if (baseline.version !== current.version) out.warnings.push(`基準是舊版量的（page-audit 第 ${baseline.version} 版，這次第 ${current.version} 版），判準可能不同：請 user 決定是否重建基準`);
 
   // 這次的每筆 FAIL 先扣基準裡同 key 的額度：扣得到是既有，扣不到是新的
   const budget = bag(fails(baseline));
@@ -86,6 +93,7 @@ function main(argv) {
   try { r = compareBaseline(baseline, current); } catch (e) { console.error(`無法比對，這次的 FAIL 一律照擋：${e.message}`); return 2; }
   if (argv.includes('--json')) console.log(JSON.stringify(r, null, 2));
   else {
+    for (const w of r.warnings) console.log(`WARN  ${w}`);
     for (const [tag, list] of [['NEW ', r.new], ['既有', r.existing], ['修好', r.fixed], ['沒比', r.unchecked]]) {
       for (const x of list) console.log(`${tag}  ${x.id}  ${x.target}  ${x.measured ?? ''}  ${x.note}`);
     }
@@ -95,5 +103,13 @@ function main(argv) {
   return r.new.length ? 1 : 0;
 }
 
-// 被 import 時不跑 CLI；Windows 上磁碟代號大小寫可能不同，比對前一律轉小寫
-if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) process.exitCode = main(process.argv.slice(2));
+/**
+ * 是否被直接執行（不是被 import）。兩邊都先 realpathSync.native 再比（同 gen-codex-agents.mjs、headless-reply.mjs）：
+ * 從 symlink / junction 路徑執行時 argv[1] 是連結路徑、import.meta.url 是實體路徑，直接比會對不上，CLI 不跑卻 exit 0；
+ * 也消掉磁碟代號大小寫與 8.3 短檔名差異。
+ */
+function isMainModule() {
+  const n = (p) => { try { return realpathSync.native(p).replace(/\\/g, '/').toLowerCase(); } catch { return resolve(p).replace(/\\/g, '/').toLowerCase(); } };
+  return !!process.argv[1] && n(process.argv[1]) === n(fileURLToPath(import.meta.url));
+}
+if (isMainModule()) process.exitCode = main(process.argv.slice(2));

@@ -80,6 +80,9 @@ function sameHits(label, hits, want) {
 
   const g = M.globToRe('src/{pages,admin}/**/*.vue');
   check('globToRe：** 跨目錄、* 不跨目錄、{a,b} 選一', g.test('src/pages/a/b/c.vue') && g.test('src/admin/x.vue') && !g.test('src/other/x.vue') && !M.globToRe('src/*.css').test('src/a/b.css'));
+  // 地圖 glob 轉換只有一份：掃描器 re-export screen-file-detect 的 globToRe，不留自己的複本（兩份會各修各的，失效檢查與掃描對同一個地圖判得不一樣）
+  check('globToRe 只有一份：掃描器用的就是 screen-file-detect 匯出的那個函式，原始碼裡沒有自己的 function globToRe',
+    M.globToRe === SFD.globToRe && !/function\s+globToRe\b/.test(readFileSync(SCRIPT, 'utf8')));
 
   // 畫面檔判斷交給 screen-file-detect.judge：掃描器只做檔案存取的轉接，不留自己的清單、門檻與 pattern。
   // 守兩件事：轉接後判得和判定器一樣（逐檔比 verdict / how），以及掃描器原始碼裡沒有第二份規則（舊版從 design-language 讀清單的 loadScreenRules 已刪）
@@ -89,7 +92,7 @@ function sameHits(label, hits, want) {
 
   const R = tmpdir();
   const kinds = [['a.blade.php', true], ['list.tpl.php', true], ['b.service.ts', false], ['_base.pug', true], ['x.md', false], ['yarn.lock', false],
-    ['logo.svg', false], ['app.js.map', false], ['Dockerfile', false], ['a.spec.ts', false], ['src/__tests__/a.vue', true], ['tests/a.php', false],
+    ['logo.svg', false], ['app.js.map', false], ['Dockerfile', false], ['a.spec.ts', false], ['src/__tests__/a.vue', false], ['tests/a.php', false],
     ['.github/workflows/ci.yml', false], ['db/migrations/001.sql', false]];
   const noFs = { exists: () => false, isFile: () => false, read: () => '', list: () => [] };
   const kb = kinds.filter(([n, s]) => M.judgeScreen(n, { root: R }).screen !== s).map(([n, s]) => `${n} 應為 ${s}`);

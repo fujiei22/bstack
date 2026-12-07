@@ -55,7 +55,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, posix, relative, resolve } from 'node:path';
-import { judge, typeOf, parseMapTypes } from './screen-file-detect.mjs';
+import { judge, typeOf, parseMapTypes, globToRe } from './screen-file-detect.mjs';
 
 /** 檔名的「類型」段落（`a.blade.php` → ['blade', 'php']）；定義在 screen-file-detect 的 typeOf，這裡只拆成陣列。 */
 export function typeSegs(name) {
@@ -120,47 +120,8 @@ export function judgeScreen(path, { root = process.cwd(), mapTypes = null, conte
 /** 反引號裡的內容；沒有反引號就回整格（去空白）。 */
 const ticks = (cell) => { const m = [...cell.matchAll(/`([^`]+)`/g)].map((x) => x[1].trim()); return m.length ? m : [cell.trim()].filter((x) => x && x !== '—'); };
 
-/**
- * glob（`**`、`*`、`{a,b}`、`?`）轉成整段比對的 RegExp。大括號可巢狀、各段走同一套轉換（`{src/**,app/*.vue}`）；
- * 沒有收尾的 `{` 當一般字元（地圖是人寫的，打錯一個括號不能讓掃描卡死或整支掛掉）。
- */
-export function globToRe(glob) {
-  /** 一般字元跳脫成 RegExp 字面（含大括號，沒收尾的 { 才不會被當成量詞）。 */
-  const esc = (c) => c.replace(/[.+^$()|[\]\\{}]/g, '\\$&');
-  /** 找與 i 位置 `{` 配對的 `}`，順便記錄頂層逗號；沒有配對回 null。 */
-  const close = (g, i) => {
-    let depth = 0; const commas = [];
-    for (let k = i; k < g.length; k++) {
-      if (g[k] === '{') depth++;
-      else if (g[k] === '}') { depth--; if (depth === 0) return { end: k, commas }; }
-      else if (g[k] === ',' && depth === 1) commas.push(k);
-    }
-    return null;
-  };
-  /** 把一段 glob 轉成 RegExp 原始碼；大括號裡的每一段遞迴走同一套轉換。 */
-  const body = (g) => {
-    let s = '';
-    for (let i = 0; i < g.length; i++) {
-      const c = g[i];
-      if (c === '*' && g[i + 1] === '*') {
-        // `**/` 可以是零層目錄（`src/**/a.vue` 要比得到 `src/a.vue`）
-        if (g[i + 2] === '/') { s += '(?:.*/)?'; i += 2; } else { s += '.*'; i++; }
-      } else if (c === '*') s += '[^/]*';
-      else if (c === '?') s += '[^/]';
-      else if (c === '{') {
-        const m = close(g, i);
-        if (!m) { s += esc(c); continue; }
-        const cuts = [i, ...m.commas, m.end];
-        const parts = [];
-        for (let k = 0; k < cuts.length - 1; k++) parts.push(body(g.slice(cuts[k] + 1, cuts[k + 1])));
-        s += '(?:' + parts.join('|') + ')';
-        i = m.end;
-      } else s += esc(c);
-    }
-    return s;
-  };
-  return new RegExp('^' + body(glob) + '$');
-}
+/** 地圖區塊的「檔案範圍」glob 用 screen-file-detect 的同一份轉換（`**`、`*`、`?`、`{a,b}` 可巢狀；沒收尾的 `{` 照字面），re-export 給自測與呼叫端。 */
+export { globToRe };
 
 /**
  * 解析 design-map.md：區塊表（區塊 / 檔案範圍 globs / token 來源）與「本專案畫面檔類型」段。

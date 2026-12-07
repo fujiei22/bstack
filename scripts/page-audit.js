@@ -5,7 +5,7 @@
  *   1. 可選：browser_evaluate `() => { window.__PAGE_AUDIT__ = { allow: [...], maxPerCheck: 10 } }`
  *   2. Read 本檔全文，整段當 browser_evaluate 的 function 參數（本檔就是一個 async 箭頭函式）。
  *   3. 同一頁換視口不必重注入：browser_resize 後 browser_evaluate `() => window.__pageAudit()`。
- * 回傳 { version, url, viewport, summary, results[], waived[], skipped[], config_errors[] }；
+ * 回傳 { version, url, viewport, checks[], summary, results[], waived[], skipped[], config_errors[] }；checks 是這次實際跑的檢查項 id；
  * results 每筆 { id, level: FAIL|WARN, target, measured, threshold, fix_hint }；每項最多 maxPerCheck 筆，
  * img-size 固定只列前 5 筆（LIST_CAP），總數一律看 summary.by_check。
  * 跑完頁面停在頂端、已捲到底過一次、字型與圖片已等完——要拍全頁截圖就在這之後拍。

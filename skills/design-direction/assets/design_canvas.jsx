@@ -1,8 +1,9 @@
 /**
  * DesignCanvas — 變體並排網格版面
  *
- * 來源：改自 alchaincyf/huashu-design @a790f70（assets/design_canvas.jsx），MIT，Copyright (c) 2026 alchaincyf (花叔 · 花生)
- * 授權全文見 repo 根目錄 THIRD_PARTY_NOTICES.md
+ * SPDX-License-Identifier: MIT
+ * 來源：改自 alchaincyf/huashu-design @a790f70（assets/design_canvas.jsx），https://github.com/alchaincyf/huashu-design
+ * Copyright (c) 2026 alchaincyf (花叔 · 花生)
  *
  * 用於展示 2 個以上的靜態設計 variation 讓人對比選擇。
  * 每個 variation 有 label，可點擊放大。

@@ -16,7 +16,7 @@
 - 4 處觸發用引用（dev-workflow §跨流程 skill 載入 frontend-test 列、verify-done §UI / browser e2e、frontend-test §載入時機、流程圖 DesignQ label）寫「內建清單 ∪ 地圖類型 ∪ 嗅探」；前三處要含 `§畫面檔判斷` 字樣。
 - brainstorm §Phase 0b′ **不再重列**清單與 pattern，只寫跑腳本的指令。
 
-**契約 P11 守**：腳本 fixture（`tests/fixtures/screen-file-detect/`）全過；`LAYER1` 與 rules.md、四處觸發用引用逐值相等；`DOC` / `CODE` 等於 request-review §副檔名分流 的純文件列與程式碼列各去掉第 1 層；brainstorm 0b′、design-language、rules.md、verify-done 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 沒有重抄 pattern 與清單；`MAP_HEAD` 出現在判斷節、地圖格式範本、失效檢查。改規則 = 改腳本＋補 `cases.json`；第 1 層改了還要同步 rules.md 與四處觸發用引用。
+**契約 P11 守**：腳本 fixture（`tests/fixtures/screen-file-detect/`）全過；`LAYER1` 與 rules.md、四處觸發用引用逐值相等（文件端只在「內建」到第一個「∪」之間、或流程圖 label 換行之後抓副檔名，用通用 `\.[a-z0-9]+`，腳本多一個副檔名文件沒跟上也抓得到）；`DOC` / `CODE` 等於 request-review §副檔名分流 的純文件列與程式碼列各去掉第 1 層；brainstorm 0b′、design-language、rules.md、verify-done、execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 沒有重抄 pattern 與清單；`MAP_HEAD` 出現在判斷節、地圖格式範本、失效檢查。改規則 = 改腳本＋補 `cases.json`；第 1 層改了還要同步 rules.md 與四處觸發用引用。
 
 `.sass` 不進第 1 層：由第 2 層學到，或由第 3 層的樣式 / 樣板語言清單（冷啟動備援）判到。第 3 層「其他類型」原本「判不出來就算畫面檔」，2026-12-04 驗證前提不成立（16 個 repo 實測誤判多於命中）後改成看內容。程式碼門檻 2026-12-07 由 5 改 3：另一個判法「看程式有沒有把 HTML 寫進頁面」實測漏判更多、誤判也更多，沒有採用。另 `scripts/text-only-diff.mjs` 的 diff 檔名改成允許清單（只有 HTML 與 `.md` / `.txt`），由 P10a 守。
 

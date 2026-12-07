@@ -1,5 +1,5 @@
 {
-  "_說明": "scripts/screen-file-detect.mjs 的 fixture。tree/ 是虛構專案樹（路徑相對 tree/），檔名與內容都是自編的。放在 tests/ 底下，判定器對 bstack 自己判時會當測試檔排除。",
+  "_說明": "scripts/screen-file-detect.mjs 的 fixture。tree/ 是虛構專案樹（路徑相對 tree/），檔名與內容都是自編的。放在 tests/ 底下，判定器對 bstack 自己判時，測試目錄排除排在第 1 層之前，這些 .vue / .html / .scss 一律判 NOT（repoDetect 守）。",
   "types": [
     ["index.blade.php", ".blade.php"],
     ["user.profile.blade.php", ".blade.php"],
@@ -35,7 +35,9 @@
       "/** @extends Factory<User> */",
       "<div>",
       "const html = 'class=\"x\"';",
-      "t('hello {{name}}')"
+      "t('hello {{name}}')",
+      "<div data-class=\"x\">",
+      "<span data-style=\"color:red\">y</span>"
     ]
   },
   "detect": [
@@ -72,6 +74,38 @@
     { "map": "maps/no-type-section.md", "status": "stale", "stale": ["4 缺 本專案畫面檔類型 段"], "why": "舊地圖沒有類型段" },
     { "map": "maps/missing-files.md", "status": "stale", "stale": ["1 token 來源不存在 -> public/theme/scss/_gone.scss", "5 類型依據檔不存在 -> resources/views/admin/gone.blade.php"],
       "why": "token 來源欄與依據欄 → 左邊的檔不存在才報；→ 右邊不報" },
-    { "map": "maps/absent.md", "status": "absent", "stale": [], "why": "地圖不存在" }
+    { "map": "maps/absent.md", "status": "absent", "stale": [], "why": "地圖不存在" },
+    { "map": "maps/brace-range.md", "changed": ["resources/views/admin/users/index.blade.php", "public/theme/scss/_tokens.scss"], "status": "ok", "stale": [],
+      "why": "檔案範圍用大括號 glob 也比得到" },
+    { "map": "maps/bad-header.md", "changed": ["resources/views/admin/users/index.blade.php"], "status": "stale",
+      "stale": ["表頭 區塊表表頭認不出來（找不到「檔案範圍」與「token 來源」兩欄）"],
+      "why": "欄名寫錯時明說表頭認不出來，不靜默通過第 1 條、也不對每個改動檔誤報第 2 條" },
+    { "map": "maps/token-selector.md", "status": "ok", "stale": [], "why": "token 來源欄的 :root 不是路徑，不報第 1 條" }
+  ],
+  "repoDetect": [
+    { "path": "tests/fixtures/screen-file-detect/tree/src/components/Card.vue", "verdict": "NOT", "why": "bstack 自己的 fixture：測試目錄排除排在第 1 層之前" },
+    { "path": "tests/fixtures/screen-file-detect/tree/skills/catalog/item.html", "verdict": "NOT", "why": "bstack 自己的 fixture（.html）" },
+    { "path": "tests/fixtures/screen-file-detect/tree/public/theme/scss/_tokens.scss", "verdict": "NOT", "why": "bstack 自己的 fixture（.scss）" },
+    { "path": "docs/index.html", "verdict": "SCREEN", "how": "name", "why": "測試目錄外的 .html 照樣第 1 層" },
+    { "path": "scripts/screen-file-detect.mjs", "verdict": "NOT", "why": "判定器自己 0 行" }
+  ],
+  "globs": [
+    ["docs/**", "docs/a/b.html", true],
+    ["src/pages/**", "src/pagesx/a.vue", false],
+    ["**/x.css", "x.css", true],
+    ["src/**/a.vue", "src/a.vue", true],
+    ["src/**/*.{vue,ts}", "src/a/b.vue", true],
+    ["src/**/*.{vue,ts}", "src/b.ts", true],
+    ["src/**/*.{vue,ts}", "src/a/b.js", false],
+    ["{public/theme/**,resources/views/{admin,site}/**}", "resources/views/site/x.blade.php", true],
+    ["{public/theme/**,resources/views/{admin,site}/**}", "resources/views/mail/x.blade.php", false],
+    ["src/{a.vue", "src/{a.vue", true],
+    ["src/{a.vue", "src/a.vue", false]
+  ],
+  "cli": [
+    { "cwd": "repo", "args": ["--root", "tests/fixtures/screen-file-detect/tree", "tests/fixtures/screen-file-detect/tree/app/Helpers/PostRenderer.php"],
+      "expect": "SCREEN\tcount\tapp/Helpers/PostRenderer.php", "why": "有 --root 時相對路徑以 cwd 為準" },
+    { "cwd": "tree", "args": ["app/Helpers/PostRenderer.php"], "expect": "SCREEN\tcount\tapp/Helpers/PostRenderer.php",
+      "why": "沒有 --root 時照舊以 cwd（= 專案根）為準" }
   ]
 }

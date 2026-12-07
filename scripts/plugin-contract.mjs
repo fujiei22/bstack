@@ -488,10 +488,21 @@ const SFD = await import('./screen-file-detect.mjs');
 const section = (text, startRe) => { const m = text.match(startRe); if (!m) return ''; const rest = text.slice(m.index + m[0].length); const end = rest.search(/^#{2,3} /m); return end < 0 ? rest : rest.slice(0, end); };
 /** 只在下一個 `## ` 截斷（§畫面檔判斷 底下有 ### 第 N 層 小節，section() 會在第一個 ### 就停）。 */
 const section2 = (text, startRe) => { const m = text.match(startRe); if (!m) return ''; const rest = text.slice(m.index + m[0].length); const end = rest.search(/^## /m); return end < 0 ? rest : rest.slice(0, end); };
-const exts = (seg) => [...new Set((seg.match(/\.(css|scss|sass|less|tsx|jsx|vue|svelte|html)\b/g) || []))].sort().join(' ');
+/**
+ * 從一段文字抓出「第 1 層清單」那一小段的副檔名，去重排序後以空白串成一行。
+ * 不用固定的副檔名清單去抓：腳本 LAYER1 加了 .astro 而文件沒加時，固定清單根本看不到 .astro。
+ * 改用通用 \.[a-z0-9]+，但只在清單那一小段裡抓——「內建」到第一個「∪」之間；流程圖 label 沒有「內建」，取 \n 之後到字串結尾。
+ * 範圍外的 .blade.php、.pug、.mjs 是舉例與腳本名，不算清單。
+ */
+const exts = (seg) => {
+  const i = seg.indexOf('內建'), nl = seg.indexOf('\\n');
+  const end = i >= 0 ? seg.indexOf('∪', i) : -1;
+  const part = i >= 0 ? seg.slice(i, end < 0 ? seg.length : end) : nl >= 0 ? seg.slice(nl + 2).split("'")[0] : '';
+  return [...new Set((part.match(/\.[a-z0-9]+/gi) || []).map((e) => e.toLowerCase()))].sort().join(' ');
+};
 const dlMd = rd('skills/design-language/SKILL.md');
 const dlSec = section2(dlMd, /^## §畫面檔判斷[^\n]*\n/m);
-const L1 = exts(SFD.LAYER1.join(' '));
+const L1 = [...SFD.LAYER1].sort().join(' ');
 // 地圖格式節的範本在 fenced block 裡也有一行 `## 本專案畫面檔類型`，section2 會在那裡截斷——改切到下一節 §失效檢查 為止
 const dlFmt = (dlMd.match(/^## §`design-map\.md` 格式[\s\S]*?(?=^## §失效檢查)/m) || [''])[0];
 const dlStale = section2(dlMd, /^## §失效檢查[^\n]*\n/m);
@@ -517,7 +528,7 @@ const rrCode = minusL1(rrRow(/^\| 含任一程式碼副檔名.*$/m)), rrDoc = mi
 const sortJoin = (list) => [...list].sort().join(' ');
 // 呼叫端要指名腳本（改檔名而沒改呼叫端，brainstorm / design-language 就跑不到判定器）
 const SCRIPT = 'screen-file-detect.mjs';
-const callers = { 'brainstorm 0b′': bs0b, 'design-language §畫面檔判斷': dlSec, 'design-language §失效檢查': dlStale, 'rules.md §設計語言對齊': rulesDL, 'verify-done': vdMiss };
+const callers = { 'brainstorm 0b′': bs0b, 'execute-plan §前端檔處理': section(rd('skills/execute-plan/SKILL.md'), /^## §前端檔處理[^\n]*\n/m), 'design-language §畫面檔判斷': dlSec, 'design-language §失效檢查': dlStale, 'rules.md §設計語言對齊': rulesDL, 'verify-done': vdMiss };
 const callerBad = Object.entries(callers).filter(([, t]) => !t.includes(SCRIPT)).map(([k]) => k);
 // 判斷文字不得再抄一份機械規則：pattern 原字串、程式碼 / 樣式樣板語言清單整串（抄了就又是兩套規則，會漂）
 const copies = [SFD.CLASS_TAG.source, SFD.CODE.join(' '), SFD.NAMED.join(' '), SFD.TPL_INNER.join(' ')];
@@ -536,7 +547,7 @@ const p11 = {
 };
 check('P11 畫面檔判定腳本 scripts/screen-file-detect.mjs：fixture 全過（類型定義 / 分類 / pattern 正反樣本 / 門檻邊界 / 三層與排除 / 新檔看同類 / 失效檢查第 1、2、4、5 條）；' +
     '第 1 層 LAYER1 與 rules.md、觸發用 frontend-test / verify-done / dev-workflow / DesignQ 逐值相等、觸發用指回 §畫面檔判斷；DOC / CODE = request-review 各列 − 第 1 層；' +
-    'brainstorm 0b′ / design-language / rules.md / verify-done 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；地圖段標題 = 腳本 MAP_HEAD（判斷節 / 地圖格式 / 失效檢查）；brainstorm §Phase 0c / 0d 錨點存在',
+    'brainstorm 0b′ / design-language / rules.md / verify-done / execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；地圖段標題 = 腳本 MAP_HEAD（判斷節 / 地圖格式 / 失效檢查）；brainstorm §Phase 0c / 0d 錨點存在',
   Object.values(p11).every(Boolean),
   `${Object.entries(p11).filter(([, v]) => !v).map(([k]) => k).join(', ')} 不過；腳本 LAYER1=[${L1}] rules.md=[${exts(rulesDL)}] 觸發用不符=[${othersBad.join(' ')}] 沒指回 §畫面檔判斷=[${anchorBad.join(' ')}] ` +
     `沒指名腳本=[${callerBad.join(' ')}] 重抄規則=[${copyBad.join(' ')}] 程式碼=[${sortJoin(SFD.CODE)}] request-review 推得=[${rrCode}] 文件=[${sortJoin(SFD.DOC)}] request-review 推得=[${rrDoc}] ` +
@@ -911,7 +922,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 // P24b references 路由：design-direction/references/ 底下每個檔都在 §References 路由 出現、路由提到的檔都存在；
 //      design-language 對齊清單與 frontend-test 測試矩陣引用的細則檔都存在（跨 skill 用路徑讀，斷鏈不會報錯只會讀空）。
 // P24c 借用來源：任何 skill / agent 檔「來源：」那一行寫的 `owner/repo @sha`，都要在 THIRD_PARTY_NOTICES.md 有同一個 repo 與 commit。
-//      反向：NOTICES 出處表點名的 skills/ 底下程式檔（assets / scripts），檔頭要有同 repo 與 commit 的「來源：」（2026-12-07 補 huashu-design）。
+//      反向：NOTICES 出處表以完整路徑點名的 skills/ 底下檔案要有同 repo 與 commit 的「來源：」；程式檔前 15 行另要 SPDX、上游網址、MIT 的 Copyright 行（2026-12-07 補 huashu-design）。
 // P24d hand-off：visual_review 四值在 frontend-test 產、verify-done 抄、finish-branch PR 範本讀，三端一致。
 {
   const bad = [];
@@ -960,23 +971,40 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 
   const notices = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   if (!notices) bad.push('缺 THIRD_PARTY_NOTICES.md');
-  // skill 附帶的程式（skills/<n>/assets、skills/<n>/scripts）也可能改自他人原始碼，檔頭「來源：」一起掃
-  const skillCode = [];
-  for (const n of skillDirs) for (const sub of ['assets', 'scripts']) {
-    const dir = join(REPO, 'skills', n, sub);
-    if (existsSync(dir)) for (const f of readdirSync(dir)) if (/\.(jsx?|mjs|py|ps1|sh)$/.test(f)) skillCode.push(`skills/${n}/${sub}/${f}`);
-  }
+  // skill 附帶的程式（skills/<n>/ 底下遞迴，例 assets/、scripts/）也可能改自他人原始碼，檔頭「來源：」一起掃
+  const CODE_EXT = /\.(jsx?|mjs|cjs|tsx?|css|html|py|ps1|sh)$/;
+  /** 遞迴列出 rel 目錄底下的程式檔（相對 REPO、以 / 分隔）；跳過 node_modules 與點開頭的目錄或檔。 */
+  const walkCode = (rel) => readdirSync(join(REPO, rel), { withFileTypes: true }).flatMap((d) => {
+    if (d.name.startsWith('.') || d.name === 'node_modules') return [];
+    const p = `${rel}/${d.name}`;
+    return d.isDirectory() ? walkCode(p) : (CODE_EXT.test(d.name) ? [p] : []);
+  });
+  const skillCode = skillDirs.flatMap((n) => walkCode(`skills/${n}`));
   const srcFiles = [...skillDirs.map((s) => `skills/${s}/SKILL.md`), ...refDocs, ...agentFiles.map((f) => `agents/${f}`), ...skillCode];
-  // 反向：NOTICES 出處表點名的 skills/ 底下程式檔，檔頭必須有「來源：」寫同一個 repo 與 commit——
-  // 改自他人原始碼的程式，MIT 要求複本保留著作權聲明，檔頭被刪掉時上面的正向掃描不會紅（沒有來源行就沒得比）。
+  // 反向：NOTICES 出處表點名的 skills/ 底下檔案（寫完整路徑的才算），要找得到同 repo 與 commit 的「來源：」行——
+  // 正向掃描只比對「有寫的來源行」，來源行被刪掉不會紅。
+  // 程式檔另要在前 15 行自帶授權：`SPDX-License-Identifier: <該列授權>`、上游網址、MIT 列再加 Copyright ＋該列著作權人；
+  // 不能只指向 NOTICES：design_canvas.jsx 會被整檔 inline 進展示 HTML，檔外的指引在那裡讀不到。
   // 只管 skills/ 底下：repo 根 scripts/ 的量測腳本是參考門檻自寫、不是改自原始碼，不要求檔頭。
   for (const row of notices.split(/\r?\n/).filter((l) => /^\| \[[\w.-]+\/[\w.-]+\]\(/.test(l))) {
-    const repo = row.match(/^\| \[([\w.-]+\/[\w.-]+)\]/)[1];
-    const sha = (row.split('|')[2].match(/`([0-9a-f]{7,40})`/) || [])[1];
-    for (const m of row.matchAll(/`(skills\/[\w./-]+\.(?:jsx?|mjs|py|ps1|sh))`/g)) {
-      if (!exists(m[1])) { bad.push(`THIRD_PARTY_NOTICES.md 列的 ${m[1]} 不存在`); continue; }
-      const head = rd(m[1]).split(/\r?\n/).slice(0, 15).find((l) => /來源：/.test(l) && l.includes(repo) && sha && l.includes(`@${sha}`));
-      if (!head) bad.push(`${m[1]} 檔頭（前 15 行）沒有「來源：${repo} @${sha}」`);
+    const cols = row.split('|').map((c) => c.trim());
+    const repo = cols[1].match(/^\[([\w.-]+\/[\w.-]+)\]/)[1];
+    const sha = (cols[2].match(/`([0-9a-f]{7,40})`/) || [])[1];
+    const license = cols[3];
+    const holders = cols[4].split('、').map((h) => (h.match(/©\s*\d{4}\s+(.+)/) || [])[1]).filter(Boolean);
+    const files = [...new Set([...row.matchAll(/`(skills\/[\w./-]+\.(?:md|jsx?|mjs|cjs|tsx?|css|html|py|ps1|sh))`/g)].map((m) => m[1]))];
+    if (!sha) { bad.push(`THIRD_PARTY_NOTICES.md ${repo} 列的 commit 欄沒有 sha（反向檢查無從比對）`); continue; }
+    if (license === 'MIT' && !holders.length) bad.push(`THIRD_PARTY_NOTICES.md ${repo} 列是 MIT，著作權欄卻沒有「© 年份 著作權人」`);
+    for (const f of files) {
+      if (!exists(f)) { bad.push(`THIRD_PARTY_NOTICES.md 列的 ${f} 不存在`); continue; }
+      const lines = rd(f).split(/\r?\n/);
+      const isCode = CODE_EXT.test(f);
+      const scope = isCode ? lines.slice(0, 15) : lines;
+      if (!scope.some((l) => /來源：/.test(l) && l.includes(repo) && l.includes(`@${sha}`))) bad.push(`${f} ${isCode ? '檔頭（前 15 行）' : ''}沒有「來源：${repo} @${sha}」`);
+      if (!isCode) continue;
+      if (!scope.some((l) => l.includes(`SPDX-License-Identifier: ${license}`))) bad.push(`${f} 檔頭沒有 SPDX-License-Identifier: ${license}`);
+      if (!scope.some((l) => l.includes(`https://github.com/${repo}`))) bad.push(`${f} 檔頭沒有上游網址 https://github.com/${repo}`);
+      if (license === 'MIT') for (const h of holders) if (!scope.some((l) => /Copyright/.test(l) && l.includes(h))) bad.push(`${f} 檔頭沒有「Copyright … ${h}」`);
     }
   }
   let cited = 0;
@@ -1103,6 +1131,9 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
         }
         const flagged = keys(r.fixed.filter((x) => x.maybe_unmeasured)), wantFlag = [...(c.fixed_maybe_unmeasured || [])].sort().join(' / ');
         if (flagged !== wantFlag) bad.push(`基準比對案例「${c.name}」修好但可能只是沒量到的附註不符：得到 [${flagged}]，期望 [${wantFlag}]`);
+        // 警告（例：基準是舊版 page-audit 量的）：案例沒列就必須沒有，列了就要逐條含指定字串
+        const warns = r.warnings || [], wantWarn = c.warnings || [];
+        if (warns.length !== wantWarn.length || !wantWarn.every((w, i) => String(warns[i]).includes(w))) bad.push(`基準比對案例「${c.name}」warnings 不符：得到 [${warns.join(' / ')}]，期望含 [${wantWarn.join(' / ')}]`);
       }
       const { spawnSync: runG } = await import('node:child_process');
       const { mkdtempSync, writeFileSync: wG, rmSync } = await import('node:fs');
@@ -1114,9 +1145,26 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
           wG(bf, JSON.stringify(c.baseline)); wG(cf, JSON.stringify(c.current));
           const rr = runG(process.execPath, [join(REPO, 'scripts/page-audit-baseline.mjs'), bf, cf], { encoding: 'utf8' });
           if (rr.status !== c.exit) bad.push(`page-audit-baseline.mjs 案例「${c.name}」應 exit ${c.exit}，得到 ${rr.status}（${(rr.stdout + rr.stderr).trim().slice(-80)}）`);
+          for (const w of c.warnings || []) if (!rr.stdout.includes(w)) bad.push(`page-audit-baseline.mjs 案例「${c.name}」的 CLI 輸出沒印警告「${w}」`);
         }
         const usage = runG(process.execPath, [join(REPO, 'scripts/page-audit-baseline.mjs'), join(dir, 'nope.json')], { encoding: 'utf8' });
         if (usage.status !== 2) bad.push(`page-audit-baseline.mjs 少給一個檔應 exit 2（用法錯），得到 ${usage.status}`);
+        // 從連結路徑執行（Windows junction / 其他平台 symlink 指向 scripts/）：Node 把 import.meta.url 解成實體路徑、argv[1] 留連結路徑，
+        // 進入判斷沒先 realpath 兩邊就對不上，main() 不跑、exit 0——基準比對會變成「沒有新 FAIL」
+        const { symlinkSync } = await import('node:fs');
+        const link = join(dir, 'linked-scripts');
+        let linked = false; try { symlinkSync(join(REPO, 'scripts'), link, 'junction'); linked = true; } catch (e) { bad.push(`建不了指向 scripts/ 的連結，無法驗連結路徑執行：${e.message}`); }
+        if (linked) {
+          const nf = cases.find((x) => x.exit === 1);
+          if (nf) {
+            const bf = join(dir, 'b.json'), cf = join(dir, 'c.json');
+            wG(bf, JSON.stringify(nf.baseline)); wG(cf, JSON.stringify(nf.current));
+            const rl = runG(process.execPath, [join(link, 'page-audit-baseline.mjs'), bf, cf], { encoding: 'utf8' });
+            if (rl.status !== 1 || !rl.stdout.includes('NEW')) bad.push(`從連結路徑執行 page-audit-baseline.mjs 案例「${nf.name}」應 exit 1 並列出 NEW，得到 exit ${rl.status}、輸出 ${rl.stdout.length} 字（CLI 沒跑等於回報沒有新 FAIL）`);
+          }
+          const ri = runG(process.execPath, [join(link, 'page-inventory-diff.mjs'), '--slug', 'abc'], { encoding: 'utf8' });
+          if (ri.status !== 0 || !/^abc-[0-9a-f]{8}\s*$/.test(ri.stdout)) bad.push(`從連結路徑執行 page-inventory-diff.mjs --slug abc 應印出 abc-<8 碼>，得到 exit ${ri.status}、輸出「${ri.stdout.trim()}」`);
+        }
       } finally { rmSync(dir, { recursive: true, force: true }); }
     } catch (e) { bad.push(`page-audit-baseline.mjs 載入或執行失敗：${e.message}`); }
     let caps = {};
@@ -1166,6 +1214,19 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   for (const k of ['new_fail:', 'existing_fail:', 'fixed:', 'baseline_created:', 'baseline_update_request:']) if (!ftState2.includes(k)) bad.push(`frontend-test §hand-off state 的 page_audit 缺 ${k}`);
   if (!/page_audit: \{[^}]*new_fail, existing_fail, fixed, baseline_created, baseline_update_request\}/.test(vdState)) bad.push('verify-done §hand-off state 的 page_audit 沒抄 new_fail / existing_fail / fixed / baseline_created / baseline_update_request');
   if (!/頁面量測 FAIL <n>（新 <n> \/ 既有 <n>/.test(fbMd)) bad.push('finish-branch PR 範本的頁面量測沒分新 / 既有');
+  // 派工前核對要含 working tree（沒 commit 的覆寫）與未追蹤的新檔，新增的要對 baseline_created 與量測版本（measured_at）
+  const ftBase = (ftAudit.match(/^\*\*既有問題的基準[\s\S]*?(?=^\*\*改版前記 base)/m) || [''])[0];
+  if (!ftBase.includes(`git diff --name-status <base> -- ${BASELINE_DIR}`) || ftBase.includes(`<base>...HEAD -- ${BASELINE_DIR}`)) bad.push(`frontend-test 派工前核對基準要用 git diff --name-status <base> -- ${BASELINE_DIR}（含 working tree；<base>...HEAD 抓不到沒 commit 的覆寫）`);
+  if (!ftBase.includes(`git ls-files --others --exclude-standard -- ${BASELINE_DIR}`)) bad.push('frontend-test 派工前核對沒查未追蹤的新基準檔（git diff 看不到 untracked）');
+  if (!/baseline_created[\s\S]*measured_at/.test(ftBase) || !/baseline_created: \[\{[^}]*\bmeasured_at\b/.test(ftState2))bad.push('frontend-test 新增的基準檔要對 baseline_created 清單與 measured_at（量的是不是還沒改過畫面的版本），hand-off 要有 measured_at');
+  // 建基準與 runner 同一種量法、視口寬高完全相同；maxPerCheck 有基準時一律蓋成 100000（專案 audit_config 自帶的也蓋掉）
+  if (!/browser_resize/.test(ftBase) || !/寬高完全相同/.test(ftBase) || !/寬高完全相同/.test(runnerAudit)) bad.push('建基準要寫明用和 runner 相同的量法（Playwright MCP＋browser_resize），比對要求寬高完全相同（frontend-test 與 runner 都要寫）');
+  for (const [doc, text] of [['runner §頁面量測', runnerAudit], ['frontend-test', ftMd], ['execute-plan', exMd]]) {
+    if (!text.includes('maxPerCheck: 100000')) bad.push(`${doc} 沒把有基準時的 maxPerCheck 寫成 100000`);
+    if (/maxPerCheck: 1000(?!0)/.test(text)) bad.push(`${doc} 還留著 maxPerCheck: 1000`);
+  }
+  if (!/蓋掉/.test(runnerAudit.split(/\r?\n/).find((l) => l.includes('maxPerCheck: 100000')) || '')) bad.push('runner §頁面量測 沒寫 maxPerCheck: 100000 會蓋掉 audit_config 自帶的值');
+  if (!/^ \* 回傳 \{[^}]*\bchecks\b/m.test(pa)) bad.push('page-audit.js 檔頭的回傳形狀沒列 checks（基準比對靠它判斷這次有沒有跑該項）');
   const notices2 = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   let cited2 = 0;
   for (const f of ['scripts/page-audit.js', 'scripts/page-inventory.js', 'scripts/page-inventory-diff.mjs']) {
