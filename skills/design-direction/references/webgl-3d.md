@@ -2,11 +2,15 @@
 
 > 本檔為 bstack 自撰。版本、integrity 值與 §4、§5、§7 的做法於 2026-12 用一個測試頁實測（本機 Playwright 1.59 的函式庫與 CLI，用它內建的 Chromium，無 GPU、軟體繪製；其他版本或沒有 GPU 的 CI 能不能畫 WebGL 沒驗過）：three.js 0.187.0 在 unpkg 與 jsDelivr 的非壓縮 build 雜湊值一致；測試頁的三個捲動位置、`?webgl=off`、`?motion=reduce`、integrity 不符四種情況都照預期顯示；inline React 與 three.js 同頁可用（§2）；oklch 色值直接交給 three.js 會變成白色，§3 的轉換寫法可以取回正確顏色。
 >
-> **誰讀**：design-direction 每一版的 subagent 都會拿到本檔路徑，**決定用 3D 就必須先讀完**，沒讀不准寫 three.js；design-language §對齊檢查清單 第 5 項，這次改動含 3D 場景時；frontend-test 矩陣「改動畫 / 過場 / 捲動效果」列，頁面含 3D 場景時。
+> **前提**：brainstorm §3D 題 user 選了用 3D（`design.three_d.use=true`）。沒選就不准用 three.js / WebGL 做場景，本檔也不用讀。
+>
+> **誰讀**：`three_d.use=true` 時，design-direction 每一版的 subagent（spawn 範本會給本檔與 `webgl-3d-quality.md` 的路徑，兩份都讀完才准寫 three.js）；execute-plan §前端檔處理 的「3D 場景」段，施工時碰到 3D 場景的 task 動工前；design-language §對齊檢查清單 第 5 項，這次改動含 3D 場景時；frontend-test 矩陣「改動畫 / 過場 / 捲動效果」列，頁面含 3D 場景時。畫面好不好看（風格、光、材質、分層驗收）在 `webgl-3d-quality.md`，本檔管做得對。
 >
 > 本檔是 `motion.md` 的補充：時長、緩動、減少動態、超過 5 秒的循環要能暫停、`transform` / `opacity` 底線，都照 `motion.md`。這裡只寫 3D 場景多出來的事。
 
 ## 1. 先過理由關：3D 是內容，還是裝飾
+
+user 選了用 3D，三版就都用 3D，差別放在場景的做法（捲動穿越、可轉角度的檢視、局部嵌入）和其他設計軸。理由關檢查的是**這個場景有沒有承載內容**，不是要不要用 3D。
 
 3D 可以是設計的核心，例如建築事務所網站讓人穿過一個空間、產品頁讓人從各個角度看產品。但「加一個會轉的物件比較有質感」仍是 `motion.md` §2 說的裝飾。
 
@@ -24,9 +28,9 @@
 
 - 〈內容〉必須點名真實內容裡的具體對象：哪一個空間、哪一個零件、哪一段旅程。「產品」「質感」「品牌氛圍」不算。
 - 〈動作〉必須寫使用者實際做的事：轉動、穿越、捲動時看到什麼依序出現。
-- **主 agent 審**：把這句套到任何一個同類網站都還成立，就是萬用句，退回給那一版的 subagent 改成平面做法，不是硬寫一句過關。這次退回算進 design-direction 產出自檢的 2 輪修正；改完重新對骨架指紋與刻度的門檻。
+- **主 agent 審**：把這句套到任何一個同類網站都還成立，就是萬用句，代表場景沒有承載內容。退回給那一版的 subagent 改場景，讓它對應到具體內容，不是改寫一句話過關，也不是改回平面（user 已選用 3D）。這次退回算進 design-direction 產出自檢的 2 輪修正；改完重新對骨架指紋與刻度的門檻。
 
-**理由成立就放手用**：不要因為「3D 常被 AI 濫用」就退回平面。理由成立時，3D 場景可以占滿首屏，也可以是整頁的骨架。
+**理由成立就放手用**：理由成立時，3D 場景可以占滿首屏，也可以是整頁的骨架。
 
 **3D 不綁 Motion 刻度**：捲動驅動的空間旅程通常是 Motion 8–10；只能手動轉角度的產品檢視可以是 Motion 3。
 
@@ -85,9 +89,11 @@ curl -sL https://unpkg.com/three@<版本>/build/three.core.js | openssl dgst -sh
 
 ### 正式專案
 
-- 走專案的套件管理安裝固定版本（例如 `npm install three@0.187.0`），不要在正式專案從 CDN 載入。
-- 新增 dependency 屬於 rules.md §Auto-fix 的危險類，先問 user。
 - 專案已經有 three.js 就沿用它的版本，不另裝第二份。
+- 專案有套件管理與建置流程（有 `package.json` 且頁面經過打包）：走套件管理安裝固定版本（例如 `npm install three@0.187.0`），不要從 CDN 載入。
+- 沒有套件管理的專案（純靜態 HTML、伺服器樣板直接輸出頁面）：照上面 mockup 的寫法從 CDN 載入，固定版本、每個檔都寫 `integrity`。不要為了 three.js 替專案導入一套建置流程。
+- 兩種都是新增外部依賴，屬於 rules.md §Auto-fix 的危險類，先問 user 用哪一種。
+- **場景程式拆成外部檔**（`<script type="module" src="js/scene.js">`）後，`file://` 開頁面會載不到它（瀏覽器擋跨來源的 module，實測整頁停在退路）；本機檢視與截圖一律用 §3 的本機伺服器。只有寫在 HTML 裡的 module 才能直接用 `file://` 開。
 
 ## 3. 內容、顏色、模型
 
@@ -114,10 +120,12 @@ function tokenColor(THREE, name) {
 
 **疊在場景上的文字**：背後的畫面會動，對比會跟著變。文字要有實心或半透明的底，§7 每個捲動位置的截圖上對比都要過 4.5:1。
 
-**模型與 poster 的來源**：
+**模型與 poster 的來源**：照 brainstorm §3D 題 user 選的 `three_d.model_source`，三版共用同一個來源。
 
-- 真模型由 user 提供，或來自授權清楚的公開來源；三版共用同一批，不各自找。
-- 拿不到真模型時，用基本幾何做**誠實 placeholder**，畫面上標明「模型待補」。不要用方塊、圓柱拼出一個假產品，那等於 `content-guidelines.md` 禁止的手畫物品。
+- `user`：用 user 給的模型檔，三版共用同一批，不各自找。
+- `procedural`：用程式依規則生成（地形、幾何、資料）；畫質要求見 `webgl-3d-quality.md` §6。
+- `placeholder`：用基本幾何做**誠實 placeholder**，畫面上標明「模型待補」。不要用方塊、圓柱拼出一個假產品，那等於 `content-guidelines.md` 禁止的手畫物品。
+- 做的途中發現選的來源做不到（例如主角是真實產品、程式拼不出來）：停下來回報主 agent 改問 user，不要自己換來源。
 - mockup 階段的 poster（§4 的退路畫面）用誠實 placeholder 加 DOM 文字即可，不必做出和場景構圖相同的圖；正式專案再換成場景的定格截圖。
 - 本機的模型檔不要從 `file://` 頁面直接載入，改用 `node <plugin 根>/scripts/static-serve.mjs <站根> <port>` 起本機伺服器（plugin 根是 spawn 範本給的 `<skill 絕對路徑>` 往上兩層），或寫成 data URI。用伺服器時，§7 的截圖網址從 `file:///…` 換成 `http://localhost:<port>/…`。
 
@@ -127,7 +135,7 @@ function tokenColor(THREE, name) {
 
 1. **WebGL 不能用、three.js 沒載到、JS 出錯**：
    - 建立 renderer 之前，先用一個**另外建立、用完就丟**的 canvas 探測 `getContext('webgl2')`；拿不到就直接走退路，不要呼叫 `WebGLRenderer`（three.js 建立失敗時會先印一行 console error，退路測試就會被當成失敗）。不要拿場景的 canvas 探測：同一個 canvas 第一次 `getContext` 就把參數定死，three.js 之後傳的 `antialias`、`alpha` 會被忽略。
-   - 另寫一段傳統 script 設逾時（例如 8 秒）：時間到場景還沒就緒，就標成退路。module 載不到時只有這段會執行。
+   - 另寫一段傳統 script 設逾時：時間到場景還沒就緒，就標成退路。module 載不到時只有這段會執行。**逾時不要短於 20 秒**：實測 CDN 沒有快取時，軟體繪製的截圖環境要 9.4–11.4 秒才畫出第一格（原型頁量兩次、一個建築網站試跑量一次），設 8 秒會把正常載入誤判成退路。
 2. **`prefers-reduced-motion: reduce`**：停掉相機飛行、自動旋轉、粒子漂移；捲動時直接跳到各段的定格畫面，或整段換成 poster。CSS 的兜底管不到 three.js，要自己讀 `matchMedia('(prefers-reduced-motion: reduce)')`（`motion.md` §5）。
 3. **低階手機**：降低解析度和數量（§6），不是整個拿掉。
 
@@ -172,7 +180,7 @@ function tokenColor(THREE, name) {
 - 拍場景的，包括 design-direction 原本每版兩張（主尺寸、390 寬）：等 `html[data-fonts-ready][data-scene="ready"]`。
 - 拍退路的：等 `html[data-fonts-ready][data-scene="fallback"]`。
 
-捲動驅動的場景另加 5 張：
+捲動驅動的場景另加下面 5 張。除了 0、0.5、1，**每一段內容對應的停點**（例如第 2 段文字出現時的進度）也各拍一張成品，檔名用進度值（`-p30`）：0、0.5、1 之間可能正好有一段鏡頭沒對準主體，只拍三張會漏掉。
 
 ```bash
 npx playwright screenshot "file:///<絕對路徑>.html?progress=0" "<輸出>-p0.png" "--viewport-size=<output_size>" "--wait-for-selector=html[data-fonts-ready][data-scene=ready]"
@@ -185,9 +193,11 @@ npx playwright screenshot "file:///<絕對路徑>.html?progress=0.5&motion=reduc
 可轉角度、不跟著捲動的場景：把前三張換成 `?view=1`、`?view=2` 兩個固定角度（檔名 `-v1`、`-v2`），共 4 張。
 
 逐張看：
-1. 捲動進度或角度不同的幾張，畫面確實不同；每一張上疊在場景前的文字都讀得清楚、對比夠。
+1. 捲動進度或角度不同的幾張，畫面確實不同；**每一張主體都在畫面內**，沒被裁掉、沒背對鏡頭、沒被前景擋住；疊在場景前的文字都讀得清楚、對比夠。
 2. `fallback` 那張有 poster 和全部文字，頁面讀得完。
 3. `reduce` 那張場景停在定格，內容全部看得到。
+
+**畫質**：上面拍場景的每一個位置，再各拍一張 `?look=clay`，照 `webgl-3d-quality.md` §5 分層看、評分；未合格時照該節「卡住就重想」處理：三版階段到上限就附分數與扣分點交件，施工階段到上限就停下問 user，不要卡著不交。
 
 **frontend-test**：runner 用同樣的網址參數導覽，不需要改瀏覽器啟動參數。拍場景、量測前等 `html[data-scene="ready"]`，驗退路時等 `fallback`：
 
