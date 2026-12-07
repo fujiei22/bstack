@@ -28,7 +28,7 @@ brainstorm 內建；結尾產出 `{Track, Tier, spec, codebase-impact, design, r
    ↓
 方案草圖       ← ≥2 條做法且成本差異明顯 → 路線表、user 選一條；只有一條明顯做法 → 記理由略過
    ↓
-0b′ UI 面判定  ← 三層判畫面檔（副檔名 / 地圖類型 / 內容嗅探），命中才載 design-language；產出 design.* 六欄
+0b′ UI 面判定  ← 跑 scripts/screen-file-detect.mjs 判畫面檔（三層：副檔名 / 地圖類型 / 內容嗅探），命中才載 design-language；產出 design.* 六欄
    ↓
 0c Track 判定  ← Bug or Dev
    ↓
@@ -195,7 +195,7 @@ state:
 | Skill | 觸發 |
 |---|---|
 | `db-access` | **固定載入點**：brainstorm 0b 偵測到 DB 關鍵詞。其餘（write-plan 涉 schema、execute-plan 動 DB、review 涉 SQL）是**規則適用範圍**，那些 skill 本身沒有載入它的步驟 |
-| `design-language` | brainstorm 0b′ 判出畫面檔才載（三層判斷本身在 brainstorm，不命中不載）／ `design.involved=true` 且 `size=小改` 時，execute-plan **動到前端檔的 task 前後**／ execute-plan §前端檔處理 的中途轉進補判／ verify-done §漏網複查 的補判／ user 顯式問設計語言 |
+| `design-language` | brainstorm 0b′ 判出畫面檔才載（brainstorm 自己跑 `scripts/screen-file-detect.mjs` 判，不命中不載）／ `design.involved=true` 且 `size=小改` 時，execute-plan **動到前端檔的 task 前後**／ execute-plan §前端檔處理 的中途轉進補判／ verify-done §漏網複查 的補判／ user 顯式問設計語言 |
 | `design-direction` | brainstorm 0c/0d 合併確認第 3 題選「出三版」，且 **branch 已建立、`spec.md` 已落檔**／ user 顯式要求出方向、評審設計。**選「跳過三方向」不載入** |
 | `lock-files` | user 顯式要鎖某些檔（動 prod / 敏感模組）|
 | `cmd-guard` | AI 將執行 rm -rf / drop / force push / sudo / dd 等危險指令 |
