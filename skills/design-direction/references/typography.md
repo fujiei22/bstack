@@ -1,5 +1,7 @@
 # Typography：排印推理系統
 
+> 來源：改寫自 alchaincyf/huashu-design @a790f70（`references/typography.md`，簡體中文原文轉繁中並刪改）；§3「太常見名單」依 Nutlope/hallmark @04977e1（`fonts.md` 的 Saturated 清單）。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+>
 > **這不是字型清單，是配對與排版的推理規則。** `design-styles.md` 已經給了各風格各自的字型名；本文回答的是「為什麼這樣配」「拿到任意內容怎麼推導出字級／行長／字重」。目標：同一個風格標籤，落到不同內容上，能推導出不同的排印結果，而不是每次都抄同一套字級。
 >
 > 前置紀律不變：該區已有設計語言時，先沿用它既有的字型（抽取方式見 `design-language` §設計語言抽取），本文的一切只在「沒有既有字型規範」時啟用。
@@ -98,11 +100,11 @@ balance 只用於 ≤4 行的標題（演算法限制 6 行且有效能成本）
 | 2 | Source Serif 4 + Source Sans 3 | 同族咬合：同一設計系統，字高字重節奏完全對齊，報告和文件零翻車 | 安靜 | Google Fonts |
 | 3 | EB Garamond + IBM Plex Sans | 時代對比：16 世紀法國老襯線 × 2017 理性 grotesque，差 400 年的張力；注意 Garamond x-height 低，同行混用需字級補償（+8% 是經驗起點，系統解法用 `font-size-adjust`，見第 4 章） | 安靜·文氣 | Google Fonts |
 | 4 | Lora + Hanken Grotesk | 形式對比：Lora 筆刷感襯線中等反差，螢幕上耐看；Hanken 是 Söhne 氣質的開源近親 | 中性 | Google Fonts |
-| 5 | Instrument Serif + Geist | 形式對比：只有 400 一檔字重，天生 display-only，正文必須交給 sans。**正在被 AI 工具用爛的路上**，想顯得獨特的場合要慎用 | 中性 | Google Fonts |
+| 5 | Gloock + Figtree | 形式對比：Gloock 是高反差 display 襯線，只有 400 一檔字重，天生 display-only，正文必須交給 sans；Figtree 字腔開、x-height 高，小字級清楚。**取代原本的 Instrument Serif + Geist**（Instrument Serif 已移到下方「太常見名單」） | 中性 | Google Fonts |
 | 6 | Schibsted Grotesk + Source Serif 4 | 反轉結構：grotesque 當 display、襯線當正文，媒體感；**Space Grotesk 氾濫後的平替**（報業客製開源，帶新聞血統） | 中性 | Google Fonts |
 | 7 | Bricolage Grotesque + Newsreader | 形式對比：Bricolage 的 ink trap 和不規則細節在大字級才顯現，天生 display；配安靜襯線正文形成粗獷 × 文雅 | 大膽 | Google Fonts |
 | 8 | Archivo（Expanded／Black）+ Inter | 大字報結構：Archivo 寬體黑重壓場，Inter 只當 14-16px 正文工蜂（這是 Inter 的正確用法，見反模式） | 大膽 | Google Fonts |
-| 9 | Cormorant Garamond + Work Sans | 高反差奢侈感：Cormorant 筆畫極細，**必須 ≥40px 才成立**，小字級筆畫會斷；適合時尚／圖錄風 | 大膽 | Google Fonts |
+| 9 | Abril Fatface + Karla | 高反差 didone：粗主幹配極細髮絲線，雜誌封面／時尚圖錄感；髮絲線在小字級會斷，**必須 ≥40px 才成立**，只有 400 一檔（本身已是粗體級）；Karla 是帶點怪趣的 grotesque，正文不搶戲。**取代原本的 Cormorant Garamond + Work Sans**（Cormorant 已移到下方「太常見名單」） | 大膽 | Google Fonts |
 | 10 | Geist Mono／JetBrains Mono + Geist | 等寬當主角：命令列感、工程感；等寬只用於標籤／編號／程式碼，整段正文用等寬是災難（行長膨脹 30%） | 中性·技術 | 官方發布頁，均 OFL |
 
 **已被用爛名單**（AI 生成頁面的指紋，用了等於自曝）：
@@ -112,7 +114,18 @@ balance 只用於 ≤4 行的標題（演算法限制 6 行且有效能成本）
 | Fraunces 當 display | 近年所有 AI 設計工具的預設「有品味」選項 | Newsreader、Libre Caslon Text |
 | Inter 當 display | Inter 是為 UI 小字設計的，大字級下勻質無表情 | Archivo、Anton、Schibsted Grotesk |
 | Space Grotesk | 「科技感」的偷懶答案，氾濫於加密／AI 落地頁 | Schibsted Grotesk、Familjen Grotesk |
-| Playfair Display | 「優雅」的偷懶答案，婚禮喜帖既視感 | Cormorant（更極端）、DM Serif Display（更憨） |
+| Playfair Display | 「優雅」的偷懶答案，婚禮喜帖既視感 | Gloock（更銳利）、DM Serif Display（更憨） |
+
+**太常見名單（要給理由才能用）**：字本身沒問題，但它們是 AI 生成頁面的預設選擇，用了容易看起來像罐頭。不禁用，但選它要在三版說明（或交給 user 確認的設計系統）寫出**為什麼非它不可**；「好看」「有質感」不算理由。
+
+| 太常見 | 為什麼要理由 | 沒有理由時改用 |
+|--------|--------------|----------------|
+| Instrument Serif 當 display | AI 生成頁面的預設「有品味」襯線，跟 Fraunces 走同一條路 | Gloock、Castoro、Newsreader |
+| Cormorant／Cormorant Garamond 當 display | AI 生成頁面要「奢華、優雅」時的預設答案 | Abril Fatface、Libre Bodoni、EB Garamond |
+
+**算數的理由**：該區既有設計語言已經在用（前置紀律，本來就該沿用）、user 指定、品牌規範指定、這版的差異軸就是在比這個字型和替代字型的差別。
+
+**替代字型怎麼挑的**：Gloock、Castoro、Abril Fatface、Libre Bodoni、Figtree、Karla 都是 Google Fonts 免費字型，都不在參考來源 hallmark `fonts.md` 的「禁用」與「太常見」兩份名單上（Newsreader、EB Garamond 原本就在本文推薦裡，也不在那兩份名單上）；這兩份名單會隨 AI 工具的習慣變動，挑新字型前先對一次，別換一個熱門預設頂上去。
 
 ## 4. 中文排印（本文最重的一章）
 

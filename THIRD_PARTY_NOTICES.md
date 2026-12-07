@@ -1,6 +1,6 @@
 # Third-party notices
 
-bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**（重新組織、取交集、刪去不適用的部分），沒有逐字翻譯，也沒有複製任何程式碼。每份借用的檔案在檔頭註明來源 repo 與 commit；本檔列出出處與授權，供追溯。
+bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**（重新組織、取交集、刪去不適用的部分）。除 huashu-design 外，都沒有逐字翻譯，也沒有複製任何程式碼；huashu-design 借得比較深（含兩支程式），範圍見下方 §huashu-design 的借用範圍。每份借用的規則文件在檔頭註明來源 repo 與 commit（程式檔例外見 §huashu-design 的借用範圍）；本檔列出出處與授權，供追溯。
 
 各專案的著作權屬原作者。下表的「commit」是改寫時讀取的版本。
 
@@ -8,7 +8,7 @@ bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**
 
 | 專案 | commit | 授權 | 著作權 | bstack 裡用在哪 |
 |---|---|---|---|---|
-| [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | `04977e1` | MIT | © 2026 Hallmark contributors | `skills/design-direction/references/app-screens.md`、`content-guidelines.md`（文案陷阱）、`skills/design-direction/SKILL.md` §可變維度 |
+| [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | `04977e1` | MIT | © 2026 Hallmark contributors | `skills/design-direction/references/app-screens.md`、`content-guidelines.md`（文案陷阱）、`typography.md`（太常見名單）、`skills/design-direction/SKILL.md` §可變維度 |
 | [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | `952435f`；app-screens 取自 tag `v2.1.5` | MIT | © 2026 Leonxlnx | `motion.md`、`app-screens.md`、`skills/frontend-test/SKILL.md` §證據分級（只借規則，不借其結束時自動執行的 hook） |
 | [jakubkrehel/skills](https://github.com/jakubkrehel/skills) | `672ae44` | MIT | © 2026 Jakub Krehel | `motion.md`、`app-screens.md`、`interaction-floor.md`、`skills/design-direction/SKILL.md` §可變維度 |
 | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | `b37ebc7a` | MIT | © 2024 Next Level Builder | `interaction-floor.md` |
@@ -18,6 +18,16 @@ bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**
 | [JCodesMore/ai-website-cloner-template](https://github.com/JCodesMore/ai-website-cloner-template) | `14085f8` | MIT | © 2025 JCodesMore | `motion.md` §1（只借驗證動畫的方法，不借任何複製他站的用途） |
 | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | `74b8bcf` | Apache-2.0 | LICENSE 未列著作權人（repo 屬 google-labs-code 組織） | `skills/design-direction/SKILL.md` §可變維度（Density / Variance / Motion 刻度的概念） |
 | [tt-a1i/archify](https://github.com/tt-a1i/archify) | `3dccf81` | Apache-2.0 | © 2026 tt-a1i (Archify)、© 2025 Cocoon AI | `skills/frontend-test/SKILL.md` §證據分級（四種宣稱分開寫、`visual_review` 四值、修正輪數上限） |
+| [alchaincyf/huashu-design](https://github.com/alchaincyf/huashu-design) | `a790f70` | MIT | © 2026 alchaincyf (花叔 · 花生) | `skills/design-direction/SKILL.md`（骨架）、`skills/design-direction/references/` 的 `typography.md`、`content-guidelines.md`、`design-styles.md`、`react-setup.md`、`critique-guide.md`、`brand-asset-protocol.md`、`skills/design-direction/assets/design_canvas.jsx`、`skills/design-direction/scripts/fetch_images.py`、`skills/design-language/SKILL.md` §設計語言抽取 |
+
+## huashu-design 的借用範圍
+
+bstack 的設計流程（`design-direction` 整個 skill、`design-language` 的設計語言抽取）最早是從 huashu-design 精選整合而來，借用比上表其他來源深：
+
+- **規則文件**：上游是簡體中文，轉成繁體中文並刪改（刪去不適用的動畫影音、簡報產線、作者個人案例的人名），段落結構與不少例子沿用原文。上表列的檔在檔頭註明來源與 commit。
+- **程式**：`skills/design-direction/assets/design_canvas.jsx`（三版並排展示元件）與 `skills/design-direction/scripts/fetch_images.py`（從 Wikimedia Commons 取圖）以上游原始碼為基礎修改（註解轉繁中、調整用途說明與部分邏輯），不是自行重寫。這兩支程式沒有加檔頭註記，以本表為準。
+- **授權**：上游自 2026-05-14 起改採 MIT（之前是個人使用授權）；bstack 讀取的 commit `a790f70`（2026-08-25）在改授權之後。
+- **補列**：整合時（2026-08）沒有放出處與授權聲明，本檔補上；著作權人見上表，MIT 授權全文見下方。
 
 ## Apache-2.0 專案的修改說明
 

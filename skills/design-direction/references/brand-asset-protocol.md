@@ -1,5 +1,7 @@
 # 核心資產協議
 
+> 來源：改寫自 alchaincyf/huashu-design @a790f70（`references/brand-asset-protocol.md`，簡體中文原文轉繁中、去掉作者個人案例的人名）。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+>
 > `design-direction` §圖片是不是必需 的延伸：**設計裡要出現具名的第三方產品或品牌時**，走這份協議。
 > 這裡是完整的 5 步操作、下載命令、資產清單樣板、失敗兜底、反例與代價對比。
 

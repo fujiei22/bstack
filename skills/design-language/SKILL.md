@@ -255,6 +255,8 @@ awk -F'|' '/^## 本專案畫面檔類型/{f=1;next} /^## /{f=0} f && index($3,"�
 
 ## §設計語言抽取
 
+> 來源：本節的讀法（token 檔、2–3 個代表性元件、global stylesheet、抄 exact value）改寫自 alchaincyf/huashu-design @a790f70（`references/design-context.md` Step 3）。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
 拿到 `scope` 後，只讀**那一區**、不跨區，讀四樣：
 
 1. **token 來源檔**（地圖已記）

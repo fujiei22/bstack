@@ -8,6 +8,8 @@ description: |
 
 # design-direction
 
+> 來源：本 skill 的骨架（三方向流程、反 AI slop、評審、取圖）改寫自 alchaincyf/huashu-design @a790f70（`SKILL.md`），`assets/design_canvas.jsx` 與 `scripts/fetch_images.py` 也源自該專案；後來補的段落另在段首註明來源。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
 `design.size=大改` 時，產出三個差異化方向讓 user 選。**你不是在寫 HTML，你是在做設計決策**——交付標準是「看得出有人做過選擇」，不是「能跑」。
 
 ## 使用契約（強制）
@@ -107,7 +109,7 @@ user_choice_quote: <user 選擇原話>                         # 回寫 spec.md
 3. **不要**用 `scrollIntoView`——會破壞容器捲動
 4. React / Babel 一律 **pinned 版本 ＋ `integrity` hash**；六個 sha384 值在 `references/react-setup.md`，**產 HTML 的 subagent 必須先讀**（自己生不出來）——省略 `integrity` 等於拿掉 CDN 被劫持時的唯一防線
 
-**可讀性硬底線（任何風格都不豁免）**：正文 ≥14px、行動端 ≥16px、標籤 ≥12px、對比度 ≥4.5:1、hit target ≥44×44；留白必須是**構圖**（首屏有視覺錨點），不是內容缺席。
+**可讀性硬底線（任何風格都不豁免）**：正文 ≥14px、行動端 ≥16px、標籤 ≥12px、對比度 ≥4.5:1、點擊區桌機（滑鼠）≥24×24、觸控指標或窄視口（≤820px，含 390 寬截圖）≥44×44（細則 `references/interaction-floor.md` §1）；留白必須是**構圖**（首屏有視覺錨點），不是內容缺席。
 
 **動態底線（有任何動畫或過場就適用）**：位移與縮放只動 `transform` / `opacity`（顏色過渡可以）、不寫 `transition: all`、`prefers-reduced-motion: reduce` 時直接顯示完成狀態、超過 5 秒的循環要能暫停（細則與數字見 `references/motion.md`）。Motion 刻度給得再高也不豁免——高動態版本最需要退路。
 
