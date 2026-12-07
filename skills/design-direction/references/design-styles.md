@@ -76,7 +76,7 @@
 - 適配：電商概念店、創意活動頁、品牌實驗 campaign、Y2K 復古主題、節慶行銷頁
 - 視覺 DNA：配色復古紅／芥末黃／寶藍／紫／橄欖綠大面積撞色並置 ＋ 做舊米色暖底，濃烈刻意不和諧。字型復古襯線 ＋ 裝飾字混用、印刷質感、打破網格錯位疊放。版面反網格拼貼策展、模組大小不一錯落疊壓，像逛數位房間。標誌元素：撞色塊、錯位疊放、非常規導覽彩蛋。
 - HTML 實作：`transform:rotate()` 做錯位疊放 ＋ `position:absolute` 疊壓 ＋ 高飽和 background 撞色塊 ＋ 復古 Google Fonts。真實做舊紋理無法用 CSS 還原，降級為純色塊 ＋ `mix-blend-mode`／`contrast` 濾鏡模擬肌理——幾何拼貼版成立、做舊版會降級。
-- 字型：DM Serif Display ＋ Bungee（裝飾）＋ Space Mono
+- 字型：Abril Fatface ＋ Bungee（裝飾）＋ Space Mono
 
 **糖果色凸起立體按鈕遊戲化 Friendly Geometric Candy** `大膽·還原 85%`
 - 參考：語言學習類 App 的圓潤親和路線；反矽谷極簡
@@ -97,7 +97,7 @@
 - 適配：電商時尚、作品集、媒體專題、品牌宣言頁、課程封面、調研報告大字版
 - 視覺 DNA：配色極簡黑白 ＋ 單一克制點綴色（裸粉 #E8C4C0 或正紅）。字型超大 Display 無襯線／高反差襯線，標題占滿整屏。版面全幅網格、巨字與負空間博弈、圖文 1:1 分割。標誌元素：屏占比巨型 headline、奢侈級留白、左右對位排版。
 - HTML 實作：純 CSS 完美還原。`clamp()` 巨號字 ＋ CSS Grid 全幅分割 ＋ 大量 padding 留白 ＋ vh 單位讓標題占滿視口。無圖時用純色塊／文字塊替代大片占位（輕降級但版式成立）。
-- 字型：Archivo Expanded／Anton（Display）＋ DM Serif Display（高反差襯線）
+- 字型：Archivo Expanded／Anton（Display）＋ Libre Bodoni（高反差襯線）
 
 **復古未來太空圖錄 Cosmic Retro-Futurism** `大膽·還原 75%`
 - 參考：舊式天文圖錄；《2001 太空漫遊》氣質

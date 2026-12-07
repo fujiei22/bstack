@@ -114,7 +114,7 @@ balance 只用於 ≤4 行的標題（演算法限制 6 行且有效能成本）
 | Fraunces 當 display | 近年所有 AI 設計工具的預設「有品味」選項 | Newsreader、Libre Caslon Text |
 | Inter 當 display | Inter 是為 UI 小字設計的，大字級下勻質無表情 | Archivo、Anton、Schibsted Grotesk |
 | Space Grotesk | 「科技感」的偷懶答案，氾濫於加密／AI 落地頁 | Schibsted Grotesk、Familjen Grotesk |
-| Playfair Display | 「優雅」的偷懶答案，婚禮喜帖既視感 | Gloock（更銳利）、DM Serif Display（更憨） |
+| Playfair Display | 「優雅」的偷懶答案，婚禮喜帖既視感 | Gloock（更銳利）、Castoro（更溫和） |
 
 **太常見名單（要給理由才能用）**：字本身沒問題，但它們是 AI 生成頁面的預設選擇，用了容易看起來像罐頭。不禁用，但選它要在三版說明（或交給 user 確認的設計系統）寫出**為什麼非它不可**；「好看」「有質感」不算理由。
 
@@ -122,6 +122,7 @@ balance 只用於 ≤4 行的標題（演算法限制 6 行且有效能成本）
 |--------|--------------|----------------|
 | Instrument Serif 當 display | AI 生成頁面的預設「有品味」襯線，跟 Fraunces 走同一條路 | Gloock、Castoro、Newsreader |
 | Cormorant／Cormorant Garamond 當 display | AI 生成頁面要「奢華、優雅」時的預設答案 | Abril Fatface、Libre Bodoni、EB Garamond |
+| DM Serif Display 當 display | AI 生成頁面要「有個性的襯線標題」時的預設答案 | Gloock、Libre Bodoni、Castoro |
 
 **算數的理由**：該區既有設計語言已經在用（前置紀律，本來就該沿用）、user 指定、品牌規範指定、這版的差異軸就是在比這個字型和替代字型的差別。
 
