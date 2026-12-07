@@ -910,7 +910,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 // P24b references 路由：design-direction/references/ 底下每個檔都在 §References 路由 出現、路由提到的檔都存在；
 //      design-language 對齊清單與 frontend-test 測試矩陣引用的細則檔都存在（跨 skill 用路徑讀，斷鏈不會報錯只會讀空）。
 // P24c 借用來源：任何 skill / agent 檔「來源：」那一行寫的 `owner/repo @sha`，都要在 THIRD_PARTY_NOTICES.md 有同一個 repo 與 commit。
-//      反向：NOTICES 出處表點名的 skills/ 底下程式檔（assets / scripts），檔頭要有同 repo 與 commit 的「來源：」（2026-12-07 補 huashu-design）。
+//      反向：NOTICES 出處表以完整路徑點名的 skills/ 底下檔案要有同 repo 與 commit 的「來源：」；程式檔前 15 行另要 SPDX、上游網址、MIT 的 Copyright 行（2026-12-07 補 huashu-design）。
 // P24d hand-off：visual_review 四值在 frontend-test 產、verify-done 抄、finish-branch PR 範本讀，三端一致。
 {
   const bad = [];
@@ -959,23 +959,40 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 
   const notices = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   if (!notices) bad.push('缺 THIRD_PARTY_NOTICES.md');
-  // skill 附帶的程式（skills/<n>/assets、skills/<n>/scripts）也可能改自他人原始碼，檔頭「來源：」一起掃
-  const skillCode = [];
-  for (const n of skillDirs) for (const sub of ['assets', 'scripts']) {
-    const dir = join(REPO, 'skills', n, sub);
-    if (existsSync(dir)) for (const f of readdirSync(dir)) if (/\.(jsx?|mjs|py|ps1|sh)$/.test(f)) skillCode.push(`skills/${n}/${sub}/${f}`);
-  }
+  // skill 附帶的程式（skills/<n>/ 底下遞迴，例 assets/、scripts/）也可能改自他人原始碼，檔頭「來源：」一起掃
+  const CODE_EXT = /\.(jsx?|mjs|cjs|tsx?|css|html|py|ps1|sh)$/;
+  /** 遞迴列出 rel 目錄底下的程式檔（相對 REPO、以 / 分隔）；跳過 node_modules 與點開頭的目錄或檔。 */
+  const walkCode = (rel) => readdirSync(join(REPO, rel), { withFileTypes: true }).flatMap((d) => {
+    if (d.name.startsWith('.') || d.name === 'node_modules') return [];
+    const p = `${rel}/${d.name}`;
+    return d.isDirectory() ? walkCode(p) : (CODE_EXT.test(d.name) ? [p] : []);
+  });
+  const skillCode = skillDirs.flatMap((n) => walkCode(`skills/${n}`));
   const srcFiles = [...skillDirs.map((s) => `skills/${s}/SKILL.md`), ...refDocs, ...agentFiles.map((f) => `agents/${f}`), ...skillCode];
-  // 反向：NOTICES 出處表點名的 skills/ 底下程式檔，檔頭必須有「來源：」寫同一個 repo 與 commit——
-  // 改自他人原始碼的程式，MIT 要求複本保留著作權聲明，檔頭被刪掉時上面的正向掃描不會紅（沒有來源行就沒得比）。
+  // 反向：NOTICES 出處表點名的 skills/ 底下檔案（寫完整路徑的才算），要找得到同 repo 與 commit 的「來源：」行——
+  // 正向掃描只比對「有寫的來源行」，來源行被刪掉不會紅。
+  // 程式檔另要在前 15 行自帶授權：`SPDX-License-Identifier: <該列授權>`、上游網址、MIT 列再加 Copyright ＋該列著作權人；
+  // 不能只指向 NOTICES：design_canvas.jsx 會被整檔 inline 進展示 HTML，檔外的指引在那裡讀不到。
   // 只管 skills/ 底下：repo 根 scripts/ 的量測腳本是參考門檻自寫、不是改自原始碼，不要求檔頭。
   for (const row of notices.split(/\r?\n/).filter((l) => /^\| \[[\w.-]+\/[\w.-]+\]\(/.test(l))) {
-    const repo = row.match(/^\| \[([\w.-]+\/[\w.-]+)\]/)[1];
-    const sha = (row.split('|')[2].match(/`([0-9a-f]{7,40})`/) || [])[1];
-    for (const m of row.matchAll(/`(skills\/[\w./-]+\.(?:jsx?|mjs|py|ps1|sh))`/g)) {
-      if (!exists(m[1])) { bad.push(`THIRD_PARTY_NOTICES.md 列的 ${m[1]} 不存在`); continue; }
-      const head = rd(m[1]).split(/\r?\n/).slice(0, 15).find((l) => /來源：/.test(l) && l.includes(repo) && sha && l.includes(`@${sha}`));
-      if (!head) bad.push(`${m[1]} 檔頭（前 15 行）沒有「來源：${repo} @${sha}」`);
+    const cols = row.split('|').map((c) => c.trim());
+    const repo = cols[1].match(/^\[([\w.-]+\/[\w.-]+)\]/)[1];
+    const sha = (cols[2].match(/`([0-9a-f]{7,40})`/) || [])[1];
+    const license = cols[3];
+    const holders = cols[4].split('、').map((h) => (h.match(/©\s*\d{4}\s+(.+)/) || [])[1]).filter(Boolean);
+    const files = [...new Set([...row.matchAll(/`(skills\/[\w./-]+\.(?:md|jsx?|mjs|cjs|tsx?|css|html|py|ps1|sh))`/g)].map((m) => m[1]))];
+    if (!sha) { bad.push(`THIRD_PARTY_NOTICES.md ${repo} 列的 commit 欄沒有 sha（反向檢查無從比對）`); continue; }
+    if (license === 'MIT' && !holders.length) bad.push(`THIRD_PARTY_NOTICES.md ${repo} 列是 MIT，著作權欄卻沒有「© 年份 著作權人」`);
+    for (const f of files) {
+      if (!exists(f)) { bad.push(`THIRD_PARTY_NOTICES.md 列的 ${f} 不存在`); continue; }
+      const lines = rd(f).split(/\r?\n/);
+      const isCode = CODE_EXT.test(f);
+      const scope = isCode ? lines.slice(0, 15) : lines;
+      if (!scope.some((l) => /來源：/.test(l) && l.includes(repo) && l.includes(`@${sha}`))) bad.push(`${f} ${isCode ? '檔頭（前 15 行）' : ''}沒有「來源：${repo} @${sha}」`);
+      if (!isCode) continue;
+      if (!scope.some((l) => l.includes(`SPDX-License-Identifier: ${license}`))) bad.push(`${f} 檔頭沒有 SPDX-License-Identifier: ${license}`);
+      if (!scope.some((l) => l.includes(`https://github.com/${repo}`))) bad.push(`${f} 檔頭沒有上游網址 https://github.com/${repo}`);
+      if (license === 'MIT') for (const h of holders) if (!scope.some((l) => /Copyright/.test(l) && l.includes(h))) bad.push(`${f} 檔頭沒有「Copyright … ${h}」`);
     }
   }
   let cited = 0;

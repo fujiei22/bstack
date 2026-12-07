@@ -8,7 +8,7 @@ bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**
 
 | 專案 | commit | 授權 | 著作權 | bstack 裡用在哪 |
 |---|---|---|---|---|
-| [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | `04977e1` | MIT | © 2026 Hallmark contributors | `skills/design-direction/references/app-screens.md`、`content-guidelines.md`（文案陷阱）、`typography.md`（太常見名單）、`skills/design-direction/SKILL.md` §可變維度、`scripts/page-audit.js`（多寬度溢出、字級）、`scripts/page-inventory.js` 與 `page-inventory-diff.mjs`（改版前後清單）、`skills/frontend-test/SKILL.md` §頁面量測與功能比對、`skills/request-review/SKILL.md` §畫面審查 |
+| [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | `04977e1` | MIT | © 2026 Hallmark contributors | `skills/design-direction/references/app-screens.md`、`content-guidelines.md`（文案陷阱、字型陷阱）、`typography.md`（太常見名單）、`skills/design-direction/SKILL.md` §可變維度、`scripts/page-audit.js`（多寬度溢出、字級）、`scripts/page-inventory.js` 與 `page-inventory-diff.mjs`（改版前後清單）、`skills/frontend-test/SKILL.md` §頁面量測與功能比對、`skills/request-review/SKILL.md` §畫面審查 |
 | [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | `952435f`；app-screens 取自 tag `v2.1.5` | MIT | © 2026 Leonxlnx | `motion.md`、`app-screens.md`、`skills/frontend-test/SKILL.md` §證據分級（只借規則，不借其結束時自動執行的 hook）、`scripts/page-audit.js`（點擊目標門檻） |
 | [jakubkrehel/skills](https://github.com/jakubkrehel/skills) | `672ae44` | MIT | © 2026 Jakub Krehel | `motion.md`、`app-screens.md`、`interaction-floor.md`、`skills/design-direction/SKILL.md` §可變維度、`skills/request-review/SKILL.md` §畫面審查 |
 | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | `b37ebc7a` | MIT | © 2024 Next Level Builder | `interaction-floor.md`、`scripts/page-audit.js`（圖片、名稱、h1、viewport / lang、捲到底再截圖）、`skills/request-review/SKILL.md` §畫面審查 |
@@ -18,14 +18,14 @@ bstack 的部分設計規則參考下列開源專案，以**繁體中文改寫**
 | [JCodesMore/ai-website-cloner-template](https://github.com/JCodesMore/ai-website-cloner-template) | `14085f8` | MIT | © 2025 JCodesMore | `motion.md` §1、`skills/frontend-test/SKILL.md` §頁面量測與功能比對（前後截圖對照）（只借驗證方法，不借任何複製他站的用途） |
 | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | `74b8bcf` | Apache-2.0 | LICENSE 未列著作權人（repo 屬 google-labs-code 組織） | `skills/design-direction/SKILL.md` §可變維度（Density / Variance / Motion 刻度的概念） |
 | [tt-a1i/archify](https://github.com/tt-a1i/archify) | `3dccf81` | Apache-2.0 | © 2026 tt-a1i (Archify)、© 2025 Cocoon AI | `skills/frontend-test/SKILL.md` §證據分級（四種宣稱分開寫、`visual_review` 四值、修正輪數上限）、`scripts/page-audit.js`（溢出、焦點、錨點、字級）、§頁面量測與功能比對（前後截圖對照） |
-| [alchaincyf/huashu-design](https://github.com/alchaincyf/huashu-design) | `a790f70` | MIT | © 2026 alchaincyf (花叔 · 花生) | `skills/design-direction/SKILL.md`（骨架）、`skills/design-direction/references/` 的 `typography.md`、`content-guidelines.md`、`design-styles.md`、`react-setup.md`、`critique-guide.md`、`brand-asset-protocol.md`、`skills/design-direction/assets/design_canvas.jsx`、`skills/design-direction/scripts/fetch_images.py`、`skills/design-language/SKILL.md` §設計語言抽取 |
+| [alchaincyf/huashu-design](https://github.com/alchaincyf/huashu-design) | `a790f70` | MIT | © 2026 alchaincyf (花叔 · 花生) | `skills/design-direction/SKILL.md`（骨架）、`skills/design-direction/references/typography.md`、`skills/design-direction/references/content-guidelines.md`、`skills/design-direction/references/design-styles.md`、`skills/design-direction/references/react-setup.md`、`skills/design-direction/references/critique-guide.md`、`skills/design-direction/references/brand-asset-protocol.md`、`skills/design-direction/assets/design_canvas.jsx`、`skills/design-direction/scripts/fetch_images.py`、`skills/design-language/SKILL.md` §設計語言抽取 |
 
 ## huashu-design 的借用範圍
 
 bstack 的設計流程（`design-direction` 整個 skill、`design-language` 的設計語言抽取）最早是從 huashu-design 精選整合而來，借用比上表其他來源深：
 
 - **規則文件**：上游是簡體中文，轉成繁體中文並刪改（刪去不適用的動畫影音、簡報產線、作者個人案例的人名），段落結構與不少例子沿用原文。上表列的檔在檔頭註明來源與 commit。
-- **程式**：`skills/design-direction/assets/design_canvas.jsx`（三版並排展示元件）與 `skills/design-direction/scripts/fetch_images.py`（從 Wikimedia Commons 取圖）以上游原始碼為基礎修改（註解轉繁中、調整用途說明與部分邏輯），不是自行重寫。兩支程式的檔頭都註明來源、commit、MIT 與著作權行，並指向本檔的授權全文。
+- **程式**：`skills/design-direction/assets/design_canvas.jsx`（三版並排展示元件）與 `skills/design-direction/scripts/fetch_images.py`（從 Wikimedia Commons 取圖）以上游原始碼為基礎修改（註解轉繁中、調整用途說明與部分邏輯），不是自行重寫。兩支程式的檔頭都寫 `SPDX-License-Identifier: MIT`、來源 commit 與上游網址、Copyright 行，不依賴本檔（`design_canvas.jsx` 會被整檔 inline 進展示用的 HTML，檔外的指引在那裡讀不到）。
 - **授權**：上游自 2026-05-14 起改採 MIT（之前是個人使用授權）；bstack 讀取的 commit `a790f70`（2026-08-25）在改授權之後。
 - **補列**：整合時（2026-08）沒有放出處與授權聲明，本檔補上。
 
