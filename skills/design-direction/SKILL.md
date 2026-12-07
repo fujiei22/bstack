@@ -226,7 +226,7 @@ npx playwright screenshot "file:///<絕對路徑>.html" "<輸出>-390.png" "--vi
    `preview` / `template` / `mockup` 只比對獨立的字：前後接 `-` `_` 英文字母的（`grid-template-areas`、`.preview-card`）與 `<template>` 標籤不算。命中仍要**人工複看**（可能在註解、`class="preview"`、或是真實內容本來就有），在畫面上看得到的才退回改。
 5. **頁面量測**：`node <plugin 根>/scripts/static-serve.mjs docs/work/<branch>/design-demos <port>` 起伺服器（Playwright MCP 擋 `file://`），三版各在主尺寸與 390 寬跑 `<plugin 根>/scripts/page-audit.js`（`Read` 全文當 `browser_evaluate` 的 `function`；換寬度 `browser_resize` 後跑 `() => window.__pageAudit()`，做法同 `frontend-e2e-runner` §頁面量測）。FAIL 要修（算進第 6 項的 2 輪上限），WARN 與 `skipped` 寫進三版說明；跑完關伺服器、`browser_close`。沒有 Playwright MCP → 三版說明寫「未量測」，不准跳過不提。plugin 根 = 本 skill 的 Base directory 往上兩層。
 6. **看截圖找毛病**：逐張開截圖（真的讀圖，不是看檔案在不在），每版至少指出一個毛病（修掉，或寫進三版說明），或逐項說明為什麼沒有（文字被裁、重疊、對比、390 寬破版、字型沒載到）。修正**最多 2 輪**；兩輪後還有的毛病照實寫進三版說明，不再修。規則同 `frontend-test` §證據分級——沒開圖不准寫「看過沒問題」；不准用藏溢出、縮字、刪內容讓畫面「看起來過了」。
-7. **用 3D 場景的版本**：理由句過 `references/webgl-3d.md` §1 的審核（套到任何同類網站都成立 = 萬用句，退回給那一版改場景、讓它承載具體內容，不改回平面；算進第 6 項的 2 輪修正，改完重對第 2 項的骨架指紋與刻度門檻）；HTML 有 `three@0.187.0`，import map 有兩筆 `integrity`；`fallback` 那張截圖讀得完全部內容；用 `references/webgl-3d-quality.md` §5 的表抽查評分，和 subagent 交的分數差 2 分以上就退回重評（算進第 6 項的 2 輪修正）。`three_d.use=false` 時改查三版都沒有 `three@` 與 `getContext('webgl`。 第 5 項的頁面量測等 `html[data-scene]` 出現再跑，canvas 裡的內容量不到（`webgl-3d.md` §3）。
+7. **用 3D 場景的版本**：理由句過 `references/webgl-3d.md` §1 的審核（套到任何同類網站都成立 = 萬用句，退回給那一版改場景、讓它承載具體內容，不改回平面；算進第 6 項的 2 輪修正，改完重對第 2 項的骨架指紋與刻度門檻）；HTML 有 `three@0.187.0`，import map 有兩筆 `integrity`；`fallback` 那張截圖讀得完全部內容；用 `references/webgl-3d-quality.md` §5 的表抽查評分，和 subagent 交的分數差 2 分以上就退回重評（算進第 6 項的 2 輪修正）。`three_d.use=false` 時改查三版都沒有 `three@` 與 `getContext('webgl`。第 5 項的頁面量測等 `html[data-scene]` 出現再跑，canvas 裡的內容量不到（`webgl-3d.md` §3）。
 
 ## §選定與落檔
 
