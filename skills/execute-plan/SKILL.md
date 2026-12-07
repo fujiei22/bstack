@@ -37,8 +37,6 @@ description: |
 
 **常規**：task 要動的前端檔**在** `codebase_impact.files` 裡 → §Task 推進規則 第 3 步之前載 `design-language`、寫完跑 `design-language §對齊檢查清單` 六項（元件與資料區塊狀態 / 斷點 / 表單 / dark mode / 動態效果與減少動態 / 互動與無障礙底線）。見 `dev-workflow` §跨流程 skill 載入。
 
-**3D 場景**：spec 的 `three_d.use=true` 時，task 要動 3D 場景（three.js / WebGL 的程式、模型、場景所在的頁面）→ **動工前**讀 `<plugin 根>/skills/design-direction/references/webgl-3d.md` 與 `webgl-3d-quality.md`（plugin 根 = 本 skill 的 Base directory 往上兩層），寫完照 `webgl-3d.md` §7 截圖、照 `webgl-3d-quality.md` §5 評分。不論 `size` 小改大改、有沒有走過三方向都一樣：對齊檢查清單只在小改跑、而且是寫完才跑，載入方式、integrity 與退路要動工前就知道。`three_d.existing=true`（沿用既有場景）時只檢查改到的部分。`three_d.use=false` 卻要**新增** 3D 場景（包括 §前端檔處理 例外路徑補判之後才發現的）→ 停下，用 `brainstorm` §3D 題 的選項問 user，選了用 3D 才寫回 `three_d` 繼續，不要自己加。
-
 **例外**：施工中發現要動的前端檔不在 `codebase_impact.files` 裡（Phase 0 沒看到它）。新冒出的檔算不算畫面檔，在專案根目錄跑同一支判定腳本 `node <plugin 根>/scripts/screen-file-detect.mjs <檔>...`（plugin 根 = 本 skill 的 Base directory 往上兩層；怎麼讀輸出見 `design-language` §畫面檔判斷，規則只住在腳本裡、本處不重列）。腳本會先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`，plugin 快取、專案 `.claude/skills/`（Claude Code）與 `.agents/skills/`（Codex）、repo `skills/` 都算）；**不得自己用裸 `skills/` 比對**——專案可能有叫 `skills/` 的產品目錄，裸比對會把真實介面靜默排除。要刪掉的檔不用判（腳本把不存在的檔當新檔、看同目錄同類型，刪除的檔會被誤判）。動作五步：
 
 1. **暫停當前 task**，`TaskUpdate` 維持 `in_progress`，**不 commit 半成品**。
