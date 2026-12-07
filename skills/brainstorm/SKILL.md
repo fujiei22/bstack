@@ -82,7 +82,7 @@ headless 時 → B 類 `brainstorm/route-sketch`：路線是高成本決定，�
 
    每檔一行 `SCREEN` / `NOT` / `EXCLUDED`，最後一行 `involved=true|false`。腳本會先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`；**不用裸 `skills/` 比對**——某些專案有叫 `skills/` 的產品目錄），再逐檔過三層：第 1 層內建副檔名、第 2 層 `<專案>/docs/reference/design-map.md` 的 `## 本專案畫面檔類型` 段、第 3 層依類型分流（樣板與樣式語言看名稱、程式碼與其他類型數帶 class / style 的標籤）。腳本跑不起來 → 照 design-language §畫面檔判斷 的「跑不起來」處理，不要自己另寫一套。
    > 為什麼不只比對副檔名：清單認不得 `.blade.php`、Pug、Twig 這類專案自己的樣板，那些畫面改動會靜默漏掉設計對齊（實測一個 Laravel 專案有 757 個 `.blade.php`）。為什麼交給腳本：三層有十幾張清單與兩個門檻，照文字手動跑容易出錯，兩處各抄一份也會漂。成本只有跑一次腳本（讀地圖一段、對程式碼與其他類型的改動檔數行），仍不載 design-language。
-2. **不命中** → hand-off state 寫 `design: {involved: false, scope: null, scope_evidence: null, size: null, precedent: false, map_status: unknown, three_d: {asked: false, use: false, existing: false, model_source: null, model_paths: [], reference: null, reason: "不涉及 UI"}}`，**不載 design-language**，直接進 0c。
+2. **不命中** → hand-off state 寫 `design: {involved: false, scope: null, scope_evidence: null, size: null, precedent: false, map_status: unknown, three_d: {asked: false, use: false, existing: false, model_source: null, model_paths: [], reference: null, reason: "不涉及 UI"}}`，**不載 design-language**，直接進 0c。例外：照 §3D 題 的「既有場景偵測」再查一次，命中就改寫 `three_d: {asked: false, use: true, existing: true, …, reason: "沿用既有 3D 場景"}`（只改純 JS 的場景檔、只換模型檔時，判定腳本會判成不是畫面檔，但那仍是在改 3D 場景）。
 3. **命中才載**：載入 `design-language`，**照它的使用契約從第 1 步跑**（第 1 步會重算 `involved`，結果必為 true，多一層自我校驗），取回六欄寫進 `design:` 區塊。
 4. **`involved=true`** → 判定結果進 §Phase 0c/0d 合併確認 的第 3 題一起問；題目描述附上**哪個檔、第幾層命中**（抄腳本輸出的依據欄，例「`resources/views/a.blade.php` 第 3 層② 樣板複合類型 .blade.php」），user 才看得出為什麼判成畫面改動。
 
@@ -157,13 +157,13 @@ T0 / T1 / T2 / T3。Heuristic：
 
 **先決條件**：0b′ 判出 `design.involved=true`。沒有畫面的改動不問 3D、也不准做 3D（`three_d` 寫法見 §Phase 0b′ 第 2 點）。
 
-**先看專案是不是本來就有 3D 場景**：在專案根目錄跑
+**先看專案是不是本來就有 3D 場景**（既有場景偵測）：在專案根目錄跑
 
 ```bash
 git grep -lE "from ['\"]three['\"]|three@[0-9]|getContext\(['\"]webgl" -- <改動檔>
 ```
 
-有命中，或 `package.json` 的 dependencies 有 `three`，就是既有場景。這次只改它（修 bug、換文字、調參數）→ 不出題，寫 `{asked: false, use: true, existing: true, model_source: null, model_paths: [], reference: null, reason: "沿用既有 3D 場景"}`：沿用專案原本的載入方式與版本，改到的部分照 3D 規範檢查，沒改到的部分不要求補齊。需求是在**別處新增**一個 3D 場景 → 照下面出題。
+有命中，或改動檔裡有模型檔（`.glb` / `.gltf` / `.obj` / `.fbx`）而同一條 `git grep` 不帶 `-- <改動檔>` 在專案裡有命中，就是這次改到了既有場景 → 不出題，寫 `{asked: false, use: true, existing: true, model_source: null, model_paths: [], reference: null, reason: "沿用既有 3D 場景"}`：沿用專案原本的載入方式與版本，改到的部分照 3D 規範檢查，沒改到的部分不要求補齊。專案裝了 three.js（例如 `package.json` 有 `three`）但這次改動沒碰到場景、或要在**別處新增**一個 3D 場景 → 照下面的出題條件判，新增時沿用專案已裝的版本。
 
 **什麼時候出題**（任一條成立；`size` 小改大改都適用）：
 

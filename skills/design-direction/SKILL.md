@@ -186,6 +186,7 @@ Agent:
     差異軸：<§可變維度 第 1 段命名的軸>；你這一版：<版名>，配比角色 <穩妥 / 大膽 / 自由>
     刻度：Density <n> / Variance <n> / Motion <n>
     3D：<three_d.use=false 時寫「不准用 three.js / WebGL 做場景」；true 時寫「用 3D，模型來源 <user / procedural / placeholder>（user 給的模型檔路徑）」>
+    3D 參考：<three_d.reference 的路徑或網址；null 時寫「無，照 webgl-3d-quality.md §1 自寫目標畫面」；不用 3D 時省略這行>
 
     產出：
     1. 一份 HTML 落 docs/work/<branch>/design-demos/<版名>.html；</body> 前加

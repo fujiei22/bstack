@@ -4,7 +4,7 @@
 >
 > **前提**：brainstorm §3D 題 user 選了用 3D（`design.three_d.use=true`）。沒選就不准用 three.js / WebGL 做場景，本檔也不用讀。
 >
-> **誰讀**：`three_d.use=true` 時，design-direction 每一版的 subagent（spawn 範本會給本檔與 `webgl-3d-quality.md` 的路徑，兩份都讀完才准寫 three.js）；design-language §對齊檢查清單 第 5 項，這次改動含 3D 場景時；frontend-test 矩陣「改動畫 / 過場 / 捲動效果」列，頁面含 3D 場景時。畫面好不好看（風格、光、材質、分層驗收）在 `webgl-3d-quality.md`，本檔管做得對。
+> **誰讀**：`three_d.use=true` 時，design-direction 每一版的 subagent（spawn 範本會給本檔與 `webgl-3d-quality.md` 的路徑，兩份都讀完才准寫 three.js）；execute-plan §前端檔處理 的「3D 場景」段，施工時碰到 3D 場景的 task 動工前；design-language §對齊檢查清單 第 5 項，這次改動含 3D 場景時；frontend-test 矩陣「改動畫 / 過場 / 捲動效果」列，頁面含 3D 場景時。畫面好不好看（風格、光、材質、分層驗收）在 `webgl-3d-quality.md`，本檔管做得對。
 >
 > 本檔是 `motion.md` 的補充：時長、緩動、減少動態、超過 5 秒的循環要能暫停、`transform` / `opacity` 底線，都照 `motion.md`。這裡只寫 3D 場景多出來的事。
 
@@ -135,7 +135,7 @@ function tokenColor(THREE, name) {
 
 1. **WebGL 不能用、three.js 沒載到、JS 出錯**：
    - 建立 renderer 之前，先用一個**另外建立、用完就丟**的 canvas 探測 `getContext('webgl2')`；拿不到就直接走退路，不要呼叫 `WebGLRenderer`（three.js 建立失敗時會先印一行 console error，退路測試就會被當成失敗）。不要拿場景的 canvas 探測：同一個 canvas 第一次 `getContext` 就把參數定死，three.js 之後傳的 `antialias`、`alpha` 會被忽略。
-   - 另寫一段傳統 script 設逾時：時間到場景還沒就緒，就標成退路。module 載不到時只有這段會執行。**逾時不要短於 20 秒**：實測 CDN 沒有快取時，軟體繪製的截圖環境要 9.4–9.6 秒才畫出第一格（原型頁與一個建築網站試跑各量一次），設 8 秒會把正常載入誤判成退路。
+   - 另寫一段傳統 script 設逾時：時間到場景還沒就緒，就標成退路。module 載不到時只有這段會執行。**逾時不要短於 20 秒**：實測 CDN 沒有快取時，軟體繪製的截圖環境要 9.4–11.4 秒才畫出第一格（原型頁量兩次、一個建築網站試跑量一次），設 8 秒會把正常載入誤判成退路。
 2. **`prefers-reduced-motion: reduce`**：停掉相機飛行、自動旋轉、粒子漂移；捲動時直接跳到各段的定格畫面，或整段換成 poster。CSS 的兜底管不到 three.js，要自己讀 `matchMedia('(prefers-reduced-motion: reduce)')`（`motion.md` §5）。
 3. **低階手機**：降低解析度和數量（§6），不是整個拿掉。
 
@@ -197,7 +197,7 @@ npx playwright screenshot "file:///<絕對路徑>.html?progress=0.5&motion=reduc
 2. `fallback` 那張有 poster 和全部文字，頁面讀得完。
 3. `reduce` 那張場景停在定格，內容全部看得到。
 
-**畫質**：上面拍場景的每一個位置，再各拍一張 `?look=clay`，照 `webgl-3d-quality.md` §5 分層看、評分；未合格時照該節「卡住就重想」的輪數上限處理，到上限仍未合格就附分數與扣分點交件，不要卡著不交。
+**畫質**：上面拍場景的每一個位置，再各拍一張 `?look=clay`，照 `webgl-3d-quality.md` §5 分層看、評分；未合格時照該節「卡住就重想」處理：三版階段到上限就附分數與扣分點交件，施工階段到上限就停下問 user，不要卡著不交。
 
 **frontend-test**：runner 用同樣的網址參數導覽，不需要改瀏覽器啟動參數。拍場景、量測前等 `html[data-scene="ready"]`，驗退路時等 `fallback`：
 
