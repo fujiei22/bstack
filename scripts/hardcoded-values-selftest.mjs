@@ -26,6 +26,8 @@ const SCRIPT = process.env.HARDCODED_VALUES_SCRIPT || join(HERE, 'hardcoded-valu
 const FX = join(HERE, 'test-fixtures', 'hardcoded-values');
 const expected = JSON.parse(readFileSync(join(FX, 'expected.json'), 'utf8'));
 const M = await import(pathToFileURL(SCRIPT).href);
+// 畫面檔判斷的唯一實作；掃描器必須和它判得一樣（#112 起規則只住在這支腳本）
+const SFD = await import(pathToFileURL(join(HERE, 'screen-file-detect.mjs')).href);
 
 let failed = 0;
 /** 記一筆檢查結果；不過時印出細節。 */
@@ -79,22 +81,33 @@ function sameHits(label, hits, want) {
   const g = M.globToRe('src/{pages,admin}/**/*.vue');
   check('globToRe：** 跨目錄、* 不跨目錄、{a,b} 選一', g.test('src/pages/a/b/c.vue') && g.test('src/admin/x.vue') && !g.test('src/other/x.vue') && !M.globToRe('src/*.css').test('src/a/b.css'));
 
-  let threw = false;
-  try { M.loadScreenRules('# x\n## §畫面檔判斷\n沒有清單\n'); } catch { threw = true; }
-  const rules = M.loadScreenRules();
-  check('loadScreenRules：從 design-language 讀得到六張清單與 pattern；格式壞掉時丟錯（不默默用空清單）',
-    threw && rules.layer1.includes('.vue') && rules.code.includes('.php') && rules.codeThreshold >= 1 && rules.otherThreshold >= 1);
+  // 畫面檔判斷交給 screen-file-detect.judge：掃描器只做檔案存取的轉接，不留自己的清單、門檻與 pattern。
+  // 守兩件事：轉接後判得和判定器一樣（逐檔比 verdict / how），以及掃描器原始碼裡沒有第二份規則（舊版從 design-language 讀清單的 loadScreenRules 已刪）
+  const src = readFileSync(SCRIPT, 'utf8');
+  check('掃描器的畫面檔規則只有一套：import screen-file-detect.mjs 的 judge，原始碼裡沒有 loadScreenRules、門檻常數或數行 pattern',
+    /from '\.\/screen-file-detect\.mjs'/.test(src) && /\bjudge\b/.test(src) && !/loadScreenRules|codeThreshold|otherThreshold|class\|className\|style/.test(src));
 
+  const R = tmpdir();
   const kinds = [['a.blade.php', true], ['list.tpl.php', true], ['b.service.ts', false], ['_base.pug', true], ['x.md', false], ['yarn.lock', false],
     ['logo.svg', false], ['app.js.map', false], ['Dockerfile', false], ['a.spec.ts', false], ['src/__tests__/a.vue', true], ['tests/a.php', false],
     ['.github/workflows/ci.yml', false], ['db/migrations/001.sql', false]];
-  const kb = kinds.filter(([n, s]) => M.judgeScreen(n, { rules }).screen !== s).map(([n, s]) => `${n} 應為 ${s}`);
-  const ctl = Array(5).fill(`$h .= '<div class="x">';`).join('\n');
-  if (!M.judgeScreen('a/AdminController.php', { rules, content: ctl }).screen) kb.push('5 行帶 class 標籤的 .php 應判畫面檔');
-  if (M.judgeScreen('a/AdminController.php', { rules, content: ctl.split('\n').slice(1).join('\n') }).screen) kb.push('4 行不應判畫面檔');
-  if (!M.judgeScreen('a/x.mjml', { rules, mapTypes: ['.mjml'] }).screen) kb.push('地圖類型 .mjml 應判畫面檔');
-  if (!M.judgeScreen('a/New.php', { rules, content: '', siblings: () => [ctl] }).screen) kb.push('空檔應看同目錄同類型的既有檔');
-  check(`judgeScreen：${kinds.length + 4} 個檔名 / 內容的畫面檔判斷照 design-language 三層`, kb.length === 0, kb.join('；'));
+  const noFs = { exists: () => false, isFile: () => false, read: () => '', list: () => [] };
+  const kb = kinds.filter(([n, s]) => M.judgeScreen(n, { root: R }).screen !== s).map(([n, s]) => `${n} 應為 ${s}`);
+  // 與判定器逐檔比（同樣沒有檔案可讀）：verdict 與 how 都要一樣
+  for (const [n] of kinds) {
+    const a = M.judgeScreen(n, { root: R }), b = SFD.judge(n, { root: R, mapTypes: null, fs: noFs });
+    if (a.screen !== (b.verdict === 'SCREEN') || a.how !== b.how) kb.push(`${n} 與 screen-file-detect 判得不同（${a.screen}/${a.how} vs ${b.verdict}/${b.how}）`);
+  }
+  // 門檻跟著判定器的 CODE_MIN 走（#112 把程式碼門檻從 5 改 3；這裡不寫死數字，改了也不用跟著改）
+  const ctl = Array(SFD.CODE_MIN).fill(`$h .= '<div class="x">';`).join('\n');
+  if (!M.judgeScreen('a/AdminController.php', { root: R, content: ctl }).screen) kb.push(`${SFD.CODE_MIN} 行帶 class 標籤的 .php 應判畫面檔`);
+  if (M.judgeScreen('a/AdminController.php', { root: R, content: ctl.split('\n').slice(1).join('\n') }).screen) kb.push(`${SFD.CODE_MIN - 1} 行不應判畫面檔`);
+  if (!M.judgeScreen('a/x.mjml', { root: R, mapTypes: ['.mjml'] }).screen) kb.push('地圖類型 .mjml 應判畫面檔');
+  // 空檔看同目錄同類型的既有檔：listDir / readAt 是掃描器給判定器的轉接（range 模式讀的是那個 commit 的版本）
+  const sib = { root: R, content: '', listDir: (d) => (d === 'a' ? ['New.php', 'Old.php'] : []), readAt: (p) => (p === 'a/Old.php' ? ctl : null) };
+  if (!M.judgeScreen('a/New.php', sib).screen) kb.push('空檔應看同目錄同類型的既有檔（a/Old.php 達門檻）');
+  if (M.judgeScreen('a/New.php', { ...sib, readAt: () => null }).screen) kb.push('同類型的檔讀不到時不應判畫面檔');
+  check(`judgeScreen：${kinds.length} 個檔名與 screen-file-detect 判得一樣；門檻 ${SFD.CODE_MIN} 行邊界、地圖類型、空檔看同類（${kinds.length + 5} 項）`, kb.length === 0, kb.join('；'));
 
   // Svelte 的 {#if} 不能被當成 Twig 註解把整檔遮掉；Blade 註解要遮
   const sv = M.scanContent('a.svelte', '{#if ok}\n<div style="color: #ff0000">x</div>\n{/if}\n', new Set([2]), { tokens: [] });

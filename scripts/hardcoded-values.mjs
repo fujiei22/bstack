@@ -12,8 +12,8 @@
  *   px（原版連 px 都報，太吵）、非畫面檔、沒改到的舊行、`@font-face` 裡的 font-family（那是在定義字型）、
  *   同一個規則塊後面緊接 dvh / svh 覆寫的 vh（相容舊瀏覽器的寫法）。
  *
- * 畫面檔怎麼判：照 `skills/design-language/SKILL.md` §畫面檔判斷 三層。清單與數行 pattern **執行時從那份文件讀**，
- * 不在本檔重抄一份——那份是唯一真相，抄一份就會有兩份漂移（讀不到就 exit 2，不猜）。
+ * 畫面檔怎麼判：直接呼叫 `scripts/screen-file-detect.mjs` 的 judge()——design-language §畫面檔判斷 三層規則的唯一實作。
+ * 本檔不留任何畫面檔清單、門檻或數行 pattern，只把手上的內容（range 模式是那個 commit 的版本）與同目錄檔案清單接給它。
  *
  * token 白名單從哪來：`<repo>/docs/reference/design-map.md`（或 `--map`）的「token 來源」欄，依「檔案範圍」選該區的 token 檔——
  * 不拿別區的 token 當建議（design-language 禁止跨區頂替）；`--tokens <檔>` 另外指定的 token 檔對所有檔都適用。
@@ -41,7 +41,7 @@
  *     --diff <檔|->    不跑 git，直接讀一份 unified diff（`-` = stdin）；只知道 hunk 裡的行，判斷註解 / script 的範圍以 hunk 為準
  *     --files <檔…>    不看 diff，整檔都當新增行（給 design-direction 三版 demo 這類不進版控的檔）；收到下一個 -- 選項為止
  *     --json           輸出 JSON
- * exit code：0 = 沒有命中；1 = 有要處理的命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、讀不到 design-language 清單、地圖或 diff 解析失敗）或沒掃完整（沒有命中、但有畫面檔讀不到內容）；
+ * exit code：0 = 沒有命中；1 = 有要處理的命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、地圖或 diff 解析失敗）或沒掃完整（沒有命中、但有畫面檔讀不到內容）；
  *   3 = 有命中、但全部是「沒有 token 來源、只記錄」（不擋，但也不是乾淨：呼叫端照樣記下每筆，不能當 0）。
  *   優先序 1 > 3 > 2 > 0：有要處理的命中一律 1；只有只記錄的命中是 3；兩種情況都可能同時有畫面檔讀不到——讀不到的檔另外列在輸出（第一行與 unreadable_screen），
  *   呼叫端記進 hardcoded_values.unreadable_screen。
@@ -54,61 +54,15 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, statSync } from 'node:fs';
-import { dirname, join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { judge, typeOf, parseMapTypes } from './screen-file-detect.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const DL_PATH = join(HERE, '..', 'skills', 'design-language', 'SKILL.md');
-
-// ───────────────────────────── 畫面檔判斷（清單從 design-language 讀） ─────────────────────────────
-
-/** 取「標記文字」之後第一個 fenced block 的內容（與契約 P11 同一種切法；檔案可能是 CRLF、fence 可能縮排）。 */
-function fenceAfter(seg, label) {
-  const k = seg.indexOf(label);
-  if (k < 0) return '';
-  const m = seg.slice(k).match(/```[^\n]*\r?\n([\s\S]*?)\r?\n[ \t]*```/);
-  return m ? m[1].trim() : '';
-}
-
-/**
- * 讀 design-language §畫面檔判斷，回傳三層判斷要用的清單與數行 pattern。
- * 任一項讀不到就丟錯——寧可 exit 2 也不要用空清單默默判成「沒有畫面檔、0 筆命中」。
- */
-export function loadScreenRules(text = readFileSync(DL_PATH, 'utf8')) {
-  const start = text.search(/^## §畫面檔判斷/m);
-  if (start < 0) throw new Error('design-language/SKILL.md 找不到「## §畫面檔判斷」');
-  const rest = text.slice(start + 1);
-  const end = rest.search(/^## /m);
-  const sec = end < 0 ? rest : rest.slice(0, end);
-  const l3 = sec.slice(sec.indexOf('### 第 3 層'));
-  const words = (s) => s.split(/\s+/).filter(Boolean);
-  const r = {
-    layer1: words(fenceAfter(sec, '### 第 1 層')),
-    tplInner: words(fenceAfter(l3, '內層段名稱')),
-    named: words(fenceAfter(l3, '**樣式 / 樣板語言')),
-    doc: words(fenceAfter(l3, '**文件 / 資料類型')),
-    code: words(fenceAfter(l3, '**程式碼類型')),
-    pattern: fenceAfter(l3, 'count 模式'),
-    codeThreshold: Number((l3.match(/命中 (\d+) 行以上/) || [])[1]),
-    otherThreshold: Number((l3.match(/命中 (\d+) 行就算/) || [])[1]),
-  };
-  const empty = Object.entries(r).filter(([, v]) => (Array.isArray(v) ? v.length === 0 : !v));
-  if (empty.length) throw new Error(`design-language §畫面檔判斷 讀不到：${empty.map(([k]) => k).join(', ')}（文件格式改了？）`);
-  r.re = new RegExp(r.pattern);
-  return r;
-}
-
-/** 依 §畫面檔判斷 第 2 層的定義取「類型」段落：兩個以上的點且倒數第二段英文字母開頭 → 最後兩段，否則最後一段。 */
+/** 檔名的「類型」段落（`a.blade.php` → ['blade', 'php']）；定義在 screen-file-detect 的 typeOf，這裡只拆成陣列。 */
 export function typeSegs(name) {
-  const p = name.replace(/^\.+/, '').split('.');
-  if (p.length < 2) return [];
-  return p.length >= 3 && /^[A-Za-z]/.test(p.at(-2)) ? p.slice(-2) : p.slice(-1);
+  const ty = typeOf(name);
+  return ty ? ty.slice(1).split('.') : [];
 }
 
-// 第 3 層第 1 條的排除（文字規則，不是清單，所以寫在這裡；契約 P26 用 fixture 守）
-const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|svg|woff2?|ttf|otf|eot|mp4|webm|mov|m4v|mp3|wav|ogg|flac|zip|gz|tgz|tar|7z|rar|pdf|psd|ai|sketch|fig|xd)$/i;
-const HARD_RULE = /(^|\/)(\.env(\..*)?|[^/]*\.key|[^/]*\.pem|credentials\.[^/]*|\.dockerignore|\.gitlab-ci\.yml|Dockerfile|docker-compose\.ya?ml|\.bashrc|\.zshrc|\.npmrc|\.gitconfig)$|(^|\/)\.github\/workflows\/|(^|\/)migrations\/|(^|\/)prisma\/migrations\/|(^|\/)alembic\/versions\/|(^|\/)terraform\/[^/]*\.tf$/i;
-const TEST_FILE = /\.(test|spec)\.|(^|\/)(__tests__|tests|e2e)\//;
 // 不是這個專案的介面：vendor 與產物（design-language §首次偵測 第 2 步）＋壓縮檔（§首次偵測 3a 也排除 .min.）
 const VENDOR = /(^|\/)(node_modules|dist|build|vendor|design-demos)\//;
 /**
@@ -135,27 +89,30 @@ export function isBuiltArtifact(path, content) {
 }
 
 /**
- * 判一個檔是不是畫面檔。content = 判斷用的檔案內容（可為 null）；siblings() 在新檔或空檔時回傳同目錄同類型既有檔的內容（最多 3 個）。
+ * 判一個檔是不是畫面檔：規則全在 screen-file-detect.mjs 的 judge()，這裡只做檔案存取的轉接——
+ * judge 要讀「被判的檔」與「同目錄同類型的既有檔」，掃描器手上的版本不一定是磁碟上的（range 模式要讀那個 commit）。
+ *   path      相對專案根的路徑（--files 也可能是絕對路徑）
+ *   root      專案根（絕對路徑）
+ *   mapTypes  地圖 `## 本專案畫面檔類型` 段的類型（parseMapTypes 的結果，可為 null）
+ *   content   判斷用的內容；null = 讀不到（子模組、型別改變）
+ *   readAt(rel)  讀同目錄其他檔的內容（讀不到回 null）
+ *   listDir(rel) 列某目錄（相對專案根，根目錄是 '.'）底下的檔名；沒有 git 時回 []，與以前「新檔看同類」只在 repo 裡做一致
+ *   exists(rel)  檔案在不在（skill 定義目錄判斷用）
  * 回 {screen, how, why}：how = 'name'（看名稱判到）| 'count'（數行判到）| null。
  */
-export function judgeScreen(path, { rules, mapTypes = [], content = null, siblings = () => [] }) {
-  const name = path.split('/').pop();
-  const lower = name.toLowerCase();
-  if (rules.layer1.some((e) => lower.endsWith(e))) return { screen: true, how: 'name', why: '第 1 層內建副檔名' };
-  if (mapTypes.some((t) => lower.endsWith(t.toLowerCase()))) return { screen: true, how: 'name', why: '第 2 層地圖類型' };
-  const segs = typeSegs(name);
-  const last = '.' + (segs.at(-1) || '').toLowerCase();
-  if (!segs.length || BINARY.test(lower) || lower.endsWith('.map') || HARD_RULE.test(path) || /\.lock$|-lock\./i.test(lower) || TEST_FILE.test(path)) {
-    return { screen: false, how: null, why: '第 3 層第 1 條排除' };
-  }
-  if (segs.length === 2 && rules.code.includes(last) && rules.tplInner.includes(segs[0].toLowerCase())) return { screen: true, how: 'name', why: '樣板複合類型' };
-  if (rules.named.includes(last)) return { screen: true, how: 'name', why: '樣式 / 樣板語言' };
-  if (rules.doc.includes(last)) return { screen: false, how: null, why: '文件 / 資料類型' };
-  const th = rules.code.includes(last) ? rules.codeThreshold : rules.otherThreshold;
-  const count = (t) => (t || '').split(/\r?\n/).filter((l) => rules.re.test(l)).length;
-  const samples = content && content.trim() ? [content] : siblings();
-  const hit = samples.some((t) => count(t) >= th);
-  return hit ? { screen: true, how: 'count', why: `數行 ≥${th}` } : { screen: false, how: null, why: `數行未達 ${th}` };
+export function judgeScreen(path, { root = process.cwd(), mapTypes = null, content = null, readAt = () => null, listDir = () => [], exists = () => false } = {}) {
+  const absRoot = resolve(root);
+  const target = resolve(isAbsolute(path) ? path : join(absRoot, path));
+  /** judge 給的絕對路徑 → 相對專案根、用 / 分隔（root 外的維持絕對）。 */
+  const rel = (p) => { const r = relative(absRoot, resolve(p)).replace(/\\/g, '/'); return r === '' ? '.' : r; };
+  const fs = {
+    exists: (p) => exists(rel(p)),
+    isFile: (p) => (resolve(p) === target ? content != null : readAt(rel(p)) != null),
+    read: (p) => (resolve(p) === target ? content : readAt(rel(p)) ?? ''),
+    list: (dir) => listDir(rel(dir)),
+  };
+  const r = judge(path, { root: absRoot, mapTypes, fs });
+  return { screen: r.verdict === 'SCREEN', how: r.how, why: r.reason };
 }
 
 // ───────────────────────────── 設計地圖與 token ─────────────────────────────
@@ -205,18 +162,21 @@ export function globToRe(glob) {
   return new RegExp('^' + body(glob) + '$');
 }
 
-/** 解析 design-map.md：區塊表（區塊 / 檔案範圍 globs / token 來源）與「本專案畫面檔類型」段。 */
+/**
+ * 解析 design-map.md：區塊表（區塊 / 檔案範圍 globs / token 來源）與「本專案畫面檔類型」段。
+ * 類型段交給 screen-file-detect.parseMapTypes（第 2 層用同一套解析）；types 為 null = 段不在（還沒學過）。
+ */
 export function parseMap(text) {
-  const regions = [], types = [];
-  if (!text) return { regions, types };
+  const regions = [];
+  if (!text) return { regions, types: null };
+  const types = parseMapTypes(text);
   const lines = text.split(/\r?\n/);
   let inTypes = false, header = null;
   for (const line of lines) {
     if (/^## /.test(line)) { inTypes = /^## 本專案畫面檔類型/.test(line); header = null; continue; }
-    if (!line.startsWith('|')) continue;
+    if (!line.startsWith('|') || inTypes) continue;
     const cells = line.split('|').slice(1, -1).map((c) => c.trim());
     if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
-    if (inTypes) { if (/^類型$/.test(cells[0])) continue; const t = ticks(cells[0])[0]; if (t && t.startsWith('.')) types.push(t); continue; }
     if (!header) { header = cells; continue; }
     const col = (name) => cells[header.indexOf(name)] || '';
     if (!header.includes('token 來源')) continue;
@@ -839,25 +799,25 @@ export function excludeReason(p, content, opts) {
 
 /**
  * 掃一組 {path, content, added}：先用 excludeReason 剔除 skill 定義目錄、vendor、壓縮檔、--ignore、token 檔，再判畫面檔，最後套規則。
- * opts = {rules, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, siblings(path)→string[], noTokenSource}
+ * opts = {root, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, readAt / listDir / exists（judgeScreen 的檔案存取）, noTokenSource}
  * noTokenSource = 整個專案沒有 token 來源（檔頭「沒有 token 來源」第 1、2 條）：此時自己也沒定義變數的檔，命中加 `record_only: true`；
  * 其餘情況命中物件與原本完全相同（不加這個欄位）。
  * 回 {hits, scanned[], skipped[]}。
  */
 export function scanFiles(items, opts) {
-  const { rules, map = { regions: [], types: [] }, extraTokens = [] } = opts;
+  const { map = { regions: [], types: null }, extraTokens = [] } = opts;
   const hits = [], scanned = [], skipped = [];
   for (const it of items) {
     const p = it.path;
     const skip = (why) => skipped.push({ file: p, why });
     const ex = excludeReason(p, it.content, opts);
     if (ex) { skip(ex); continue; }
-    const j = judgeScreen(p, { rules, mapTypes: map.types, content: it.content, siblings: () => (opts.siblings ? opts.siblings(p) : []) });
+    const j = judgeScreen(p, { root: opts.root, mapTypes: map.types, content: it.content, readAt: opts.readAt, listDir: opts.listDir, exists: opts.exists });
     if (!j.screen) { skip(`不是畫面檔（${j.why}）`); continue; }
     const region = map.regions.find((r) => r.globs.some((g) => g.test(p)));
     const tokens = [...extraTokens, ...(region ? region.tokenFiles.flatMap((f) => (opts.tokenFiles && opts.tokenFiles[f]) || []) : [])];
     scanned.push({ file: p, how: j.how, region: region ? region.name : null, tokens: tokens.length });
-    const found = scanContent(p, it.content, it.added, { tokens, mapTypes: map.types });
+    const found = scanContent(p, it.content, it.added, { tokens, mapTypes: map.types || [] });
     // 第 3 條：專案沒有 token 來源、這個檔也沒自己定義變數 → 只記錄
     if (opts.noTokenSource && !tokens.length && !ownTokens(it.content).length) for (const h of found) h.record_only = true;
     hits.push(...found);
@@ -899,9 +859,6 @@ const readMaybe = (p) => { try { return statSync(p).isFile() ? readFileSync(p, '
 export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
   let o;
   try { o = parseArgs(argv); } catch (e) { return { code: 2, out: e.help ? USAGE : `用法錯誤：${e.message}\n\n${USAGE}` }; }
-  let rules;
-  try { rules = loadScreenRules(); } catch (e) { return { code: 2, out: `讀不到畫面檔判斷規則：${e.message}` }; }
-
   let root = cwd, git = null, headRef = null, items = [];
   const notes = [], unreadable = [];
   if (!o.files && !o.diff) {
@@ -994,14 +951,17 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     if (!m) return false;
     return existsSync(join(root, m[1], 'SKILL.md')) || (git && headRef ? (() => { try { git('cat-file', '-e', `${headRef}:${m[1]}SKILL.md`); return true; } catch { return false; } })() : false);
   };
-  // 新檔 / 空檔數行時找同目錄同類型既有檔（最多 3 個）
-  const siblings = (p) => {
+  // 給 judgeScreen（screen-file-detect.judge）的檔案存取：新檔 / 空檔數行時要列同目錄的檔、讀同類型既有檔。
+  // 版本跟被掃的內容一致：range 模式看那個 commit（ls-tree），其餘看版控中的檔（ls-files）；沒有 git 時不列（與以前相同）
+  /** 某目錄（相對專案根，根目錄 '.'）直接底下的檔名。 */
+  const listDir = (dir) => {
     if (!git) return [];
-    const dir = posix.dirname(p), segs = typeSegs(p.split('/').pop()).join('.');
     let list = [];
-    try { list = (headRef ? git('ls-tree', '--name-only', headRef, dir === '.' ? '' : dir + '/') : git('ls-files', '--', dir === '.' ? '.' : dir)).split('\n').filter(Boolean); } catch { return []; }
-    return list.filter((x) => x !== p && posix.dirname(x) === dir && typeSegs(x.split('/').pop()).join('.') === segs).slice(0, 3).map((x) => readAt(x) || '');
+    try { list = (headRef ? git('ls-tree', '--name-only', headRef, dir === '.' ? '' : dir + '/') : git('ls-files', '--', dir)).split('\n').filter(Boolean); } catch { return []; }
+    return list.filter((x) => posix.dirname(x) === dir).map((x) => x.split('/').pop());
   };
+  /** 檔案在不在（工作區或 range 那個 commit）；judge 用來認 skill 定義目錄。 */
+  const exists = (p) => existsSync(join(root, p)) || (git && headRef ? (() => { try { git('cat-file', '-e', `${headRef}:${p}`); return true; } catch { return false; } })() : false);
 
   // 專案用 .gitattributes 標成第三方 / 產生的檔（GitHub linguist 慣例）：照標記略過。讀的是工作區的 .gitattributes
   const vendored = new Set();
@@ -1012,7 +972,7 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
       for (const l of out.split(/\r?\n/)) { const m = l.match(/^(.*): linguist-(?:vendored|generated): (?:set|true)$/); if (m) vendored.add(m[1]); }
     } catch { /* 舊版 git 沒有 --stdin 時不略過，寧可多報 */ }
   }
-  const res = scanFiles(items, { rules, map, tokenFiles, extraTokens, ignore: o.ignore, tokenPathList, skillDir, siblings, vendored, explicit: !!o.files, noTokenSource });
+  const res = scanFiles(items, { root, map, tokenFiles, extraTokens, ignore: o.ignore, tokenPathList, skillDir, readAt, listDir, exists, vendored, explicit: !!o.files, noTokenSource });
   // 讀不到內容的檔：先過與 scanFiles 同一組排除（vendor、--ignore 等不算數），剩下看名稱判得出是畫面檔的，才是「沒掃完整」
   const unreadableScreen = [];
   let unreadCount = 0;
@@ -1021,7 +981,8 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     if (ex) { res.skipped.push({ file: x, why: ex }); continue; }
     unreadCount++;
     res.skipped.push({ file: x, why: '讀不到檔案內容（子模組 / 型別改變 / 路徑對不上），沒有掃' });
-    if (judgeScreen(x, { rules, mapTypes: map.types }).screen) unreadableScreen.push(x);
+    // 讀不到內容：只看名稱（不給 readAt / listDir，判定器不會拿同目錄的檔來數行）
+    if (judgeScreen(x, { root, mapTypes: map.types }).screen) unreadableScreen.push(x);
   }
   if (unreadCount) notes.push(`diff 裡有 ${unreadCount} 個檔讀不到內容、沒有掃（子模組、型別改變或路徑對不上；見 skipped）`);
   // 被檔名雜湊規則略過的檔：規則會誤判手寫檔（Base-ButtonV2.js、theme-Dark2024.css），檔名要讓人看得到，不能只留在 skipped
