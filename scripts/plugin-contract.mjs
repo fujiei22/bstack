@@ -485,10 +485,21 @@ const SFD = await import('./screen-file-detect.mjs');
 const section = (text, startRe) => { const m = text.match(startRe); if (!m) return ''; const rest = text.slice(m.index + m[0].length); const end = rest.search(/^#{2,3} /m); return end < 0 ? rest : rest.slice(0, end); };
 /** 只在下一個 `## ` 截斷（§畫面檔判斷 底下有 ### 第 N 層 小節，section() 會在第一個 ### 就停）。 */
 const section2 = (text, startRe) => { const m = text.match(startRe); if (!m) return ''; const rest = text.slice(m.index + m[0].length); const end = rest.search(/^## /m); return end < 0 ? rest : rest.slice(0, end); };
-const exts = (seg) => [...new Set((seg.match(/\.(css|scss|sass|less|tsx|jsx|vue|svelte|html)\b/g) || []))].sort().join(' ');
+/**
+ * 從一段文字抓出「第 1 層清單」那一小段的副檔名，去重排序後以空白串成一行。
+ * 不用固定的副檔名清單去抓：腳本 LAYER1 加了 .astro 而文件沒加時，固定清單根本看不到 .astro。
+ * 改用通用 \.[a-z0-9]+，但只在清單那一小段裡抓——「內建」到第一個「∪」之間；流程圖 label 沒有「內建」，取 \n 之後到字串結尾。
+ * 範圍外的 .blade.php、.pug、.mjs 是舉例與腳本名，不算清單。
+ */
+const exts = (seg) => {
+  const i = seg.indexOf('內建'), nl = seg.indexOf('\\n');
+  const end = i >= 0 ? seg.indexOf('∪', i) : -1;
+  const part = i >= 0 ? seg.slice(i, end < 0 ? seg.length : end) : nl >= 0 ? seg.slice(nl + 2).split("'")[0] : '';
+  return [...new Set((part.match(/\.[a-z0-9]+/gi) || []).map((e) => e.toLowerCase()))].sort().join(' ');
+};
 const dlMd = rd('skills/design-language/SKILL.md');
 const dlSec = section2(dlMd, /^## §畫面檔判斷[^\n]*\n/m);
-const L1 = exts(SFD.LAYER1.join(' '));
+const L1 = [...SFD.LAYER1].sort().join(' ');
 // 地圖格式節的範本在 fenced block 裡也有一行 `## 本專案畫面檔類型`，section2 會在那裡截斷——改切到下一節 §失效檢查 為止
 const dlFmt = (dlMd.match(/^## §`design-map\.md` 格式[\s\S]*?(?=^## §失效檢查)/m) || [''])[0];
 const dlStale = section2(dlMd, /^## §失效檢查[^\n]*\n/m);
@@ -514,7 +525,7 @@ const rrCode = minusL1(rrRow(/^\| 含任一程式碼副檔名.*$/m)), rrDoc = mi
 const sortJoin = (list) => [...list].sort().join(' ');
 // 呼叫端要指名腳本（改檔名而沒改呼叫端，brainstorm / design-language 就跑不到判定器）
 const SCRIPT = 'screen-file-detect.mjs';
-const callers = { 'brainstorm 0b′': bs0b, 'design-language §畫面檔判斷': dlSec, 'design-language §失效檢查': dlStale, 'rules.md §設計語言對齊': rulesDL, 'verify-done': vdMiss };
+const callers = { 'brainstorm 0b′': bs0b, 'execute-plan §前端檔處理': section(rd('skills/execute-plan/SKILL.md'), /^## §前端檔處理[^\n]*\n/m), 'design-language §畫面檔判斷': dlSec, 'design-language §失效檢查': dlStale, 'rules.md §設計語言對齊': rulesDL, 'verify-done': vdMiss };
 const callerBad = Object.entries(callers).filter(([, t]) => !t.includes(SCRIPT)).map(([k]) => k);
 // 判斷文字不得再抄一份機械規則：pattern 原字串、程式碼 / 樣式樣板語言清單整串（抄了就又是兩套規則，會漂）
 const copies = [SFD.CLASS_TAG.source, SFD.CODE.join(' '), SFD.NAMED.join(' '), SFD.TPL_INNER.join(' ')];
@@ -533,7 +544,7 @@ const p11 = {
 };
 check('P11 畫面檔判定腳本 scripts/screen-file-detect.mjs：fixture 全過（類型定義 / 分類 / pattern 正反樣本 / 門檻邊界 / 三層與排除 / 新檔看同類 / 失效檢查第 1、2、4、5 條）；' +
     '第 1 層 LAYER1 與 rules.md、觸發用 frontend-test / verify-done / dev-workflow / DesignQ 逐值相等、觸發用指回 §畫面檔判斷；DOC / CODE = request-review 各列 − 第 1 層；' +
-    'brainstorm 0b′ / design-language / rules.md / verify-done 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；地圖段標題 = 腳本 MAP_HEAD（判斷節 / 地圖格式 / 失效檢查）；brainstorm §Phase 0c / 0d 錨點存在',
+    'brainstorm 0b′ / design-language / rules.md / verify-done / execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；地圖段標題 = 腳本 MAP_HEAD（判斷節 / 地圖格式 / 失效檢查）；brainstorm §Phase 0c / 0d 錨點存在',
   Object.values(p11).every(Boolean),
   `${Object.entries(p11).filter(([, v]) => !v).map(([k]) => k).join(', ')} 不過；腳本 LAYER1=[${L1}] rules.md=[${exts(rulesDL)}] 觸發用不符=[${othersBad.join(' ')}] 沒指回 §畫面檔判斷=[${anchorBad.join(' ')}] ` +
     `沒指名腳本=[${callerBad.join(' ')}] 重抄規則=[${copyBad.join(' ')}] 程式碼=[${sortJoin(SFD.CODE)}] request-review 推得=[${rrCode}] 文件=[${sortJoin(SFD.DOC)}] request-review 推得=[${rrDoc}] ` +

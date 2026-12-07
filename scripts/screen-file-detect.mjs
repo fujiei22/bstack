@@ -21,6 +21,7 @@
  *     跑 tests/fixtures/screen-file-detect/ 的 fixture；契約 P11 也 import selftest() 跑同一批
  * 被 import 時不跑 CLI，只匯出常數與函式。
  */
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,8 +43,11 @@ export const CODE = '.js .mjs .cjs .ts .py .go .rs .sql .java .cs .cpp .c .h .rb
 export const CODE_MIN = 3;
 /** 其他類型的門檻：不是程式語言，出現一行帶 class 的標籤就是在寫標記。 */
 export const OTHER_MIN = 1;
-/** 「同一行有帶 class / className / style 屬性的標籤」。只看「有沒有 class=」會把字串、註解、i18n 的 {{name}} 算進來。 */
-export const CLASS_TAG = /<[a-zA-Z][a-zA-Z0-9-]*\s[^<>]*\b(class|className|style)=["'{]/;
+/**
+ * 「同一行有帶 class / className / style 屬性的標籤」。只看「有沒有 class=」會把字串、註解、i18n 的 {{name}} 算進來。
+ * 屬性名前面必須是空白：`data-class=` `data-style=` 是資料屬性不是樣式（\b 會把 `-` 後面也當成字界）。
+ */
+export const CLASS_TAG = /<[a-zA-Z][a-zA-Z0-9-]*\s[^<>]*(?<=\s)(class|className|style)=["'{]/;
 
 // 第 3 層第 1 條：二進位檔與圖片（含 .svg）、建置產物 .map
 const BINARY = new Set(('.png .jpg .jpeg .gif .webp .avif .bmp .ico .tif .tiff .svg .woff .woff2 .ttf .otf .eot .mp4 .webm .mov .avi ' +
@@ -51,6 +55,9 @@ const BINARY = new Set(('.png .jpg .jpeg .gif .webp .avif .bmp .ico .tif .tiff .
 // 第 3 層第 1 條：rules.md §File-type 硬規則 表列的密鑰、CI / CD、Infra、Shell config 類型
 const FILE_TYPE = [/(^|\/)\.env(\.[^/]+)?$/, /\.key$/, /\.pem$/, /(^|\/)credentials\.[^/]+$/, /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/,
   /(^|\/)\.gitlab-ci\.ya?ml$/, /(^|\/)dockerfile[^/]*$/i, /(^|\/)docker-compose[^/]*\.ya?ml$/, /\.tf$/, /(^|\/)\.(bashrc|zshrc|npmrc|gitconfig)$/];
+
+/** 測試目錄：路徑任一段是 __tests__ / tests / e2e。 */
+const TEST_DIR = /(^|\/)(__tests__|tests|e2e)\//;
 
 const fwd = (p) => p.replace(/\\/g, '/');
 const baseName = (p) => fwd(p).split('/').at(-1);
@@ -145,6 +152,9 @@ export function judge(path, ctx) {
   const out = (verdict, how, reason) => ({ path: rel, verdict, how, reason });
   const skillMd = skillDefDir(rel, root, fs);
   if (skillMd) return out('EXCLUDED', null, `skill 定義目錄（${skillMd}）`);
+  // 測試目錄排在第 1、2 層之前：測試與 fixture 裡的 .vue / .html / .scss 是比對樣本，不是專案介面（bstack 自己的 fixture 樹就在 tests/ 底下）。
+  // 檔名帶 .test. / .spec. 的仍留在第 3 層第 1 條，第 1 層副檔名照舊先判。
+  if (TEST_DIR.test(rel)) return out('NOT', null, '測試目錄（__tests__/ tests/ e2e/ 底下）');
   const l1 = LAYER1.find((e) => low.endsWith(e));
   if (l1) return out('SCREEN', 'name', `第 1 層 內建副檔名 ${l1}`);
   const l2 = (mapTypes || []).find((t) => low.endsWith(t.toLowerCase()));
@@ -155,7 +165,7 @@ export function judge(path, ctx) {
   if (BINARY.has(last)) return out('NOT', null, `第 3 層① 二進位 / 圖片 / 產物 ${last}`);
   if (FILE_TYPE.some((re) => re.test(rel))) return out('NOT', null, '第 3 層① rules.md §File-type 硬規則 類型');
   if (last === '.lock' || low.includes('-lock.')) return out('NOT', null, '第 3 層① 鎖檔');
-  if (/\.(test|spec)\./i.test(name) || /(^|\/)(__tests__|tests|e2e)\//.test(rel)) return out('NOT', null, '第 3 層① 測試檔');
+  if (/\.(test|spec)\./i.test(name)) return out('NOT', null, '第 3 層① 測試檔');
   const kind = kindOf(name);
   if (kind === 'tpl') return out('SCREEN', 'name', `第 3 層② 樣板複合類型 ${type}`);
   if (kind === 'named') return out('SCREEN', 'name', `第 3 層③ 樣式 / 樣板語言 ${last}`);
@@ -196,24 +206,50 @@ export function detect(paths, opts = {}) {
 }
 
 /**
- * glob → RegExp：`**` 跨目錄、`*` 不跨 `/`、`?` 一個字元，其他字元照字面。
- * `src/pages/**` 吃 `src/pages/a/b.vue`；`**\/x.css` 吃任何深度的 x.css。
+ * glob → RegExp：`**` 跨目錄（`**\/` 可以是零層）、`*` 不跨 `/`、`?` 一個字元、`{a,b}` 任選一段（可巢狀，各段走同一套轉換），
+ * 其他字元照字面。`src/**\/*.{vue,ts}` 吃 `src/a/b.vue`；沒有收尾的 `{` 當一般字元——地圖是人寫的，少打一個括號不能讓整支掛掉。
+ * 已知限制：`[abc]` 字元集合不支援，照字面比對。
  */
 export function globToRe(glob) {
-  let re = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === '*' && glob[i + 1] === '*') { re += glob[i + 2] === '/' ? '(?:.*/)?' : '.*'; i += glob[i + 2] === '/' ? 2 : 1; }
-    else if (c === '*') re += '[^/]*';
-    else if (c === '?') re += '[^/]';
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp('^' + re + '$');
+  /** 一般字元跳脫成 RegExp 字面（含大括號：沒收尾的 { 才不會被當成量詞）。 */
+  const esc = (c) => c.replace(/[.+^$()|[\]\\{}]/g, '\\$&');
+  /** 找與 i 位置 `{` 配對的 `}`，順便記下這一層的逗號位置；沒有配對回 null。 */
+  const close = (g, i) => {
+    let depth = 0; const commas = [];
+    for (let k = i; k < g.length; k++) {
+      if (g[k] === '{') depth++;
+      else if (g[k] === '}') { depth--; if (depth === 0) return { end: k, commas }; }
+      else if (g[k] === ',' && depth === 1) commas.push(k);
+    }
+    return null;
+  };
+  /** 把一段 glob 轉成 RegExp 原始碼；大括號裡的每一段遞迴走同一套轉換。 */
+  const body = (g) => {
+    let s = '';
+    for (let i = 0; i < g.length; i++) {
+      const c = g[i];
+      if (c === '*' && g[i + 1] === '*') {
+        if (g[i + 2] === '/') { s += '(?:.*/)?'; i += 2; } else { s += '.*'; i++; }
+      } else if (c === '*') s += '[^/]*';
+      else if (c === '?') s += '[^/]';
+      else if (c === '{') {
+        const m = close(g, i);
+        if (!m) { s += esc(c); continue; }
+        const cuts = [i, ...m.commas, m.end], parts = [];
+        for (let k = 0; k < cuts.length - 1; k++) parts.push(body(g.slice(cuts[k] + 1, cuts[k + 1])));
+        s += '(?:' + parts.join('|') + ')';
+        i = m.end;
+      } else s += esc(c);
+    }
+    return s;
+  };
+  return new RegExp('^' + body(glob) + '$');
 }
 
 /**
  * design-language §失效檢查 的機械部分。回 { status: ok|stale|absent, stale: [{ rule, msg }] }。
- *   第 1 條：區塊表「token 來源」欄的路徑不存在——只看這一欄，表格外的備註與其他欄的檔名不算
+ *   表頭：找不到含「檔案範圍」與「token 來源」兩欄的表頭 → 只報這一筆，第 1、2 條不跑
+ *   第 1 條：區塊表「token 來源」欄的路徑不存在——只看這一欄、只看像路徑的內容（含 / 或副檔名），表格外的備註與其他欄的檔名不算
  *   第 2 條：判為畫面檔的改動檔，不落在任何區塊「檔案範圍」欄的 glob 裡（一格可以有多個 glob）
  *   第 4 條：沒有 `## 本專案畫面檔類型` 段
  *   第 5 條：類型段「依據」欄 `→` 左邊的引用端不存在
@@ -231,8 +267,13 @@ export function checkMap(opts = {}) {
   const head = hi >= 0 ? cells(lines[hi]) : [];
   const cRange = head.indexOf('檔案範圍'), cToken = head.indexOf('token 來源');
   const at = (p) => (isAbsolute(p) ? p : join(root, p));
-  for (const r of rows) for (const t of ticks(r[cToken])) if (!fs.exists(at(t))) stale.push({ rule: 1, msg: `token 來源不存在 -> ${t}` });
-  if (opts.changed?.length) {
+  // 表頭認不出來（欄名被改成「範圍」「Token 來源」、或整張表不見）：第 1 條會沒東西可查而靜默通過、第 2 條會把每個畫面檔都報成區外，
+  // 兩種都是錯的結論——改成明說「表頭認不出來」，第 1、2 條不跑
+  if (hi < 0) stale.push({ rule: '表頭', msg: '區塊表表頭認不出來（找不到「檔案範圍」與「token 來源」兩欄）' });
+  // 第 1 條只吃看起來像路徑的反引號內容（含 / 或以副檔名結尾）；同格的 `:root` 這類選擇器不是檔案
+  const pathLike = (t) => t.includes('/') || /\.[A-Za-z0-9]+$/.test(t);
+  for (const r of rows) for (const t of ticks(r[cToken]).filter(pathLike)) if (!fs.exists(at(t))) stale.push({ rule: 1, msg: `token 來源不存在 -> ${t}` });
+  if (hi >= 0 && opts.changed?.length) {
     const globs = rows.flatMap((r) => ticks(r[cRange])).map(globToRe);
     const mapTypes = parseMapTypes(map);
     for (const p of opts.changed) {
@@ -278,6 +319,23 @@ export function selftest(dir = FIXTURE) {
     const pass = r.verdict === c.verdict && (c.how === undefined || r.how === c.how);
     all = ok(`判定 ${c.path}${c.map ? '（有地圖）' : ''} → ${c.verdict}${c.how ? ' / ' + c.how : ''}：${c.why}`, pass, `得 ${r.verdict} / ${r.how}：${r.reason}`) && all;
   }
+  // 用 bstack 自己的路徑判：fixture 樹在 tests/ 底下，不得因為是 .vue / .html / .scss 就被判成畫面檔
+  const repo = resolve(dir, '..', '..', '..');
+  for (const c of cases.repoDetect || []) {
+    const r = detect([c.path], { root: repo }).results[0];
+    const pass = r.verdict === c.verdict && (c.how === undefined || r.how === c.how);
+    all = ok(`判定（bstack 本身）${c.path} → ${c.verdict}：${c.why}`, pass, `得 ${r.verdict} / ${r.how}：${r.reason}`) && all;
+  }
+  for (const [g, p, want] of cases.globs || []) {
+    let got; try { got = globToRe(g).test(p); } catch (e) { got = `例外 ${e.message}`; }
+    all = ok(`glob ${g} ${want ? '吃' : '不吃'} ${p}`, got === want, `得 ${got}`) && all;
+  }
+  // CLI：路徑參數怎麼解析（--root 只決定專案根，不改變相對路徑的基準）
+  for (const c of cases.cli || []) {
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...c.args], { cwd: c.cwd === 'repo' ? repo : tree, encoding: 'utf8' });
+    const got = (r.stdout || '').split(/\r?\n/).find((l) => l.startsWith(c.expect.split('\t')[0] + '\t') || l.startsWith('NOT\t')) || r.stderr;
+    all = ok(`CLI（cwd=${c.cwd}）${c.args.join(' ')}：${c.why}`, (r.stdout || '').split(/\r?\n/).some((l) => l.startsWith(c.expect)), `得 ${got}`) && all;
+  }
   for (const c of cases.mapCheck) {
     const r = checkMap({ root: tree, mapPath: c.map, changed: c.changed || [] });
     const got = r.stale.map((s) => `${s.rule} ${s.msg}`).sort(), want = [...c.stale].sort();
@@ -291,7 +349,9 @@ export function selftest(dir = FIXTURE) {
 if (process.argv[1] && /screen-file-detect\.mjs$/.test(fwd(process.argv[1]))) {
   const args = process.argv.slice(2);
   const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
-  const files = args.filter((a, i) => !a.startsWith('--') && !['--root', '--map'].includes(args[i - 1]));
+  // 檔案參數的相對路徑一律以目前目錄為準（跟 shell 的習慣一樣）；--root 只決定專案根，不改變參數的基準。
+  // 轉成絕對路徑後交給 detect / checkMap，它們再換算成相對專案根的路徑去比規則
+  const files = args.filter((a, i) => !a.startsWith('--') && !['--root', '--map'].includes(args[i - 1])).map((f) => resolve(process.cwd(), f));
   const root = opt('--root'), mapPath = opt('--map');
   if (args.includes('--selftest')) {
     const r = selftest();
