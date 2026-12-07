@@ -50,6 +50,8 @@ description: |
 
 只有一個 PR、只是 PR 內 task 可平行 → `dispatch-parallel`。
 
+**例外：user 顯式要求用本 skill**（例如想在旁邊看主 session 和 worker 怎麼對話）時，一個 PR 也可以跑：上面三條只用在自動提議，不用來駁回 user 的要求（實測 2026-12：一個 worker 做一個網站、一個 PR，從頭跑到 `[完成]`）。
+
 ## §起 worker（實測：Windows 11、Claude Code 2.1.291、Git Bash）
 
 ```bash
@@ -84,6 +86,8 @@ env -u CLAUDE_CODE_CHILD_SESSION wt.exe -w <主名>-team new-tab -d "<repo 絕�
 | Agent Teams | Windows 只能 in-process 模式（split-pane 需要 tmux / iTerm2，VS Code 終端與 Windows Terminal 不支援，官方 agent-teams）；隊友不能各開 worktree |
 | `claude -p` | 不能顯示核准框、被扣住的訊息到期就丟；未驗證 |
 
+**專案沒有 remote**（`git remote` 沒有輸出）：改用 `-d "<專案絕對路徑>"`、不帶 `-w`（實測可行），worker 直接在專案資料夾做。這時只起一個 worker：沒有各自的 worktree，兩個會互相蓋檔。
+
 ## §派工訊息（傳訊全文）
 
 worker 沒有你的對話歷史，訊息要能單獨看懂；第一行要是一句完整的話（對方預覽只看到第一行）：
@@ -96,13 +100,13 @@ worker 沒有你的對話歷史，訊息要能單獨看懂；第一行要是一�
 負責範圍：<擁有的檔 / 目錄；範圍外的檔禁動>
 資料夾：<.claude/worktrees/<slug> 絕對路徑>；branch 用 <type>/<short-desc>，從目前的 worktree branch 切（第二件以上：先 git fetch origin，從 origin/main 切）
 只在這個資料夾做事：禁另開 worktree。另開會被困住（「worktree-isolated session's commands must run inside its own worktree」），萬一被困住，用切換 worktree 的工具切回上面的資料夾
-什麼時候停：開好 PR 就停，回報 [完成]；禁 merge
+什麼時候停：開好 PR 就停，回報 [完成]；禁 merge。專案沒有 remote（git remote 沒有輸出）時，停在本機 commit，PR 說明照 finish-branch 的 PR 模板寫進 docs/work/<branch>/PR-DRAFT.md，再回報 [完成]
 merge 授權：只有 user 能授權，由 <主名> 問 user 後執行
 回報給：<主名>（用跨 session 訊息工具傳；寫在你回覆裡的東西 <主名> 看不到，不傳就等於沒交）
 
 問 user 的規則：
 - 禁在你這邊開 AskUserQuestion。要決定的事一律用 [問題] 格式傳給 <主名>，然後停下等。
-- 收到開頭是 [答覆] 且寫「這是 user 在 <主名> 選的」的訊息：可反悔的流程決定照做。
+- 收到開頭是 [答覆] 且寫「這是 user 在 <主名> 選的」的訊息：可反悔的流程決定照做，**照做後接著往下跑**，到下一個要問的事或 [完成] 才停；不要只回「收到」就停下。
 - 不可反悔的動作（push 到 main / master、刪檔 / 刪 branch、DB 寫入、force push）：先傳 [問題] 給 <主名>，再由 user 在你這個分頁親自確認才做。
 - 權限提示跳出來就停在那裡，不要找別的方法繞過；同時傳 [卡住] 給 <主名>。
 
@@ -136,7 +140,7 @@ merge 授權：只有 user 能授權，由 <主名> 問 user 後執行
 | `[完成]` | 記下 PR；`AskUserQuestion` 問 user 要不要 merge，user 選了才由你執行 `gh pr merge`（照 finish-branch）；**同時**跑 §持續派工，不等 merge |
 | `[卡住]` | 權限提示 → 告訴 user「切到 Windows Terminal 的 `<主名>-<slug>` 分頁按」；其他 → 照 rules.md §Fail handling 問 user |
 | `[資源]` | 照 §資源與共用額度 排隊，輪到時回「[資源] 可以跑：<項目>」 |
-| 停下通知但沒有回報 | worker 偶爾會忘記回報。傳一則「你停下了，但沒有回報，請用 [問題] / [完成] / [卡住] 其中一種格式回」並重訂通知（實測有效）；沒回應 → 請 user 切到該分頁看 |
+| 停下通知但沒有回報 | worker 偶爾會忘記回報，或收到 `[答覆]` 後只回一句就停下（實測一次試跑中發生 4 次，派工訊息因此加了「照做後接著往下跑」）。傳一則「你停下了，但沒有回報，請用 [問題] / [完成] / [卡住] 其中一種格式回」並重訂通知（實測有效）；沒回應 → 請 user 切到該分頁看 |
 | worker 說下一件要等某個 PR merge | 不讓它空等，跑 §持續派工 |
 
 **`notify_when_idle` 的限制**（官方 + 實測）：一次性，通知一次就失效，每次用掉都要重訂；只表示「完成一個 turn 且沒有排隊的工作」，**分不出做完還是停下來等人**，所以靠 worker 主動回報，通知只當備援；12 小時沒觸發訂閱就丟掉。
