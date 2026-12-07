@@ -16,7 +16,7 @@
  * 用四種模式（a..b、a...b、--diff、工作區）跑 CLI，結果與 expected.json 逐筆比對（不多不少）。
  */
 import { spawnSync, execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,6 +28,8 @@ const expected = JSON.parse(readFileSync(join(FX, 'expected.json'), 'utf8'));
 const M = await import(pathToFileURL(SCRIPT).href);
 // 畫面檔判斷的唯一實作；掃描器必須和它判得一樣（#112 起規則只住在這支腳本）
 const SFD = await import(pathToFileURL(join(HERE, 'screen-file-detect.mjs')).href);
+/** 給 SFD.judge 的真檔案系統（Q3 拿判定器用磁碟判的結果當對照）。 */
+const SFD_FS = { exists: existsSync, isFile: (p) => { try { return statSync(p).isFile(); } catch { return false; } }, read: (p) => readFileSync(p, 'utf8'), list: (d) => { try { return readdirSync(d); } catch { return []; } } };
 
 let failed = 0;
 /** 記一筆檢查結果；不過時印出細節。 */
@@ -569,6 +571,143 @@ try {
     check('P4 主 fixture：新欄位 no_token_source=false、record_only=0、token_reminder=null',
       p4.json?.no_token_source === false && p4.json?.record_only === 0 && p4.json?.token_reminder === null,
       JSON.stringify({ nts: p4.json?.no_token_source, ro: p4.json?.record_only, rem: p4.json?.token_reminder }));
+  }
+
+  // ── #115 審查退回的回歸案例（RV1–RV5）：每條修正前紅、修正後綠，各附反面 ──
+  {
+    const rv = join(tmp, 'review');
+    mkdirSync(join(rv, 'src'), { recursive: true });
+    const gr = gitAt(rv);
+    gr('init', '-q');
+    writeFileSync(join(rv, 'src', 'a.css'), '.x { margin: 0; }\n');
+    writeFileSync(join(rv, 'src', 'tok.css'), ':root { --c-red: #ff0000; }\n');
+    // page.html 開頭自己定義色盤；後面 30 行樣式，檔尾的改動落在 hunk 看不到 :root 的地方
+    const pageBase = ['<style>', ':root { --c-brand: #112233; }', ...Array.from({ length: 30 }, (_, i) => `.r${i} { margin: 0; }`), '</style>', '<p class="r1">x</p>'];
+    writeFileSync(join(rv, 'src', 'page.html'), pageBase.join('\n') + '\n');
+    gr('add', '-A'); gr('commit', '-q', '-m', 'base');
+    writeFileSync(join(rv, 'src', 'plain.css'), '.a { color: #ff0000; font-family: "Brand", serif; }\n');
+    gr('add', '-A'); gr('commit', '-q', '-m', 'plain');                       // HEAD~1..HEAD = 新檔 plain.css，2 筆
+    const pageNew = [...pageBase, '<p style="color: #445566">late</p>'];   // 加在檔尾：-U0 的 hunk 只有這一行，看不到開頭的 :root
+    writeFileSync(join(rv, 'src', 'page.html'), pageNew.join('\n') + '\n');
+    writeFileSync(join(rv, 'src', 'a.css'), '.x { margin: 0; }\n.y { color: #00ff00; }\n');
+    gr('add', '-A'); gr('commit', '-q', '-m', 'late');                        // 第 3 個 commit：page.html 檔尾一行、a.css 第 2 行
+    const REMIND = '可以建立 token 檔';
+    const mapAt = (name, body) => { const f = join(tmp, name); writeFileSync(f, body); return f; };
+    const HEAD_OK = '| 區塊 | 檔案範圍 | 選擇器範圍 | token 來源 | dark 機制 | 框架 | CSS 方案 |\n|---|---|---|---|---|---|---|\n';
+    const row = (tok) => `| 全站 | \`src/**\` | — | ${tok} | 無 | 無 | 純 CSS |\n`;
+    const sig = (r) => `code=${r.code} ${JSON.stringify({ nts: r.json?.no_token_source, ro: r.json?.record_only, hits: (r.json?.hits || []).length, notes: r.json?.notes })}`;
+
+    // RV1 地圖在、但區塊表認不出來（欄名寫成「Token 來源」、整張表不見、表頭對但沒有任何區塊）：不能當「沒有 token 來源」，照常擋並提示
+    const q1 = [
+      ['欄名寫成「Token 來源」', mapAt('q1-case.md', '# 地圖\n\n| 區塊 | 檔案範圍 | 選擇器範圍 | Token 來源 | dark 機制 | 框架 | CSS 方案 |\n|---|---|---|---|---|---|---|\n' + row('`src/tok.css`'))],
+      ['整張表不見', mapAt('q1-none.md', '# 地圖\n\n（表格還沒畫）\n')],
+      ['表頭對、沒有任何區塊', mapAt('q1-empty.md', '# 地圖\n\n' + HEAD_OK)],
+    ];
+    for (const [label, f] of q1) {
+      const r = cli(['HEAD~2..HEAD~1', '--map', f, '--json'], rv);
+      check(`RV1 地圖存在但${label}：不算沒有 token 來源——exit 1、no_token_source=false、命中沒有 record_only、notes 說區塊表認不出來 / 沒有區塊`,
+        r.code === 1 && r.json?.no_token_source === false && (r.json?.hits || []).length === 2 && (r.json?.hits || []).every((h) => !('record_only' in h))
+          && (r.json?.notes || []).some((n) => /區塊表/.test(n)) && r.json?.token_reminder === null, sig(r));
+    }
+    // 反面：沒有地圖、或表頭對且每區都是「—」→ 仍是沒有 token 來源（exit 3、notes 不多一句區塊表）
+    const q1n = [['沒有地圖', ['HEAD~2..HEAD~1', '--json']], ['表頭對、token 來源都是「—」', ['HEAD~2..HEAD~1', '--map', mapAt('q1-dash.md', '# 地圖\n\n' + HEAD_OK + row('—')), '--json']]];
+    for (const [label, args] of q1n) {
+      const r = cli(args, rv);
+      check(`RV1 反面 ${label}：仍是沒有 token 來源、exit 3、notes 沒有區塊表的提示`,
+        r.code === 3 && r.json?.no_token_source === true && r.json?.record_only === 2 && !(r.json?.notes || []).some((n) => /區塊表/.test(n)), sig(r));
+    }
+
+    // RV4 token 來源欄只認像路徑的值：「無」「-」「N/A」（有沒有反引號都一樣）算空；反面：列了不存在的路徑仍照常擋（地圖過期）
+    for (const tok of ['無', '-', 'N/A', '`N/A`', '`無`', '`:root`']) {
+      const r = cli(['HEAD~2..HEAD~1', '--map', mapAt('q4.md', '# 地圖\n\n' + HEAD_OK + row(tok)), '--json'], rv);
+      check(`RV4 token 來源寫「${tok}」：算空——沒有 token 來源、exit 3、不提示讀不到`,
+        r.code === 3 && r.json?.no_token_source === true && !(r.json?.notes || []).some((n) => /讀不到/.test(n)) && (r.json?.tokens?.files || []).length === 0, sig(r));
+    }
+    {
+      const r = cli(['HEAD~2..HEAD~1', '--map', mapAt('q4-gone.md', '# 地圖\n\n' + HEAD_OK + row('`src/gone.css` 的 `:root`')), '--json'], rv);
+      check('RV4 反面 token 來源列了不存在的 `src/gone.css`（同格另寫 `:root`）：只取路徑那個、照常擋、提示讀不到',
+        r.code === 1 && r.json?.no_token_source === false && JSON.stringify(r.json?.tokens?.files) === '["src/gone.css"]' && (r.json?.notes || []).some((n) => /src\/gone\.css 讀不到/.test(n)), sig(r));
+    }
+    // 像不像路徑和 screen-file-detect 的失效檢查第 1 條同一套（佔位字除外）：同一批反引號值，失效檢查報「不存在」的 = 掃描器當成 token 檔的 + 佔位字
+    {
+      const vals = ['src/tokens.css', 'tokens.scss', ':root', 'theme', '無', '-', 'N/A', 'a/b'];
+      const mapText = '# 地圖\n\n' + HEAD_OK + vals.map((v) => row(`\`${v}\``)).join('');
+      const fsNone = { exists: () => false, isFile: (p) => /q4-same\.md$/.test(p.replace(/\\/g, '/')), read: () => mapText, list: () => [] };
+      const cm = SFD.checkMap({ root: tmp, mapPath: 'q4-same.md', fs: fsNone });
+      const sfdPaths = cm.stale.filter((s) => s.rule === 1).map((s) => s.msg.replace(/^.*-> /, '')).sort();
+      const ours = M.parseMap(mapText).regions.flatMap((r) => r.tokenFiles).sort();
+      const PLACE = ['N/A'];
+      check('RV4 像路徑的判斷與 checkMap 第 1 條一致（佔位字 N/A 除外）', JSON.stringify(ours) === JSON.stringify(sfdPaths.filter((p) => !PLACE.includes(p))),
+        `掃描器 ${JSON.stringify(ours)}；checkMap ${JSON.stringify(sfdPaths)}`);
+    }
+
+    // RV2 --diff 模式只有 hunk：看不到檔案開頭的 :root 時，不能比 range 模式寬鬆
+    {
+      const patch = join(tmp, 'q2.patch');
+      writeFileSync(patch, gr('diff', '-U0', '--no-color', 'HEAD~1', 'HEAD'));
+      const range = cli(['HEAD~1..HEAD', '--json'], rv), diff = cli(['--diff', patch, '--json'], rv);
+      const pick = (r, f) => (r.json?.hits || []).filter((h) => h.file === f);
+      const rk = (r, f) => pick(r, f).map((h) => (h.record_only ? 'ro' : 'block')).join(',');
+      check('RV2 同一個改動：page.html 自己有 :root，range 模式照常擋；--diff 模式也照常擋（不判成只記錄）',
+        rk(range, 'src/page.html') === 'block' && rk(diff, 'src/page.html') === 'block', `range=${rk(range, 'src/page.html')} diff=${rk(diff, 'src/page.html')}`);
+      // 不比 range 寬鬆：range 擋的每一筆 --diff 也擋；整體離開碼 --diff 不得比 range 鬆（1 最嚴）
+      const loose = (range.json?.hits || []).filter((h) => !h.record_only).filter((h) => pick(diff, h.file).some((d) => d.line === h.line && d.record_only));
+      check('RV2 --diff 不比 range 寬鬆：range 照常擋的命中 --diff 沒有一筆變成只記錄、離開碼一樣是 1',
+        loose.length === 0 && range.code === 1 && diff.code === 1, `loose=${JSON.stringify(loose.map((h) => `${h.file}:${h.line}`))} codes ${range.code}/${diff.code}`);
+      // 反面：--diff 裡的新檔（@@ -0,0 +1,N @@ 單一 hunk）內容完整，與 range 一樣只記錄
+      const patchNew = join(tmp, 'q2-new.patch');
+      writeFileSync(patchNew, gr('diff', '-U0', '--no-color', 'HEAD~2', 'HEAD~1'));
+      const rn = cli(['HEAD~2..HEAD~1', '--json'], rv), dn = cli(['--diff', patchNew, '--json'], rv);
+      check('RV2 反面 --diff 的新檔（整檔都在 hunk 裡）：與 range 相同，2 筆只記錄、exit 3',
+        rn.code === 3 && dn.code === 3 && dn.json?.record_only === 2, `range ${sig(rn)} / diff ${sig(dn)}`);
+      // 反面：--files 是完整內容，自己沒變數的檔照舊只記錄
+      const fl = cli(['--files', 'src/plain.css', '--json'], rv);
+      check('RV2 反面 --files（完整內容）：自己沒變數的檔照舊只記錄、exit 3', fl.code === 3 && fl.json?.record_only === 2, sig(fl));
+    }
+
+    // RV5 提醒只在至少掃了一個畫面檔時出現；反面：掃了畫面檔、0 筆命中仍提醒（N4）
+    {
+      writeFileSync(join(rv, 'notes.md'), '# 筆記\n');
+      const j = cli(['--files', 'notes.md', '--json'], rv), t = cli(['--files', 'notes.md'], rv);
+      check('RV5 沒有掃到任何畫面檔：不印「可以建立 token 檔」、token_reminder=null（no_token_source 照實是 true）、exit 0',
+        j.code === 0 && j.json?.token_reminder === null && j.json?.no_token_source === true && (j.json?.scanned || []).length === 0 && !t.out.includes(REMIND),
+        `code=${j.code} rem=${j.json?.token_reminder} ${t.out.slice(0, 200)}`);
+      writeFileSync(join(rv, 'src', 'clean.css'), '.z { margin: 0; }\n');
+      const s = cli(['--files', 'src/clean.css', '--json'], rv);
+      check('RV5 反面 掃了一個畫面檔、沒有命中：token_reminder 照給', s.code === 0 && (s.json?.token_reminder || '').includes(REMIND), sig(s));
+    }
+  }
+
+  // RV3 新檔 / 空檔看同類：同目錄同類型的檔再多，讀檔次數也不超過 3 ＋ 被判的檔本身；判定與 screen-file-detect 用真檔案系統判的一樣
+  {
+    const dir = join(tmp, 'many', 'app');
+    mkdirSync(dir, { recursive: true });
+    const names = Array.from({ length: 20 }, (_, i) => `s${String(i).padStart(2, '0')}.php`);
+    // 只有排序第 2 個達門檻：判定器看前 3 個，要判成畫面檔
+    names.forEach((n, i) => writeFileSync(join(dir, n), i === 1 ? `<?php\n$a = '<div class="x">';\n$b = '<span class="y">';\n$c = '<p class="z">';\n` : '<?php\nreturn 1;\n'));
+    writeFileSync(join(dir, 'new.php'), '');
+    const root = join(tmp, 'many');
+    let reads = 0;
+    const readAt = (p) => { reads++; try { return readFileSync(join(root, p), 'utf8'); } catch { return null; } };
+    const listDir = (d) => (d === 'app' ? [...names, 'new.php'] : []);
+    for (const [label, content] of [['空檔', ''], ['新檔', null]]) {
+      reads = 0;
+      const j = M.judgeScreen('app/new.php', { root, content, readAt, listDir });
+      const ref = SFD.judge('app/new.php', { root, fs: content == null ? { ...SFD_FS, isFile: (p) => !/new\.php$/.test(p) && SFD_FS.isFile(p) } : SFD_FS });
+      check(`RV3 ${label}、同目錄 20 個同類型檔：讀檔 ${reads} 次（上限 4）、判定與 screen-file-detect 相同（${ref.verdict}）`,
+        reads <= 4 && j.screen === (ref.verdict === 'SCREEN') && j.how === ref.how, `reads=${reads} 掃描器 ${j.screen}/${j.how} 判定器 ${ref.verdict}/${ref.how}`);
+    }
+    // 同一輪多個新檔在同一個目錄：共用快取，同類檔只讀一次
+    reads = 0;
+    const cache = {};
+    const only = (d) => (d === 'app' ? names : []);   // 兩次看的是同一組同類檔（不含彼此）
+    M.judgeScreen('app/new.php', { root, content: '', readAt, listDir: only, cache });
+    M.judgeScreen('app/new2.php', { root, content: '', readAt, listDir: only, cache });
+    check('RV3 同一輪兩個新檔在同一目錄：共用快取，同類檔總共只讀 3 次以內', reads <= 3, `reads=${reads}`);
+    // 反面：listDir 列到的子目錄不能被當成同類檔（range 模式的 ls-tree 會列出 tree）
+    reads = 0;
+    const j2 = M.judgeScreen('app/new.php', { root, content: '', readAt: (p) => (p === 'app/s01.php' ? null : readAt(p)), listDir: () => ['s01.php', 's02.php'] });
+    check('RV3 反面 列到的名稱讀不到內容（例如其實是目錄）：當成空內容、不達門檻、判 NOT', j2.screen === false, JSON.stringify(j2));
   }
 
   // 離開碼優先序（純函式）：有要處理的命中 1 > 只記錄 3 > 讀不到 2 > 0

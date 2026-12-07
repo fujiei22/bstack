@@ -21,11 +21,24 @@
  *
  * 沒有 token 來源（只記錄、不擋）：同時符合下面三條的命中標 `record_only: true`——專案根本沒有 token 可換，擋了也改不成 token。
  *   1. 沒給 --tokens
- *   2. 設計地圖不存在，或地圖每個區塊的「token 來源」欄都沒列檔（列了但讀不到不算「沒有」：那是地圖過期，照常擋）
- *   3. 命中所在的檔自己也沒定義色值 / 字型變數（`--x` / `$x` / `@x`，parseTokens 抽得到的那種）
+ *   2. 設計地圖不存在，或地圖的區塊表解析得到區塊、而且每個區塊的「token 來源」欄都是空的。
+ *      「空」= 沒有像路徑的值（含 / 或以副檔名結尾，與 screen-file-detect 失效檢查第 1 條同一套；`:root` 這類選擇器不算）；
+ *      「—」「-」「無」「N/A」這類佔位字也算空。列了路徑但讀不到不算「沒有」：那是地圖過期，照常擋。
+ *      地圖存在、但區塊表認不出來（表頭沒有「檔案範圍」與「token 來源」兩欄、整張表不見）或表裡沒有任何區塊：不算，照常擋，notes 提示。
+ *   3. 命中所在的檔自己也沒定義色值 / 字型變數（`--x` / `$x` / `@x`，parseTokens 抽得到的那種）。
+ *      要看得到整個檔才判得了：--diff 模式只有 hunk，改過的既有檔（不是整檔都在 hunk 裡的新檔）這條一律不成立、照常擋——
+ *      否則檔頭的 :root 落在 hunk 外，--diff 會比 range 模式寬鬆。
  *   1、2 是整個專案的事（summary.no_token_source），3 是逐檔的事：專案沒 token、但某頁自己在 :root 定義了色盤，那頁的命中照常擋。
  *   不從檔名猜 token 檔：實測一個 Laravel 專案有 16 個檔名像 token 檔（_variables.scss、theme.less），全在第三方套件目錄。
- *   這種輪次輸出會多一句「可以建立 token 檔」的提醒（一輪一次，不是每筆一次）；有 token 來源的專案輸出與離開碼完全不變。
+ *   這種輪次、而且至少掃了一個畫面檔時，輸出會多一句「可以建立 token 檔」的提醒（一輪一次，不是每筆一次；沒掃到畫面檔不提醒，
+ *   token_reminder 同一條件）；有 token 來源的專案輸出與離開碼完全不變。
+ *
+ * 已知限制（記下、不改程式）：
+ *   - 測試目錄（路徑有 __tests__/、tests/、e2e/ 這一段）底下的畫面檔不掃：screen-file-detect 刻意在第 1 層之前排除，
+ *     那裡的 .vue / .html 是比對樣本。測試頁裡的寫死值這支看不到。
+ *   - migrations/ 不靠路徑排除：migration 檔照一般程式碼判，裡面有 3 行以上帶 class / style 的 HTML 樣板字串就會被當成畫面檔掃到；
+ *     不想掃就用 --ignore database/migrations/ 這類前綴排除。
+ *   - --diff 模式看不到 hunk 以外的行：註解 / <script> 範圍以 hunk 為準，「檔案自己定義了變數」也判不了（見上面第 3 條）。
  *
  * 用法（在被施工的專案裡跑）：
  *   node <plugin 根>/scripts/hardcoded-values.mjs [<range>] [選項]
@@ -38,7 +51,8 @@
  *     --map <檔>       設計地圖路徑（預設 docs/reference/design-map.md）
  *     --ignore <前綴>  略過這個路徑前綴（可重複；例 public/css/ 這類編譯產物）
  *     --no-untracked   不看未追蹤檔
- *     --diff <檔|->    不跑 git，直接讀一份 unified diff（`-` = stdin）；只知道 hunk 裡的行，判斷註解 / script 的範圍以 hunk 為準
+ *     --diff <檔|->    不跑 git，直接讀一份 unified diff（`-` = stdin）；只知道 hunk 裡的行，判斷註解 / script 的範圍以 hunk 為準；
+ *                      改過的既有檔看不到整個檔，「檔案自己沒定義變數」判不了，命中不判成只記錄
  *     --files <檔…>    不看 diff，整檔都當新增行（給 design-direction 三版 demo 這類不進版控的檔）；收到下一個 -- 選項為止
  *     --json           輸出 JSON
  * exit code：0 = 沒有命中；1 = 有要處理的命中；2 = 用法錯誤（參數、range 不存在、不是 git repo、地圖或 diff 解析失敗）或沒掃完整（沒有命中、但有畫面檔讀不到內容）；
@@ -98,18 +112,29 @@ export function isBuiltArtifact(path, content) {
  *   readAt(rel)  讀同目錄其他檔的內容（讀不到回 null）
  *   listDir(rel) 列某目錄（相對專案根，根目錄是 '.'）底下的檔名；沒有 git 時回 []，與以前「新檔看同類」只在 repo 裡做一致
  *   exists(rel)  檔案在不在（skill 定義目錄判斷用）
+ *   cache        {list: Map, read: Map}（可省）：同一輪多個檔共用，同目錄的清單與同類檔內容只拿一次
  * 回 {screen, how, why}：how = 'name'（看名稱判到）| 'count'（數行判到）| null。
+ *
+ * 讀檔次數：judge 對新檔 / 空檔會先把同目錄每個同類型檔問一次 isFile、再讀前 3 個。isFile 若用讀檔判，range 模式每問一次就開一個
+ * git 程序（實測 20 個同類檔讀 23 次）；所以 isFile 只看 listDir 列不列得到（列出來的就是檔），真正讀的只有前 3 個，而且快取。
+ * 列得到但讀不到內容的檔當空內容（數 0 行、不達門檻）。
  */
-export function judgeScreen(path, { root = process.cwd(), mapTypes = null, content = null, readAt = () => null, listDir = () => [], exists = () => false } = {}) {
+export function judgeScreen(path, { root = process.cwd(), mapTypes = null, content = null, readAt = () => null, listDir = () => [], exists = () => false, cache = null } = {}) {
   const absRoot = resolve(root);
   const target = resolve(isAbsolute(path) ? path : join(absRoot, path));
+  const c = cache || {};
+  c.list ||= new Map(); c.read ||= new Map();
   /** judge 給的絕對路徑 → 相對專案根、用 / 分隔（root 外的維持絕對）。 */
   const rel = (p) => { const r = relative(absRoot, resolve(p)).replace(/\\/g, '/'); return r === '' ? '.' : r; };
+  /** 目錄清單（快取）。 */
+  const listed = (d) => { if (!c.list.has(d)) c.list.set(d, listDir(d)); return c.list.get(d); };
+  /** 同目錄其他檔的內容（快取；讀不到存 null）。 */
+  const readOnce = (r) => { if (!c.read.has(r)) c.read.set(r, readAt(r)); return c.read.get(r); };
   const fs = {
     exists: (p) => exists(rel(p)),
-    isFile: (p) => (resolve(p) === target ? content != null : readAt(rel(p)) != null),
-    read: (p) => (resolve(p) === target ? content : readAt(rel(p)) ?? ''),
-    list: (dir) => listDir(rel(dir)),
+    isFile: (p) => { if (resolve(p) === target) return content != null; const r = rel(p); return listed(posix.dirname(r)).includes(posix.basename(r)); },
+    read: (p) => (resolve(p) === target ? content : readOnce(rel(p)) ?? ''),
+    list: (dir) => listed(rel(dir)),
   };
   const r = judge(path, { root: absRoot, mapTypes, fs });
   return { screen: r.verdict === 'SCREEN', how: r.how, why: r.reason };
@@ -123,13 +148,28 @@ const ticks = (cell) => { const m = [...cell.matchAll(/`([^`]+)`/g)].map((x) => 
 /** 地圖區塊的「檔案範圍」glob 用 screen-file-detect 的同一份轉換（`**`、`*`、`?`、`{a,b}` 可巢狀；沒收尾的 `{` 照字面），re-export 給自測與呼叫端。 */
 export { globToRe };
 
+/** 佔位字：token 來源欄寫這些代表「沒有」（N/A 含 /，不先排除會被當成路徑）。 */
+const TOKEN_PLACEHOLDER = /^(—|–|-|無|沒有|N\/A|NA|none|TBD)$/i;
+
+/**
+ * token 來源欄的值像不像路徑：含 / 或以副檔名結尾，佔位字除外。
+ * 與 screen-file-detect 的 checkMap 第 1 條（pathLike）同一套規則——那邊沒有匯出，自測逐值對照守住兩邊不漂開。
+ */
+export function tokenPathLike(v) {
+  return !TOKEN_PLACEHOLDER.test(v) && (v.includes('/') || /\.[A-Za-z0-9]+$/.test(v));
+}
+
 /**
  * 解析 design-map.md：區塊表（區塊 / 檔案範圍 globs / token 來源）與「本專案畫面檔類型」段。
  * 類型段交給 screen-file-detect.parseMapTypes（第 2 層用同一套解析）；types 為 null = 段不在（還沒學過）。
+ * 區塊表 = 表頭同時有「檔案範圍」與「token 來源」兩欄的表（與 checkMap 認表頭的條件相同）；table 記有沒有認到這種表頭，
+ * 呼叫端靠它分辨「地圖沒列 token」與「地圖的表認不出來」——後者 regions 也是空的，但不能當成沒有 token 來源。
+ * token 來源欄只留像路徑的值（tokenPathLike）：`:root`、「無」「N/A」都不是檔。
  */
 export function parseMap(text) {
   const regions = [];
-  if (!text) return { regions, types: null };
+  let table = false;
+  if (!text) return { regions, types: null, table };
   const types = parseMapTypes(text);
   const lines = text.split(/\r?\n/);
   let inTypes = false, header = null;
@@ -140,10 +180,13 @@ export function parseMap(text) {
     if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
     if (!header) { header = cells; continue; }
     const col = (name) => cells[header.indexOf(name)] || '';
-    if (!header.includes('token 來源')) continue;
-    regions.push({ name: col('區塊'), globs: ticks(col('檔案範圍')).map(globToRe), tokenFiles: ticks(col('token 來源')) });
+    if (!header.includes('token 來源') || !header.includes('檔案範圍')) continue;
+    table = true;
+    regions.push({ name: col('區塊'), globs: ticks(col('檔案範圍')).map(globToRe), tokenFiles: ticks(col('token 來源')).filter(tokenPathLike) });
   }
-  return { regions, types };
+  // 只有表頭、沒有資料列的表也算認到表頭
+  if (!table) table = lines.some((l) => { if (!l.startsWith('|')) return false; const c = l.split('|').slice(1, -1).map((x) => x.trim()); return c.includes('token 來源') && c.includes('檔案範圍'); });
+  return { regions, types, table };
 }
 
 // token 檔的檔名慣例：這些檔改了是在「定義」token，不掃（design-language §首次偵測 第 1 步的具名檔）
@@ -718,6 +761,9 @@ export function parseDiff(diffText) {
     }
     const h = raw.match(/^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
     if (h && cur) {
+      // 整檔都在 hunk 裡 = 只有一個 hunk、舊側是空的（@@ -0,0 +1,N @@）；第二個 hunk 出現就不算
+      cur.hunks = (cur.hunks || 0) + 1;
+      cur.full = cur.hunks === 1 && /^@@ -0,0 \+1(,\d+)? @@/.test(raw);
       oldLeft = h[1] == null ? 1 : Number(h[1]); newLine = Number(h[2]); newLeft = h[3] == null ? 1 : Number(h[3]);
       inHunk = oldLeft > 0 || newLeft > 0;
     }
@@ -761,26 +807,29 @@ export function excludeReason(p, content, opts) {
 /**
  * 掃一組 {path, content, added}：先用 excludeReason 剔除 skill 定義目錄、vendor、壓縮檔、--ignore、token 檔，再判畫面檔，最後套規則。
  * opts = {root, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, readAt / listDir / exists（judgeScreen 的檔案存取）, noTokenSource}
- * noTokenSource = 整個專案沒有 token 來源（檔頭「沒有 token 來源」第 1、2 條）：此時自己也沒定義變數的檔，命中加 `record_only: true`；
+ * items 的 partial = true 表示 content 是從 hunk 拼回來的不完整內容（--diff 模式改過的既有檔）。
+ * noTokenSource = 整個專案沒有 token 來源（檔頭「沒有 token 來源」第 1、2 條）：此時自己也沒定義變數、內容完整的檔，命中加 `record_only: true`；
  * 其餘情況命中物件與原本完全相同（不加這個欄位）。
  * 回 {hits, scanned[], skipped[]}。
  */
 export function scanFiles(items, opts) {
   const { map = { regions: [], types: null }, extraTokens = [] } = opts;
   const hits = [], scanned = [], skipped = [];
+  const cache = {};   // 同一輪的 judgeScreen 共用：同目錄的清單與同類檔內容只拿一次
   for (const it of items) {
     const p = it.path;
     const skip = (why) => skipped.push({ file: p, why });
     const ex = excludeReason(p, it.content, opts);
     if (ex) { skip(ex); continue; }
-    const j = judgeScreen(p, { root: opts.root, mapTypes: map.types, content: it.content, readAt: opts.readAt, listDir: opts.listDir, exists: opts.exists });
+    const j = judgeScreen(p, { root: opts.root, mapTypes: map.types, content: it.content, readAt: opts.readAt, listDir: opts.listDir, exists: opts.exists, cache });
     if (!j.screen) { skip(`不是畫面檔（${j.why}）`); continue; }
     const region = map.regions.find((r) => r.globs.some((g) => g.test(p)));
     const tokens = [...extraTokens, ...(region ? region.tokenFiles.flatMap((f) => (opts.tokenFiles && opts.tokenFiles[f]) || []) : [])];
     scanned.push({ file: p, how: j.how, region: region ? region.name : null, tokens: tokens.length });
     const found = scanContent(p, it.content, it.added, { tokens, mapTypes: map.types || [] });
-    // 第 3 條：專案沒有 token 來源、這個檔也沒自己定義變數 → 只記錄
-    if (opts.noTokenSource && !tokens.length && !ownTokens(it.content).length) for (const h of found) h.record_only = true;
+    // 第 3 條：專案沒有 token 來源、這個檔也沒自己定義變數 → 只記錄。
+    // it.partial（--diff 只有 hunk 的既有檔）看不到整個檔，判不了「沒自己定義變數」，一律照常擋
+    if (opts.noTokenSource && !it.partial && !tokens.length && !ownTokens(it.content).length) for (const h of found) h.record_only = true;
     hits.push(...found);
   }
   return { hits, scanned, skipped };
@@ -857,8 +906,12 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     extraTokens.push(...parseTokens(t, f));
   }
   const tokenPathList = [...map.regions.flatMap((r) => r.tokenFiles), ...o.tokens.map((f) => f.replace(/\\/g, '/').replace(/^\.\//, ''))];
-  // 沒有 token 來源（檔頭第 1、2 條）：沒給 --tokens、地圖不存在或沒有任何區塊列 token 檔。列了但讀不到不算（地圖過期，照常擋）
-  const noTokenSource = o.tokens.length === 0 && map.regions.every((r) => r.tokenFiles.length === 0);
+  // 沒有 token 來源（檔頭第 1、2 條）：沒給 --tokens，而且地圖不存在、或確實解析到區塊且每區的 token 來源都是空的。
+  // 列了但讀不到不算（地圖過期，照常擋）；地圖在、區塊表卻認不出來或沒有區塊也不算——regions 一樣是空的，不能拿「空」當「沒有」
+  const mapNoTokens = mapText == null || (map.table && map.regions.length > 0 && map.regions.every((r) => r.tokenFiles.length === 0));
+  const noTokenSource = o.tokens.length === 0 && mapNoTokens;
+  if (mapText != null && !map.table) notes.push(`設計地圖 ${mapRel} 的區塊表認不出來（找不到「檔案範圍」與「token 來源」兩欄，或整張表不見），token 來源無從判斷，命中照常處理；見 design-language §失效檢查`);
+  else if (mapText != null && !map.regions.length) notes.push(`設計地圖 ${mapRel} 的區塊表沒有任何區塊，token 來源無從判斷，命中照常處理`);
 
   // 要掃的內容
   if (o.files) {
@@ -873,7 +926,7 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     if (t == null) return { code: 2, out: `--diff 的 ${o.diff} 讀不到` };
     let parsed;
     try { parsed = parseDiff(t); } catch (e) { return { code: 2, out: `--diff 的內容解析失敗：${e.message}` }; }
-    items = parsed.map((f) => ({ path: f.path, content: rebuild(f), added: f.added }));
+    items = parsed.map((f) => ({ path: f.path, content: rebuild(f), added: f.added, partial: !f.full }));
   } else {
     let args;
     if (!o.range) args = ['HEAD'];
@@ -918,7 +971,12 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
   const listDir = (dir) => {
     if (!git) return [];
     let list = [];
-    try { list = (headRef ? git('ls-tree', '--name-only', headRef, dir === '.' ? '' : dir + '/') : git('ls-files', '--', dir)).split('\n').filter(Boolean); } catch { return []; }
+    // ls-tree 會連子目錄（tree）、子模組（commit）一起列：只留 blob，judgeScreen 才能把「列得到」當成「是檔」
+    try {
+      list = headRef
+        ? git('ls-tree', headRef, dir === '.' ? '' : dir + '/').split('\n').filter((l) => /^\d+ blob /.test(l)).map((l) => l.slice(l.indexOf('\t') + 1))
+        : git('ls-files', '--', dir).split('\n').filter(Boolean);
+    } catch { return []; }
     return list.filter((x) => posix.dirname(x) === dir).map((x) => x.split('/').pop());
   };
   /** 檔案在不在（工作區或 range 那個 commit）；judge 用來認 skill 定義目錄。 */
@@ -962,7 +1020,8 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     // 沒有 token 來源：呼叫端靠這三欄分辨「只記錄」與「掃完乾淨」（ok 照樣是 false）
     no_token_source: noTokenSource,
     record_only: recordOnly,
-    token_reminder: noTokenSource ? TOKEN_REMINDER : null,
+    // 提醒只在至少掃了一個畫面檔時給：沒有畫面檔的輪次跟 token 無關，提醒只是噪音
+    token_reminder: noTokenSource && res.scanned.length ? TOKEN_REMINDER : null,
   };
   return { result: true, code: exitCode(res.hits.length - recordOnly, recordOnly, unreadableScreen.length), out: o.json ? JSON.stringify(summary, null, 2) : format(summary) };
 }
@@ -986,7 +1045,8 @@ export function exitCode(blocking, recordOnly, unreadable) {
 function format(s) {
   const L = [];
   const ro = s.record_only || 0, blocking = s.hits.length - ro;
-  const tk = s.tokens.files.length ? `token 檔 ${s.tokens.files.join('、')}（色值 ${s.tokens.colors} 個、字型 ${s.tokens.fonts} 個）` : '沒有 token 來源（沒給 --tokens、設計地圖沒列 token 檔）';
+  const tk = s.tokens.files.length ? `token 檔 ${s.tokens.files.join('、')}（色值 ${s.tokens.colors} 個、字型 ${s.tokens.fonts} 個）`
+    : s.no_token_source ? '沒有 token 來源（沒給 --tokens、設計地圖沒列 token 檔）' : '沒有可用的 token 檔（見下方注意），建議欄留空';
   const roTag = !ro ? '' : !blocking ? '（沒有 token 來源、只記錄，不擋）' : `（其中 ${ro} 筆沒有 token 來源、只記錄；${blocking} 筆在自己定義了變數的檔裡，照常處理）`;
   const unread = s.unreadable_screen.length
     ? `有 ${s.unreadable_screen.length} 個畫面檔讀不到、沒掃（${s.unreadable_screen.slice(0, 3).join('、')}${s.unreadable_screen.length > 3 ? '…' : ''}）`
