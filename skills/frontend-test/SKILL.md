@@ -50,13 +50,15 @@ Agent:
       audit_script: <plugin 根>/scripts/page-audit.js
       inventory_script: <plugin 根>/scripts/page-inventory.js
       diff_script: <plugin 根>/scripts/page-inventory-diff.mjs
-      audit_config: <{allow: [{check, selector, reason}]}，沒有豁免就省略>
+      baseline_script: <plugin 根>/scripts/page-audit-baseline.mjs
+      audit_config: <{allow: [{check, selector, reason}]}，沒有豁免就省略；有 audit_baseline_dir 時 runner 自己加 maxPerCheck: 1000>
       inventory_base_dir: <docs/work/<branch-name>/inventory/base/，沒有 base 就省略>
+      audit_baseline_dir: <docs/reference/page-audit-baseline/，目錄不存在就省略>
 
     test_matrix:
       - scenario: <id>
         viewport: <WxH>
-        page: <頁名>                  # 有 inventory 步驟才給；與 base 檔名同一個（§頁面量測與功能比對）
+        page: <頁名>                  # 有 inventory 或 audit 步驟才給；與 base / 基準檔名同一個（§頁面量測與功能比對）
         steps:
           - navigate <path>
           - <action>
@@ -153,7 +155,7 @@ PASS 只代表「矩陣裡的斷言過了」，不代表畫面沒問題。回報
 
 > 為什麼：「截圖存在」常被講成「看過沒問題」，「斷言全過」常被講成「畫面正常」。四件事成本不同、抓得到的問題也不同；混在一起寫，reviewer 以為有人看過，其實沒有。
 
-**禁止為過關而改**：為了讓檢查變綠而做下列任何一件，等於造假——藏溢出（在 `body` 或內容容器加 `overflow: hidden` / `clip` 蓋掉橫捲；唯一例外是 design-direction `references/motion.md` §4 寫的動畫起點裁切）、裁內容（截斷、`display: none`、刪文字）、把字縮到可讀性底線以下、刪元素、改檢查器（放寬斷言、改 expected、從矩陣拿掉失敗的 scenario、換 viewport 避開）、讓頁面偵測無頭瀏覽器或測試環境走另一條路。只有兩條路：修真正的原因，或照實回報缺口。
+**禁止為過關而改**：為了讓檢查變綠而做下列任何一件，等於造假——藏溢出（在 `body` 或內容容器加 `overflow: hidden` / `clip` 蓋掉橫捲；唯一例外是 design-direction `references/motion.md` §4 寫的動畫起點裁切）、裁內容（截斷、`display: none`、刪文字）、把字縮到可讀性底線以下、刪元素、改檢查器（放寬斷言、改 expected、從矩陣拿掉失敗的 scenario、換 viewport 避開）、讓頁面偵測無頭瀏覽器或測試環境走另一條路、自己動 page-audit 基準吸收 FAIL（在施工後的頁面上建基準、覆寫或刪改既有基準；基準只在 base 上第一次量時建，**更新只能由人明確要求**，見 §頁面量測與功能比對 的「既有問題的基準」）。只有兩條路：修真正的原因，或照實回報缺口。
 > 為什麼：檢查過了但畫面還是壞的，比檢查沒過更糟——後面不會再有人看。
 
 **修正輪數上限**：同一個 FAIL（或同一個目視毛病）AI 自己修最多 **2 輪**（一輪＝改 → 重拍 / 重跑），8b 選 1–3 也算輪數。兩輪後仍不過就停，把缺口照實列出走 8b。與 rules.md §Fail handling「同前提連敗不准修第三次」同一個道理。
@@ -166,15 +168,25 @@ PASS 只代表「矩陣裡的斷言過了」，不代表畫面沒問題。回報
 
 > 來源：繁中改寫，非逐字翻譯；腳本為自行撰寫——tt-a1i/archify @3dccf81（browser-check、REVIEWING.md）、Nutlope/hallmark @04977e1（sloplint-render、references/redesign.md）、nextlevelbuilder/ui-ux-pro-max-skill @b37ebc7a（design-audit.mjs）、cathrynlavery/diagram-design @8a6398c（verify_geometry、對比契約）、Leonxlnx/taste-skill @952435f（點擊目標門檻）、JCodesMore/ai-website-cloner-template @14085f8（inspection-guide 的 Handoff and comparison）。授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
 
-三支腳本在 `<plugin 根>/scripts/`（plugin 根 = 本 skill 的 Base directory 往上兩層）：
+四支腳本在 `<plugin 根>/scripts/`（plugin 根 = 本 skill 的 Base directory 往上兩層）：
 
 | 腳本 | 誰跑 | 產出 |
 |---|---|---|
 | `page-audit.js` | runner 用 `browser_evaluate` 注入 | 21 項版面與可讀性底線的 FAIL / WARN 清單（檢查項與門檻見 `frontend-e2e-runner` §頁面量測） |
 | `page-inventory.js` | runner 或主 agent 用 `browser_evaluate` 注入 | 頁面功能清單 JSON：連結、欄位、按鈕、`data-testid`、標題、區塊、可見數字 |
 | `page-inventory-diff.mjs` | `node` 執行 | 前後兩份清單的差異；少了就 exit 1 |
+| `page-audit-baseline.mjs` | `node` 執行 | page-audit 結果對既有問題基準：新 FAIL / 既有 / 已修好；有新 FAIL 就 exit 1 |
 
-**page-audit 結果的處置**：FAIL 照 §Result handling 走（同樣受 2 輪上限與「禁止為過關而改」約束——把文字縮到 12px 以下、在 body 加 `overflow: hidden` 讓 `overflow-x` 消失，都算造假；`overflow-x` 被 body 藏起來時腳本會回 WARN「被 html / body 的 overflow 藏起來」，那不是修好）。豁免用 `audit_config.allow` 給 `{check, selector, reason}`，理由同 §證據分級 至少 12 字，筆數算進 5 筆上限；腳本內建已排除刻意橫捲的捲動容器、sr-only、固定 / 黏性元素、ellipsis 截斷、`aria-hidden` 裝飾疊放，不必再寫豁免。
+**page-audit 結果的處置**：有基準時只有**新 FAIL** 照 §Result handling 走，既有的照列、標「既有」、不擋（見下面「既有問題的基準」）；沒有基準時所有 FAIL 照 §Result handling 走（同樣受 2 輪上限與「禁止為過關而改」約束——把文字縮到 12px 以下、在 body 加 `overflow: hidden` 讓 `overflow-x` 消失，都算造假；`overflow-x` 被 body 藏起來時腳本會回 WARN「被 html / body 的 overflow 藏起來」，那不是修好）。豁免用 `audit_config.allow` 給 `{check, selector, reason}`，理由同 §證據分級 至少 12 字，筆數算進 5 筆上限；腳本內建已排除刻意橫捲的捲動容器、sr-only、固定 / 黏性元素、ellipsis 截斷、`aria-hidden` 裝飾疊放，不必再寫豁免。
+
+**既有問題的基準（page-audit）**：既有專案第一次量常是每頁 30–150 筆 FAIL（實測，多數是整站沒有焦點樣式），全擋會讓這次的改動被舊問題淹沒。做法：在 base 上量到的結果存成基準，之後只擋基準裡沒有的新 FAIL。
+
+1. **放哪**：專案的 `docs/reference/page-audit-baseline/<頁名>-<WxH>.json`，**入版控**——跨 branch 有效，下一次、下一個人都讀得到。頁名與功能清單 base 同一套（`--page-name`），檔名同為 `<頁名>-<WxH>.json`。內容就是 `page-audit.js` 在 base 上的原始回傳，原樣存，不手改。專案把 `docs/reference/` 列進 `.gitignore` → 照實告訴 user 基準進不了版控，不自己改 `.gitignore`。
+2. **何時建立**：與功能清單 base 同一刻（`execute-plan` 動第一個畫面檔之前，working tree 還是 base），本次會動到的每個既有頁 × 每個 viewport，**基準檔不存在才建**；量之前設 `window.__PAGE_AUDIT__ = { maxPerCheck: 1000 }`（明細被截斷的基準比對時會被拒）。錯過了照下面「改版前記 base」第 3 步用 git worktree 在 base commit 上量，**不准拿施工後的頁面建基準**——那會把這次造成的 FAIL 當成既有。全新頁面沒有基準，FAIL 全擋。新建的基準檔隨本 branch commit，`page_audit.baseline_created` 列出檔名與各幾筆既有 FAIL，PR body 照列。
+3. **何時更新**：**只有人明確要求才更新**（user 指名要更新哪幾頁的基準），原話記進 `page_audit.baseline_update_request`。更新時重量、先列出會移除 / 新增哪些條目給 user 看，確認後才寫。agent 為了過關自己覆寫、刪條目、刪檔、在施工後重建，都是 §證據分級「禁止為過關而改」。**派工前核對**：`git diff --name-status <base>...HEAD -- docs/reference/page-audit-baseline/` 有 `M` / `D` 而 `baseline_update_request` 是空的 → 停下、還原那幾個檔、回報 user。
+4. **比對**：runner 跑完 `audit` 用 `page-audit-baseline.mjs` 比（`frontend-e2e-runner` §頁面量測 第 6 步）。key ＝ 檢查項 id ＋ 選擇器（頁面與視口由檔名分開），**量到的數值不進 key**——對比從 3.1 變 2.4 仍是同一個舊問題；同一個 key 比次數，多出來的算新。只比 FAIL；基準裡是 WARN、這次變 FAIL 算新。
+5. **修好的怎麼回報**：基準裡有、這次沒有的列「已修好 <n> 筆」，提示「可以請人更新基準」；這次沒跑該項或被豁免的列「沒比」，不算修好；該項這次有 `skipped` 的，修好那筆附註「可能只是沒量到」。
+6. **已知限制**：選擇器變了（上層多包一層、前面插了同類兄弟讓 `nth-of-type` 變、清單筆數不同）→ 同一個舊問題會算成「新 FAIL ＋ 已修好一筆」，照擋；確認只是選擇器變了，由 user 決定要不要更新基準。基準記的是 `page-audit.js` 當時的判斷，腳本改版改了判準時舊基準可能對不上，同樣交 user 決定是否重建。
 
 **改版前記 base（功能清單＋截圖）**：
 
@@ -219,9 +231,15 @@ state:
       visual_note: <找毛病結果一句；skipped 時寫原因>
     page_audit:                   # §頁面量測與功能比對；沒跑就 ran: false
       ran: <bool>
-      fail: <n>                   # 各 scenario × viewport 加總
+      fail: <n>                   # 各 scenario × viewport 加總（含既有）
       warn: <n>
       skipped: [<id：原因>]       # 沒量到的，照實進 PR body
+      baseline: <docs/reference/page-audit-baseline/ | null>   # 既有問題的基準；null = 沒有基準，FAIL 全擋
+      new_fail: <n>               # 基準裡沒有的 FAIL（擋）；沒有基準時等於 fail
+      existing_fail: <n>          # 基準裡就有的 FAIL（不擋）
+      fixed: <n>                  # 基準裡有、這次沒有；> 0 時提示可以請人更新基準
+      baseline_created: [<檔：既有 FAIL n 筆>]   # 本 branch 新建的基準檔
+      baseline_update_request: <user 要求更新基準的原話 | null>   # 沒有這句就不准改既有基準
     inventory_diff:
       ran: <bool>
       base: <docs/work/<branch-name>/inventory/base/ | null>
@@ -233,7 +251,7 @@ state:
   current_phase: verify-done-frontend-test-done
 ```
 
-T3 UI 改動有 FAIL → verify-done **必 fail**、不能短路；T2 FAIL 走 §Result handling。**下一 phase**：→ 回 `verify-done` → `request-review`
+T3 UI 改動有 FAIL（page-audit 有基準時指新 FAIL；既有的不算）→ verify-done **必 fail**、不能短路；T2 FAIL 走 §Result handling。**下一 phase**：→ 回 `verify-done` → `request-review`
 
 ## §結尾 Trace 標籤
 
@@ -259,6 +277,7 @@ user 直接呼叫：
 | 「再修一輪應該就好」「這幾項先豁免掉」 | 同一個 FAIL 最多修 2 輪；豁免要寫 12 字以上的不適用理由，超過 5 筆當 FAIL 交 user |
 | 「看起來沒溢出，量測那個數字應該是誤差」 | 量測與目視衝突時信量測 |
 | 「施工到一半才想到要比對，就拿現在的頁面當 base」 | 現在的頁面已經改過，比不出少了什麼；用 git worktree 取 base commit 重記 |
+| 「舊 FAIL 太多，更新一下基準就過了」「這筆其實是既有的，補進基準」 | 基準只在 base 上第一次量時建，更新只能由人明確要求；自己動基準是為過關而改 |
 | 「功能清單少一個連結，應該是沒人用的」 | 少了就 FAIL、回 execute-plan；刻意拿掉要 spec 有依據、user 看得到 |
 | 「前後截圖看起來一樣，寫像素級一致」 | 那是目視不是像素 diff；寫具體的殘留差異，或寫「目視未見差異」 |
 | 「dev server 沒起就 navigate」「INCONCLUSIVE 當 FAIL 處」「production URL 也能跑」 | 先確認 server 起，否則測的是 connection refused；環境 vs code 問題下游處置不同、必分流；只跑 local / preview / ephemeral |

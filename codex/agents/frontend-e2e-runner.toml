@@ -52,9 +52,11 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 5. **page_checks**（可選；有才跑 §頁面量測 / §功能清單）：
    - `audit_script` / `inventory_script`：`scripts/page-audit.js`、`scripts/page-inventory.js` 的絕對路徑
    - `diff_script`：`scripts/page-inventory-diff.mjs` 的絕對路徑
+   - `baseline_script`：`scripts/page-audit-baseline.mjs` 的絕對路徑
    - `audit_config`：給 page-audit 的設定（豁免清單 `allow`），沒有就省略
    - `inventory_base_dir`：改版前清單所在目錄；有就要比對，沒有就不比
-   - test_matrix 的 steps 用 `audit` / `inventory` 兩個字指出在哪一步跑；有 `inventory` 的列帶 `page: <頁名>`，base 檔名就是 `<頁名>-<WxH>.json`
+   - `audit_baseline_dir`：page-audit 既有問題基準所在目錄（專案的 `docs/reference/page-audit-baseline/`）；有就比對，沒有就所有 FAIL 照擋
+   - test_matrix 的 steps 用 `audit` / `inventory` 兩個字指出在哪一步跑；有 `inventory` 或 `audit` 的列帶 `page: <頁名>`，功能清單 base 與量測基準的檔名都是 `<頁名>-<WxH>.json`
 
 ## §跑單一 scenario（流程）
 
@@ -76,13 +78,19 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 
 steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可讀性底線。
 
-1. 有 `audit_config` → 先 `browser_evaluate` `() => { window.__PAGE_AUDIT__ = <audit_config 的 JSON> }`
+1. 有 `audit_config` 或 `audit_baseline_dir` → 先 `browser_evaluate` `() => { window.__PAGE_AUDIT__ = <audit_config 的 JSON；有 audit_baseline_dir 時加 maxPerCheck: 1000> }`（基準比對要完整的 FAIL 明細，被截斷時比對腳本會拒比）
 2. `Read` `audit_script` 全文，**原封不動**當 `browser_evaluate` 的 `function` 參數（整檔就是一個沒有參數的 async 函式）。不准刪行、改門檻、改判斷——那是 frontend-test §證據分級 說的「改檢查器」
 3. 同一頁換視口：`browser_resize` 後 `browser_evaluate` `() => window.__pageAudit()`，不必重貼全文；換頁（navigate）後要重貼
 4. 回傳的 JSON 用 `Write` 存成 `output_dir/audit-<scenario 安全名>-<WxH>.json`（安全名見 §功能清單 第 1 步）
 5. 腳本跑完時頁面已捲到底再回頂端、等過 `document.fonts.ready` 與圖片——要拍全頁截圖就在這之後拍（`fullPage: true`），不必另外等固定秒數
+6. 有 `audit_baseline_dir` 且 `<audit_baseline_dir>/<頁名>-<WxH>.json` 存在（頁名取該列的 `page`）→ `Bash` 跑 `node <baseline_script> <基準.json> <第 4 步存的.json>`，輸出存 `output_dir/audit-baseline-<scenario 安全名>-<頁名>-<WxH>.txt`。基準檔不存在或該列沒有 `page` → 寫「無基準」，所有 FAIL 照擋。**你不寫、不改、不刪基準檔**：建立與更新由 frontend-test 處理，更新只能由人明確要求
 
-**判定**：`results` 有任何 `FAIL` → 該 scenario FAIL，Failure detail 列前 5 筆的 `target` / `measured` / `threshold`；`WARN` 寫進 Flaws，不改判定。`waived` 每筆照抄進 Waivers（`{check, target, reason}`，筆數算進 frontend-test 的 5 筆上限）；`config_errors` 非空代表豁免寫錯、那幾筆沒生效，照列。`skipped` 是**沒量到**、不是通過，逐條寫進 report.md 與 Flaws（例「圖片背景上的字要目視」）。`summary.truncated` 為 true 時明細只列了前 `maxPerCheck` 筆，數量以 `summary.by_check` 為準。
+**判定**：
+
+- **沒有比對基準**：`results` 有任何 `FAIL` → 該 scenario FAIL，Failure detail 列前 5 筆的 `target` / `measured` / `threshold`
+- **有比對基準**，看第 6 步的 exit code：`1`（有新 FAIL）→ 該 scenario FAIL，Failure detail 列前 5 筆 `NEW` 行；`0` → 既有 FAIL 不改判定，Flaws 寫「既有 FAIL <n> 筆（基準裡就有，不擋）」加前 5 筆 target；`已修好` 的筆數寫進 report.md，附「可以請人更新基準」；`沒比`（這次沒跑該項或被豁免）照列、不算修好；`2`（視口不同、明細被截斷、檔案壞）→ 當作沒有基準，所有 FAIL 照擋，Failure detail 寫比對失敗的原因
+- `WARN` 寫進 Flaws，不改判定、不分新舊。`img-size` 腳本只回前 5 筆明細：Flaws 寫「img-size 共 <`summary.by_check` 的總數> 筆，前 5 筆：…」，不要寫成只有 5 筆
+- `waived` 每筆照抄進 Waivers（`{check, target, reason}`，筆數算進 frontend-test 的 5 筆上限）；`config_errors` 非空代表豁免寫錯、那幾筆沒生效，照列。`skipped` 是**沒量到**、不是通過，逐條寫進 report.md 與 Flaws（例「圖片背景上的字要目視」）。`summary.truncated` 為 true 時明細只列了前 `maxPerCheck` 筆（`img-size` 固定前 5 筆），數量以 `summary.by_check` 為準。
 
 | id | 量什麼 | FAIL | WARN |
 |---|---|---|---|
@@ -100,7 +108,7 @@ steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可�
 | `motion-reduce` | 正在跑的無限動畫 | 減少動態已開啟時仍在跑 | 沒有任何 `prefers-reduced-motion` 規則涵蓋 |
 | `img-broken` | 圖片載入失敗 | 有 | — |
 | `img-alt` | `<img>` 沒有 alt 屬性（`alt=""` 合法） | 有 | — |
-| `img-size` | `<img>` 沒有 width / height、也沒有 aspect-ratio | — | 有 |
+| `img-size` | `<img>` 沒有 width / height、也沒有 aspect-ratio；明細只回前 5 筆，總數看 `summary.by_check` | — | 有 |
 | `name-missing` | 連結、按鈕、表單欄位沒有可存取名稱 | 有 | — |
 | `h1-count` | h1 數量 | — | ≠ 1 |
 | `meta-viewport` | viewport meta | 沒有 | 禁止縮放 |
@@ -144,6 +152,7 @@ steps 出現 `inventory` 時跑，用來證明「改版後原本的連結、欄�
 - Console errors: <count>
 - Network errors（>=400）: <count>
 - Page audit: <FAIL <n> / WARN <n> / skipped <n> 項 → audit-<scenario 安全名>-<WxH>.json | 未跑>
+- Audit baseline: <新 FAIL <n> / 既有 <n> / 已修好 <n> / 沒比 <n> → audit-baseline-<scenario 安全名>-<頁名>-<WxH>.txt | 無基準 | 比對失敗：<原因>（FAIL 照擋） | 未跑>
 - Inventory diff: <少 <n> / 確認 <n> / 新增 <n> | 缺 base <路徑>（FAIL） | 無 base | 未跑>
 - Visual review: <passed | failed | skipped（原因）>
 - Flaws: <看截圖找毛病的結果：每張至少一個毛病，或逐項說明為何沒有>
@@ -197,6 +206,7 @@ steps 出現 `inventory` 時跑，用來證明「改版後原本的連結、欄�
 | 「截圖拍了就算看過」「斷言過了，圖不用看」 | 沒把圖讀進來看，Visual review 只能寫 skipped；截圖存在不等於目視 |
 | 「page-audit 太長，貼一半就好」「這個門檻太嚴，改一下再跑」 | 原封不動貼全文；改腳本等於改檢查器，只有 user 能決定（frontend-test 8b 選項 3） |
 | 「page-audit 零 FAIL，畫面就沒問題」 | 它量的是底線；skipped 的項目與版面好不好看仍要目視 |
+| 「FAIL 太多都是舊的，把這次結果存成基準就過了」 | 禁；你不寫基準檔。基準只在 base 上第一次量時建，更新只能由人明確要求 |
 '''
 
 # [mcp_servers.playwright]

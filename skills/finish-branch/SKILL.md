@@ -120,7 +120,7 @@ headless 時在測試節之後**新增**「## headless 自動決策」表（phas
 
 - [x] verify-done 全綠（test / lint / build / type-check；e2e: <pass | smoke（文字節點豁免，未跑整套）| skipped>）
 - 畫面證據（有畫面檔改動才寫，來源 `state.frontend_test.evidence` / `waivers`；四種宣稱分開寫，見 `frontend-test` §證據分級）：量測 <n> 個 scenario／截圖 <n> 張／目視 <passed（model | human）| failed（model | human）| skipped：原因 | not_requested>；豁免 <n> 筆（<check — target — reason>）
-- 畫面量測與審查（有畫面檔改動才寫）：頁面量測 FAIL <n> / WARN <n>，沒量到 <id：原因 | 無>（`state.frontend_test.page_audit`）；功能比對 少 <n> / 確認 <n> | 未跑：<skipped_reason>（`state.frontend_test.inventory_diff`）；畫面審查 <ship | fix | rebuild | recapture | 未派：原因>，第 <n> 輪（`state.ui_review`）
+- 畫面量測與審查（有畫面檔改動才寫）：頁面量測 FAIL <n>（新 <n> / 既有 <n>，基準 <路徑 | 無>；已修好 <n>；本 branch 新建基準 <檔：既有 n 筆 | 無>；更新基準依 <user 原話 | 無>）/ WARN <n>，沒量到 <id：原因 | 無>（`state.frontend_test.page_audit`）；功能比對 少 <n> / 確認 <n> | 未跑：<skipped_reason>（`state.frontend_test.inventory_diff`）；畫面審查 <ship | fix | rebuild | recapture | 未派：原因>，第 <n> 輪（`state.ui_review`）
 - 安全依據（T2+，來源 `state.verify_results.safety_facts`）：<事實>（<L1-L5 | unproven>，<證據>）
 - [x] review 過（reviewer: <列>）
 - [x] security-audit 過（若 tier T2 涉敏感 / T3 程式碼 diff；純文件 diff 跳過時寫 skipped + 理由）

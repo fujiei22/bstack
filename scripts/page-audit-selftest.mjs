@@ -14,6 +14,8 @@
  *   - broken_targets：指定的缺陷都有被抓到（id 相同，target 或 measured 含指定字串）
  *   - broken_skipped：指定的 id 有列進 skipped（量不到不能當及格）；skipped 每個 id 只出現一次
  *   - extra_pages：另外的小頁（例 broken-blank.html 整頁空白）必須命中 must_ids
+ *   - list_caps：明細固定只列前幾筆的檢查（img-size），明細筆數 = cap、總數不被截
+ *   - 基準比對吃得下真實量測結果：broken 對自己比新 FAIL 為 0；clean 對 broken 基準新 FAIL 為 0、修好＋沒比 = broken 的 FAIL 數
  */
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -21,6 +23,7 @@ import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, extname, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareBaseline } from './page-audit-baseline.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FX = join(HERE, 'test-fixtures', 'page-audit');
@@ -124,6 +127,13 @@ async function main() {
         if (!broken.results.some((r) => r.id === t.id && (String(r.target).includes(t.contains) || String(r.measured).includes(t.contains)))) bad.push(`${tag} broken.html 沒抓到 ${t.id}「${t.contains}」（${t.why}）`);
       }
       for (const id of expected.broken_skipped || []) if (!broken.skipped.some((k) => k.id === id)) bad.push(`${tag} broken.html 的 skipped 沒列 ${id}（量不到的不能當及格）`);
+      // 只列前幾筆的檢查：maxPerCheck 已設 999，明細仍只能有 cap 筆；總數（summary.by_check）不能跟著被截
+      for (const [id, c] of Object.entries(expected.list_caps || {})) {
+        const listed = broken.results.filter((r) => r.id === id).length, n = broken.summary.by_check[id] || {}, total = (n.FAIL || 0) + (n.WARN || 0);
+        if (listed !== c.cap) bad.push(`${tag} broken.html 的 ${id} 明細應只列 ${c.cap} 筆，得到 ${listed} 筆（${c.why}）`);
+        if (total < c.min_total) bad.push(`${tag} broken.html 的 ${id} 總數應至少 ${c.min_total}，得到 ${total}（總數不能跟著明細截斷）`);
+        if (total > listed && !broken.summary.truncated) bad.push(`${tag} broken.html 的 ${id} 明細被截了，summary.truncated 卻是 false`);
+      }
       for (const [name, r] of [['clean', clean], ['broken', broken]]) {
         const ids = r.skipped.map((k) => k.id), dup = ids.filter((id, i) => ids.indexOf(id) !== i);
         if (dup.length) bad.push(`${tag} ${name}.html 的 skipped 有重複 id：${[...new Set(dup)].join(', ')}`);
@@ -136,6 +146,10 @@ async function main() {
         const hit = clean.skipped.find((k) => k.id === f.id && k.reason.includes(f.contains));
         if (hit) bad.push(`${tag} clean.html 的 skipped.${f.id} 不該出現「${f.contains}」（${f.why}）：${hit.reason}`);
       }
+      // 基準比對吃真實量測結果：同一份對自己比 → 新 FAIL 0、既有 = FAIL 總數；clean 對 broken 當基準 → 新 FAIL 0、修好 = broken 的 FAIL 數
+      const self = compareBaseline(broken, broken), healed = compareBaseline(broken, clean);
+      if (self.new.length || self.existing.length !== broken.summary.fail) bad.push(`${tag} broken.html 對自己比基準：應新 0 / 既有 ${broken.summary.fail}，得到新 ${self.new.length} / 既有 ${self.existing.length}`);
+      if (healed.new.length || healed.fixed.length + healed.unchecked.length !== broken.summary.fail) bad.push(`${tag} clean 對 broken 基準：應新 0、修好＋沒比 = ${broken.summary.fail}，得到新 ${healed.new.length} / 修好 ${healed.fixed.length} / 沒比 ${healed.unchecked.length}`);
       if (clean.config_errors.length + broken.config_errors.length) bad.push(`${tag} 出現 config_errors：${[...clean.config_errors, ...broken.config_errors].join('；')}`);
       console.log(`${tag}  clean FAIL ${clean.summary.fail} / WARN ${clean.summary.warn}；broken FAIL ${broken.summary.fail} / WARN ${broken.summary.warn}、命中 ${got.length} 項`);
     }

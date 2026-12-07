@@ -6,7 +6,8 @@
  *   2. Read 本檔全文，整段當 browser_evaluate 的 function 參數（本檔就是一個 async 箭頭函式）。
  *   3. 同一頁換視口不必重注入：browser_resize 後 browser_evaluate `() => window.__pageAudit()`。
  * 回傳 { version, url, viewport, summary, results[], waived[], skipped[], config_errors[] }；
- * results 每筆 { id, level: FAIL|WARN, target, measured, threshold, fix_hint }。
+ * results 每筆 { id, level: FAIL|WARN, target, measured, threshold, fix_hint }；每項最多 maxPerCheck 筆，
+ * img-size 固定只列前 5 筆（LIST_CAP），總數一律看 summary.by_check。
  * 跑完頁面停在頂端、已捲到底過一次、字型與圖片已等完——要拍全頁截圖就在這之後拍。
  * 改本檔後跑 `node scripts/page-audit-selftest.mjs`（要本機有 Playwright）：fixture 兩頁 × 兩視口原文注入核對 expected.json。
  *
@@ -24,6 +25,8 @@ async () => {
     'focus-visible', 'focus-unreachable', 'font-size', 'font-loaded', 'hidden-content', 'motion-reduce',
     'img-broken', 'img-alt', 'img-size', 'name-missing', 'h1-count', 'meta-viewport', 'html-lang',
     'anchor-broken', 'id-duplicate'];
+  // 明細固定只列前幾筆的檢查（不論 maxPerCheck 設多大）：量大、全是同一類事實，全列會淹掉其他發現；總數仍在 summary.by_check
+  const LIST_CAP = { 'img-size': 5 };
 
   /** 主流程；掛到 window 讓換視口後可以直接再呼叫。 */
   const audit = async (userCfg) => {
@@ -651,7 +654,7 @@ async () => {
     for (const r of kept) { byCheck[r.id] = byCheck[r.id] || { FAIL: 0, WARN: 0 }; byCheck[r.id][r.level]++; }
     const perCheck = {};
     const results = kept.sort((a, b) => (a.level === b.level ? 0 : a.level === 'FAIL' ? -1 : 1))
-      .filter((r) => (perCheck[r.id] = (perCheck[r.id] || 0) + 1) <= cfg.maxPerCheck)
+      .filter((r) => (perCheck[r.id] = (perCheck[r.id] || 0) + 1) <= Math.min(cfg.maxPerCheck, LIST_CAP[r.id] || Infinity))
       .map(({ id, level, target, measured, threshold, fix_hint }) => ({ id, level, target, measured, threshold, fix_hint }));
     // 同一個 id 可能從不同原因各記一筆（例：圖片背景＋視窗外的文字）：合成一筆，runner 才不會把一項算成兩項
     const skippedById = new Map();

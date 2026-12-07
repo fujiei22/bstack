@@ -16,7 +16,7 @@
  *   P18 T2 security-audit 七項面向（既有，索引補記）   P19 headless-mode 接線 + 回覆 parser fixture
  *   P20 多資料庫結構   P21 方案草圖結構   P22 路線級退回結構（皆 2026-11-09 瘦身為只守結構）   P23 docs 站樣板包 <template>
  *   P24 設計規則文件：對齊清單項數多處一致、design-direction references 路由、借用來源與 THIRD_PARTY_NOTICES、visual_review 三端
- *   P25 瀏覽器檢查（只守結構）：page-audit 檢查項 id 清單四處一致、注入腳本形狀、功能清單比對 fixture 與小案例、base 檔名三處一致、page_audit / inventory_diff / ui_review hand-off、腳本參考來源
+ *   P25 瀏覽器檢查（只守結構）：page-audit 檢查項 id 清單四處一致、注入腳本形狀、功能清單比對 fixture 與小案例、base 檔名三處一致、page-audit 既有問題基準（比對案例、位置、禁止自改、hand-off）、page_audit / inventory_diff / ui_review hand-off、腳本參考來源
  *
  * **只守結構**（2026-11-09 user 定）：壞了會機械性出錯、可確定性判斷的才放進來——manifest / 版本 / 檔案存在 / 名稱與計數一致、
  * 產生器 --check、判定器 fixture、執行腳本驗輸出、表格固定欄位值、hand-off 欄位名與 enum、frontmatter 白 / 黑名單、跨檔 id 或 § 標題錨點存在、
@@ -1102,6 +1102,50 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
     } catch (e) { bad.push(`page-inventory-diff.mjs 載入或執行失敗：${e.message}`); }
   }
 
+  // P25g 基準比對：expected.json baseline_cases 逐案跑 compareBaseline（新 FAIL 擋、既有不擋、修好有回報、數值變了 key 不變、
+  //      沒跑 / 被豁免不算修好、截斷與視口不同拒比），再挑三案從 CLI 跑、核對 exit code（0 / 1 / 2）。純 node，真的有跑。
+  //      list_caps：page-audit.js 的 LIST_CAP 與 expected.json 一致（selftest 用 expected 驗瀏覽器結果，兩邊不同步就驗錯數字）。
+  let baseCases = 0;
+  if (expected) {
+    const cases = expected.baseline_cases || [];
+    baseCases = cases.length;
+    if (cases.length < 10) bad.push(`expected.json baseline_cases 只有 ${cases.length} 案（新 / 既有 / 修好 / 數值變動 / 沒跑 / 豁免 / 截斷 / 視口，正反兩面都要）`);
+    try {
+      const { compareBaseline } = await import('./page-audit-baseline.mjs');
+      const keys = (xs) => (xs || []).map((x) => `${x.id} | ${x.target}`).sort().join(' / ');
+      for (const c of cases) {
+        let r = null, err = null;
+        try { r = compareBaseline(c.baseline, c.current); } catch (e) { err = e; }
+        if (c.error) { if (!err || !err.message.includes(c.error)) bad.push(`基準比對案例「${c.name}」應拒比（訊息含「${c.error}」），得到 ${err ? err.message : '正常結果'}`); continue; }
+        if (err) { bad.push(`基準比對案例「${c.name}」丟錯：${err.message}`); continue; }
+        for (const k of ['new', 'existing', 'fixed', 'unchecked']) {
+          const got = keys(r[k]), want = [...(c[k] || [])].sort().join(' / ');
+          if (got !== want) bad.push(`基準比對案例「${c.name}」${k} 不符：得到 [${got}]，期望 [${want}]`);
+        }
+        const flagged = keys(r.fixed.filter((x) => x.maybe_unmeasured)), wantFlag = [...(c.fixed_maybe_unmeasured || [])].sort().join(' / ');
+        if (flagged !== wantFlag) bad.push(`基準比對案例「${c.name}」修好但可能只是沒量到的附註不符：得到 [${flagged}]，期望 [${wantFlag}]`);
+      }
+      const { spawnSync: runG } = await import('node:child_process');
+      const { mkdtempSync, writeFileSync: wG, rmSync } = await import('node:fs');
+      const { tmpdir } = await import('node:os');
+      const dir = mkdtempSync(join(tmpdir(), 'p25g-'));
+      try {
+        for (const c of cases.filter((x) => typeof x.exit === 'number')) {
+          const bf = join(dir, 'b.json'), cf = join(dir, 'c.json');
+          wG(bf, JSON.stringify(c.baseline)); wG(cf, JSON.stringify(c.current));
+          const rr = runG(process.execPath, [join(REPO, 'scripts/page-audit-baseline.mjs'), bf, cf], { encoding: 'utf8' });
+          if (rr.status !== c.exit) bad.push(`page-audit-baseline.mjs 案例「${c.name}」應 exit ${c.exit}，得到 ${rr.status}（${(rr.stdout + rr.stderr).trim().slice(-80)}）`);
+        }
+        const usage = runG(process.execPath, [join(REPO, 'scripts/page-audit-baseline.mjs'), join(dir, 'nope.json')], { encoding: 'utf8' });
+        if (usage.status !== 2) bad.push(`page-audit-baseline.mjs 少給一個檔應 exit 2（用法錯），得到 ${usage.status}`);
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    } catch (e) { bad.push(`page-audit-baseline.mjs 載入或執行失敗：${e.message}`); }
+    let caps = {};
+    try { caps = JSON.parse(((pa.match(/const LIST_CAP = (\{[^}]*\})/) || [])[1] || '{}').replace(/'/g, '"')); } catch (e) { bad.push(`page-audit.js LIST_CAP 解析失敗：${e.message}`); }
+    const wantCaps = Object.fromEntries(Object.entries(expected.list_caps || {}).map(([k, v]) => [k, v.cap]));
+    if (JSON.stringify(caps) !== JSON.stringify(wantCaps)) bad.push(`page-audit.js LIST_CAP ${JSON.stringify(caps)} 與 expected.json list_caps ${JSON.stringify(wantCaps)} 不一致`);
+  }
+
   const ftMd = rd('skills/frontend-test/SKILL.md'), rrMd2 = rd('skills/request-review/SKILL.md'), rvMd = rd('skills/receive-review/SKILL.md');
   const ftState2 = (ftMd.match(/## §hand-off state[\s\S]*?```[\s\S]*?```/) || [''])[0];
   for (const k of ['page_audit:', 'inventory_diff:']) if (!ftState2.includes(k)) bad.push(`frontend-test §hand-off state 缺 ${k}`);
@@ -1129,6 +1173,20 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   if (!baseLine) bad.push('runner §功能清單 找不到寫 base 路徑（<inventory_base_dir>/…）的那一步');
   else if (/<scenario/.test(baseLine.slice(0, baseLine.indexOf('Bash') > 0 ? baseLine.indexOf('Bash') : undefined))) bad.push('runner 找 base 的路徑不可含 <scenario>：base 是依 <頁名>-<WxH> 記的，跟 scenario 無關');
   if (!/--page-name/.test(section2(ftMd, /^## §頁面量測與功能比對[^\n]*\n/m))) bad.push('frontend-test 頁名要用 page-inventory-diff.mjs --page-name 算（安全字元＋雜湊，不同網址不撞名）');
+  // P25h 既有問題基準：位置（入版控的 docs/reference/）與檔名在記的人（frontend-test、execute-plan）和找的人（runner）一致；
+  //      「更新只能由人明確要求」寫在「禁止為過關而改」那段；hand-off 新欄位 frontend-test 產、verify-done 抄、finish-branch 讀
+  const BASELINE_DIR = 'docs/reference/page-audit-baseline/';
+  const ftAudit = section2(ftMd, /^## §頁面量測與功能比對[^\n]*\n/m), runnerAudit = section(rd('agents/frontend-e2e-runner.md'), /^## §頁面量測[^\n]*\n/m);
+  for (const [doc, text] of [['frontend-test §頁面量測與功能比對', ftAudit], ['execute-plan', exMd]]) {
+    if (!text.includes(BASELINE_DIR + BASE_NAME)) bad.push(`${doc} 沒寫基準路徑 ${BASELINE_DIR}${BASE_NAME}（記的人與 runner 找的名字要一樣，且要在入版控的目錄）`);
+  }
+  if (!ftMd.includes(`audit_baseline_dir: <${BASELINE_DIR}`)) bad.push(`frontend-test §Dispatch 沒把 audit_baseline_dir 指向 ${BASELINE_DIR}`);
+  if (!runnerAudit.includes('<audit_baseline_dir>/' + BASE_NAME) || !runnerAudit.includes('<baseline_script>')) bad.push(`runner §頁面量測 沒寫依 <audit_baseline_dir>/${BASE_NAME} 找基準、用 <baseline_script> 比對`);
+  const noGaming = (ftMd.match(/^\*\*禁止為過關而改\*\*[^\n]*/m) || [''])[0];
+  if (!/基準/.test(noGaming) || !/更新只能由人明確要求/.test(noGaming)) bad.push('frontend-test「禁止為過關而改」沒寫明自己動 page-audit 基準算造假、更新只能由人明確要求');
+  for (const k of ['new_fail:', 'existing_fail:', 'fixed:', 'baseline_created:', 'baseline_update_request:']) if (!ftState2.includes(k)) bad.push(`frontend-test §hand-off state 的 page_audit 缺 ${k}`);
+  if (!/page_audit: \{[^}]*new_fail, existing_fail, fixed, baseline_created, baseline_update_request\}/.test(vdState)) bad.push('verify-done §hand-off state 的 page_audit 沒抄 new_fail / existing_fail / fixed / baseline_created / baseline_update_request');
+  if (!/頁面量測 FAIL <n>（新 <n> \/ 既有 <n>/.test(fbMd)) bad.push('finish-branch PR 範本的頁面量測沒分新 / 既有');
   const notices2 = exists('THIRD_PARTY_NOTICES.md') ? rd('THIRD_PARTY_NOTICES.md') : '';
   let cited2 = 0;
   for (const f of ['scripts/page-audit.js', 'scripts/page-inventory.js', 'scripts/page-inventory-diff.mjs']) {
@@ -1143,8 +1201,8 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   }
   if (cited2 === 0) bad.push('三支腳本檔頭找不到任何「owner/repo @sha」參考來源');
 
-  check(`P25 瀏覽器檢查（只守結構，不開瀏覽器）：page-audit ${ids.length} 項 id 在腳本 / runner 表 / fixture 清單一致、兩支注入腳本為無參數 async 函式、功能清單比對對 fixture 與 ${(expected && expected.inventory_cases || []).length} 個小案例結果正確、base 檔名三處一致、page_audit / inventory_diff / ui_review hand-off 三端一致、腳本參考來源 ${cited2} 處與聲明一致`,
-    bad.length === 0, bad.join('；') + '（後果：runner 不知道新檢查怎麼判、fixture 沒要求埋的缺陷沒人驗、base 檔名不一致時比對永遠找不到 base、腳本形狀不對 runner 貼上就壞、比對少了東西卻報通過、PR 漏寫量測與審查結果、授權聲明漏列；改處：scripts/page-audit.js CHECK_IDS 與 agents/frontend-e2e-runner.md §頁面量測、scripts/test-fixtures/page-audit/、scripts/page-inventory-diff.mjs、frontend-test / verify-done / finish-branch / request-review / receive-review hand-off、rules.md §Tier 表、THIRD_PARTY_NOTICES.md）');
+  check(`P25 瀏覽器檢查（只守結構，不開瀏覽器）：page-audit ${ids.length} 項 id 在腳本 / runner 表 / fixture 清單一致、兩支注入腳本為無參數 async 函式、功能清單比對對 fixture 與 ${(expected && expected.inventory_cases || []).length} 個小案例結果正確、基準比對 ${baseCases} 案與 CLI exit code 正確、base 與基準檔名一致、page_audit / inventory_diff / ui_review hand-off 三端一致、腳本參考來源 ${cited2} 處與聲明一致`,
+    bad.length === 0, bad.join('；') + '（後果：runner 不知道新檢查怎麼判、fixture 沒要求埋的缺陷沒人驗、base 檔名不一致時比對永遠找不到 base、腳本形狀不對 runner 貼上就壞、比對少了東西卻報通過、PR 漏寫量測與審查結果、授權聲明漏列；改處：scripts/page-audit.js CHECK_IDS / LIST_CAP 與 agents/frontend-e2e-runner.md §頁面量測、scripts/test-fixtures/page-audit/、scripts/page-inventory-diff.mjs、scripts/page-audit-baseline.mjs、frontend-test / verify-done / finish-branch / request-review / receive-review hand-off、rules.md §Tier 表、THIRD_PARTY_NOTICES.md）');
 }
 
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAIL`);
