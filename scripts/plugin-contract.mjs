@@ -1058,7 +1058,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   const tableIds = [...runnerSec.matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]);
   const notInTable = ids.filter((x) => !tableIds.includes(x)), notInScript = tableIds.filter((x) => !ids.includes(x));
   if (notInTable.length || notInScript.length) bad.push(`runner §頁面量測 表格與 CHECK_IDS 不一致：表缺 [${notInTable.join(', ')}] 表多 [${notInScript.join(', ')}]`);
-  const fxFiles = ['broken.html', 'clean.html', 'inventory-before.html', 'inventory-after.html', 'inventory-before.json', 'inventory-after.json', 'expected.json'];
+  const fxFiles = ['broken.html', 'clean.html', 'inventory-before.html', 'inventory-after.html', 'inventory-before.json', 'inventory-after.json', 'expected.json', 'smooth-scroll.html', 'app-cards.html', 'app-shell.html', 'shift-before.html', 'shift-after.html'];
   const fxMissing = fxFiles.filter((f) => !exists(FX + f));
   if (fxMissing.length) bad.push(`缺 fixture：${fxMissing.join(', ')}`);
   let expected = null;
@@ -1068,6 +1068,15 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
     if (b !== c) bad.push(`expected.json broken 清單與 CHECK_IDS 不同（broken.html 要每項都埋一個缺陷）：${b} ≠ ${c}`);
     if (!Array.isArray(expected.clean) || expected.clean.length) bad.push('expected.json clean 應為空陣列（clean.html 零 FAIL 零 WARN）');
     for (const t of expected.broken_targets || []) if (!ids.includes(t.id) || !t.contains) bad.push(`expected.json broken_targets 有不合法項：${JSON.stringify(t)}`);
+    // 回歸小頁：試跑踩到的漏量 / 誤報（平滑捲動、後台卡片、內部捲動容器）每頁都要有「照抓」的反面案例，id 要是真的檢查項
+    const rp = expected.regress_pages || [];
+    if (rp.length < 3) bad.push(`expected.json regress_pages 只有 ${rp.length} 頁（平滑捲動、後台卡片、內部捲動容器）`);
+    for (const x of rp) {
+      if (!exists(FX + x.page)) bad.push(`expected.json regress_pages 的 ${x.page} 不存在`);
+      if (!(x.must || []).length) bad.push(`expected.json regress_pages ${x.page} 沒有 must（原本正確的行為要維持）`);
+      for (const t of [...(x.must || []), ...(x.forbid || []), ...(x.skipped_forbid || [])]) if (!ids.includes(t.id) || !t.contains || !t.why) bad.push(`expected.json regress_pages ${x.page} 有不合法項：${JSON.stringify(t)}`);
+    }
+    for (const x of expected.baseline_pairs || []) if (!exists(FX + x.before) || !exists(FX + x.after)) bad.push(`expected.json baseline_pairs 的 ${x.before} / ${x.after} 不存在`);
   }
 
   for (const [name, src] of [['page-audit.js', pa], ['page-inventory.js', pi]]) {
@@ -1081,7 +1090,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
     try {
       const { diffInventory, pageName, safeSlug } = await import('./page-inventory-diff.mjs');
       // 頁名 / 安全名：只含 a-z0-9 與 -；路徑分隔、查詢字串不同不撞名；結尾 / 等於 /index
-      const names = ['/', '/index', '/products/list.html', '/products_list.html', '/search?cat=a', '/search?cat=b'].map((u) => pageName(`http://localhost:5173${u}`));
+      const names = ['/', '/index', '/products/list.html', '/products_list.html', '/search?cat=a', '/search?cat=b', '/index.html', '/docs/', '/docs/index.html', '/myindex.html', '/?x=1', '/index.html?x=1'].map((u) => pageName(`http://localhost:5173${u}`));
       // CLI 只收完整網址：Git Bash 改寫過的 Windows 路徑、只給路徑、不合法網址都要 exit 2（用法錯），不能算出錯的名字或變成代表「少了東西」的 1
       const { spawnSync: run25 } = await import('node:child_process');
       for (const [arg, want] of [['http://localhost:5173/products/list.html', 0], ['C:/Program Files/Git/products/list.html', 2], ['/products/list.html', 2], ['http://[bad', 2]]) {
@@ -1089,7 +1098,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
         if (rr.status !== want) bad.push(`page-inventory-diff.mjs --page-name ${arg} 應 exit ${want}，得到 ${rr.status}（${(rr.stdout + rr.stderr).trim().slice(0, 80)}）`);
       }
       if (!names.every((n) => /^[a-z0-9-]+$/.test(n)) || !/^[a-z0-9-]+$/.test(safeSlug('登入 / 錯誤 100%'))) bad.push(`頁名 / 安全名含 a-z0-9- 以外的字元：${names.join(' ')}`);
-      if (names[0] !== names[1] || names[2] === names[3] || names[4] === names[5]) bad.push(`pageName 正規化不對：/ 要等於 /index、/products/list.html ≠ /products_list.html、?cat=a ≠ ?cat=b（得到 ${names.join(' ')}）`);
+      if (names[0] !== names[1] || names[2] === names[3] || names[4] === names[5] || names[6] !== names[0] || names[7] !== names[8] || names[7] === names[0] || names[9] === names[0] || names[10] !== names[11] || names[10] === names[0]) bad.push(`pageName 正規化不對：/、/index、/index.html 要同名；/docs/ 要等於 /docs/index.html 但不等於 /；/myindex.html ≠ /；/?x=1 要等於 /index.html?x=1、不等於 /；/products/list.html ≠ /products_list.html、?cat=a ≠ ?cat=b（得到 ${names.join(' ')}）`);
       const r = diffInventory(JSON.parse(rd(FX + 'inventory-before.json')), JSON.parse(rd(FX + 'inventory-after.json')));
       for (const lvl of ['fail', 'warn', 'info']) {
         const got = r[lvl].map((x) => `${x.kind} ${x.key}`).sort().join(' / '), want = [...expected.inventory[lvl]].sort().join(' / ');

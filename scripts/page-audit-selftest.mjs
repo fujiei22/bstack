@@ -3,6 +3,7 @@
  *   node scripts/page-audit-selftest.mjs
  *   PLAYWRIGHT_MODULE=<playwright 或 playwright-core 套件目錄> node scripts/page-audit-selftest.mjs
  *   PAGE_AUDIT_SCRIPT=<別的 page-audit.js> …   # 突變測試：拿改壞的版本跑，確認會變紅
+ *   PAGE_INVENTORY_SCRIPT=<別的 page-inventory.js> …   # 同上，換 page-inventory.js
  * exit 0 = 全過；1 = 有不符；2 = 略過（找不到 Playwright 或瀏覽器，訊息會說怎麼裝）。
  * 找 Playwright 的順序：PLAYWRIGHT_MODULE → 目前目錄 / 本檔目錄的 node_modules → npx 快取
  * （Windows：%LOCALAPPDATA%/npm-cache/_npx/<雜湊>/node_modules/；其他：~/.npm/_npx/<雜湊>/node_modules/），逐一試到瀏覽器起得來為止。
@@ -16,6 +17,9 @@
  *   - extra_pages：另外的小頁（例 broken-blank.html 整頁空白）必須命中 must_ids
  *   - list_caps：明細固定只列前幾筆的檢查（img-size），明細筆數 = cap、總數不被截
  *   - 基準比對吃得下真實量測結果：broken 對自己比新 FAIL 為 0；clean 對 broken 基準新 FAIL 為 0、修好＋沒比 = broken 的 FAIL 數
+ *   - regress_pages：試跑踩到的漏量 / 誤報縮成的小頁，must 照抓、forbid 不報、skipped 理由、跑完的頁面狀態（after）、page-inventory 的結果
+ *   - baseline_pairs：改版前的量測當基準比改版後，新 FAIL 必須是 0（插一條同 tag 的公告列不能讓舊問題變新的）
+ *   - 每一頁每筆結果的 target 在頁面上恰好對到一個元素（id-duplicate 除外：那一項本來就是多個元素同 id）
  */
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -83,17 +87,31 @@ export function serve() {
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, base: `http://127.0.0.1:${server.address().port}/` })));
 }
 
-/** 跑一頁一個視口：先設 maxPerCheck 讓明細不被截斷，再整檔原文注入。 */
-async function auditPage(browser, url, [width, height], src) {
+/**
+ * 跑一頁一個視口：先設 maxPerCheck 讓明細不被截斷，再整檔原文注入。
+ * 回傳的結果另掛 _bad：target 在頁面上沒有恰好對到一個元素的那幾筆（選擇器要唯一，基準比對與人工定位都靠它）；
+ * exprs 是跑完要在頁面上求值的運算式，結果放 _after（同順序）。inventory 為 true 時注入的是 page-inventory.js，不設 maxPerCheck。
+ */
+async function auditPage(browser, url, [width, height], src, { exprs = [], inventory = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height } });
   try {
     const page = await ctx.newPage();
     await page.goto(url, { waitUntil: 'load' });
-    await page.evaluate(() => { window.__PAGE_AUDIT__ = { maxPerCheck: 999 }; });
+    if (!inventory) await page.evaluate(() => { window.__PAGE_AUDIT__ = { maxPerCheck: 999 }; });
     const f = new Function(); f.toString = () => src;   // 與 MCP browser_evaluate 相同：把整段原文當函式運算式求值
-    return await page.evaluate(f);
+    const r = await page.evaluate(f);
+    r._after = [];
+    for (const x of exprs) r._after.push(await page.evaluate(x));
+    if (!inventory) {
+      const targets = r.results.filter((x) => x.id !== 'id-duplicate').map((x) => x.target);
+      r._bad = await page.evaluate((ts) => ts.filter((t) => { try { return document.querySelectorAll(t).length !== 1; } catch { return true; } }), targets);
+    }
+    return r;
   } finally { await ctx.close(); }
 }
+
+/** 一筆期望是否命中：id 相同，target 或 measured 含指定字串；有給 level 就要相同。 */
+const hits = (r, t) => r.results.some((x) => x.id === t.id && (!t.level || x.level === t.level) && (!t.contains || String(x.target).includes(t.contains) || String(x.measured).includes(t.contains)));
 
 /** 主流程：回傳 exit code。 */
 async function main() {
@@ -112,6 +130,7 @@ async function main() {
   console.log(`Playwright：${from}`);
   const src = readFileSync(process.env.PAGE_AUDIT_SCRIPT ? resolve(process.env.PAGE_AUDIT_SCRIPT) : join(HERE, 'page-audit.js'), 'utf8');
   const expected = JSON.parse(readFileSync(join(FX, 'expected.json'), 'utf8'));
+  const invSrc = readFileSync(process.env.PAGE_INVENTORY_SCRIPT ? resolve(process.env.PAGE_INVENTORY_SCRIPT) : join(HERE, 'page-inventory.js'), 'utf8');
   const { server, base } = await serve();
   const bad = [];
   try {
@@ -142,6 +161,32 @@ async function main() {
         const r = await auditPage(browser, base + x.page, vp, src);
         for (const id of x.must_ids) if (!r.summary.by_check[id]) bad.push(`${tag} ${x.page} 沒報 ${id}（${x.why}）`);
       }
+      for (const x of expected.regress_pages || []) {
+        const r = await auditPage(browser, base + x.page, vp, src, { exprs: (x.after || []).map((a) => a.expr) });
+        const applies = (t) => !t.viewports || t.viewports.includes(tag);
+        for (const t of (x.must || []).filter(applies)) if (!hits(r, t)) bad.push(`${tag} ${x.page} 沒抓到 ${t.id}「${t.contains}」${t.level || ''}（${t.why}）`);
+        for (const t of (x.forbid || []).filter(applies)) if (hits(r, t)) bad.push(`${tag} ${x.page} 不該報 ${t.id}「${t.contains}」（${t.why}）：${r.results.filter((y) => hits({ results: [y] }, t)).map((y) => `${y.target} ${y.measured}`).join('；')}`);
+        for (const t of (x.skipped_forbid || []).filter(applies)) {
+          const k = r.skipped.find((y) => y.id === t.id && y.reason.includes(t.contains));
+          if (k) bad.push(`${tag} ${x.page} 的 skipped.${t.id} 不該出現「${t.contains}」（${t.why}）：${k.reason}`);
+        }
+        (x.after || []).forEach((a, i) => { if (r._after[i] !== true) bad.push(`${tag} ${x.page} 跑完 ${a.expr} 不成立（${a.why}）`); });
+        if (r._bad.length) bad.push(`${tag} ${x.page} 的 target 沒有恰好對到一個元素：${r._bad.join('；')}`);
+        if (r.config_errors.length) bad.push(`${tag} ${x.page} 出現 config_errors：${r.config_errors.join('；')}`);
+        if (x.inventory) {
+          const inv = await auditPage(browser, base + x.page, vp, invSrc, { exprs: (x.inventory.after || []).map((a) => a.expr), inventory: true });
+          for (const n of x.inventory.must_link_names || []) if (!inv.links.some((l) => l.name === n)) bad.push(`${tag} ${x.page} 的 page-inventory 沒有連結「${n}」（延遲載入要捲到底才出現）`);
+          (x.inventory.after || []).forEach((a, i) => { if (inv._after[i] !== true) bad.push(`${tag} ${x.page} 的 page-inventory 跑完 ${a.expr} 不成立（${a.why}）`); });
+        }
+      }
+      for (const x of expected.baseline_pairs || []) {
+        const before = await auditPage(browser, base + x.before, vp, src), after = await auditPage(browser, base + x.after, vp, src);
+        const cmp = compareBaseline(before, after);
+        if (cmp.new.length) bad.push(`${tag} ${x.before} → ${x.after} 基準比對出現新 FAIL（${x.why}）：${cmp.new.map((y) => `${y.id} ${y.target}`).join('；')}`);
+        if (cmp.existing.length < x.min_existing) bad.push(`${tag} ${x.before} → ${x.after} 既有 FAIL 應至少 ${x.min_existing} 筆，得到 ${cmp.existing.length}`);
+        for (const [n, r] of [[x.before, before], [x.after, after]]) if (r._bad.length) bad.push(`${tag} ${n} 的 target 沒有恰好對到一個元素：${r._bad.join('；')}`);
+      }
+      for (const [name, r] of [['clean', clean], ['broken', broken]]) if (r._bad.length) bad.push(`${tag} ${name}.html 的 target 沒有恰好對到一個元素：${r._bad.join('；')}`);
       for (const f of expected.clean_skipped_forbid || []) {
         const hit = clean.skipped.find((k) => k.id === f.id && k.reason.includes(f.contains));
         if (hit) bad.push(`${tag} clean.html 的 skipped.${f.id} 不該出現「${f.contains}」（${f.why}）：${hit.reason}`);
@@ -156,7 +201,7 @@ async function main() {
   } finally { await browser.close(); server.close(); }
   console.log(`page-audit.js ${Buffer.byteLength(src)} bytes 原文注入`);
   if (bad.length) { for (const b of bad) console.log(`FAIL  ${b}`); return 1; }
-  console.log('PASS  clean 零報、broken 每項命中、指定缺陷都抓到（兩個視口）');
+  console.log('PASS  clean 零報、broken 每項命中、指定缺陷都抓到、回歸小頁與基準前後頁都對、選擇器都唯一（兩個視口）');
   return 0;
 }
 

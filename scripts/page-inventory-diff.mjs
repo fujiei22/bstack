@@ -108,8 +108,9 @@ const hash8 = (t) => createHash('sha1').update(t).digest('hex').slice(0, 8);
 export function safeSlug(text) { const t = String(text); return `${readable(t)}-${hash8(t)}`; }
 
 /**
- * 網址 → 頁名（base 與輸出檔名共用）。正規化：只取路徑＋查詢字串（不看網域與 # 之後），路徑結尾 / 補 index。
- * 例：http://h/ 與 http://h/index 同名；/products/list.html 與 /products_list.html 可讀部分相同，但 8 碼不同。
+ * 網址 → 頁名（base 與輸出檔名共用）。正規化：只取路徑＋查詢字串（不看網域與 # 之後），路徑結尾 / 補 index，
+ * 結尾的 /index.html 視同 /（靜態伺服器兩個網址開的是同一個檔；base 用一種、runner 用另一種就會「缺 base」）。
+ * 例：http://h/、http://h/index、http://h/index.html 同名；/products/list.html 與 /products_list.html 可讀部分相同，但 8 碼不同。
  * 只收完整的 http(s):// 網址：Windows Git Bash 會把開頭是 / 的參數改寫成 C:/Program Files/Git/…，只給路徑會算出錯的名字。
  * 不合法時丟 Error（訊息給人看）。
  */
@@ -118,7 +119,7 @@ export function pageName(url) {
   if (/^[A-Za-z]:[\\/]/.test(t)) throw new Error(`「${t}」看起來是 Windows 路徑（Git Bash 會把 / 開頭的參數改寫成這樣）：請給完整網址，例 http://localhost:5173/products/list.html`);
   if (!/^https?:\/\//i.test(t)) throw new Error(`「${t}」不是完整網址：請給 http(s):// 開頭的網址，例 http://localhost:5173/products/list.html`);
   let u; try { u = new URL(t); } catch { throw new Error(`「${t}」不是合法網址`); }
-  let path = u.pathname; if (path.endsWith('/')) path += 'index';
+  let path = u.pathname.replace(/\/index\.html$/i, '/'); if (path.endsWith('/')) path += 'index';
   const key = path + u.search;
   return `${readable(key)}-${hash8(key)}`;
 }

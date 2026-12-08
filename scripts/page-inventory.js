@@ -3,7 +3,8 @@
  *
  * 用法（frontend-e2e-runner 或主 agent）：Read 本檔全文，整段當 browser_evaluate 的 function 參數；
  * 回傳的 JSON 存成檔，改版前後各一份，用 `node scripts/page-inventory-diff.mjs <before.json> <after.json>` 比對。
- * 會先捲到底觸發延遲載入的內容，結束時回到頂端。
+ * 會先捲到底觸發延遲載入的內容，結束時回到頂端。捲動期間 html / body 的 scroll-behavior 暫時強制成 auto
+ * （頁面設了 smooth 時 scrollTo 會變成動畫，捲不到底、結束時也停在半路），捲完還原。
  *
  * 記錄的東西（只記「能用來辨認功能」的屬性，不記樣式）：
  *   links    每個 a[href] / area[href]：href（同源時去掉網域）＋可見名稱
@@ -23,10 +24,19 @@ async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const docEl = document.documentElement;
   const step = Math.max(200, Math.floor(innerHeight * 0.8));
-  for (let y = 0, i = 0; y < docEl.scrollHeight && i < 80; y += step, i++) { scrollTo(0, y); await sleep(60); }
-  scrollTo(0, docEl.scrollHeight); await sleep(200);
-  await document.fonts.ready;
-  scrollTo(0, 0);
+  /** 暫時把 el 的 scroll-behavior 強制成 auto，回傳還原函式（原本沒有 style 屬性的不留下空的 style=""）。 */
+  const instant = (el) => {
+    const st = el.style, had = el.hasAttribute('style'), v = st.getPropertyValue('scroll-behavior'), p = st.getPropertyPriority('scroll-behavior');
+    st.setProperty('scroll-behavior', 'auto', 'important');
+    return () => { if (v) st.setProperty('scroll-behavior', v, p); else st.removeProperty('scroll-behavior'); if (!had && !el.getAttribute('style')) el.removeAttribute('style'); };
+  };
+  const undo = [instant(docEl), instant(document.body)];
+  try {
+    for (let y = 0, i = 0; y < docEl.scrollHeight && i < 80; y += step, i++) { scrollTo(0, y); await sleep(60); }
+    scrollTo(0, docEl.scrollHeight); await sleep(200);
+    await document.fonts.ready;
+    scrollTo(0, 0);
+  } finally { undo.reverse().forEach((u) => u()); }
 
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const cs = (el) => getComputedStyle(el);

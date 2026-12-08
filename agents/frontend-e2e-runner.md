@@ -127,7 +127,7 @@ steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可�
 2. `Read` `audit_script` 全文，**原封不動**當 `browser_evaluate` 的 `function` 參數（整檔就是一個沒有參數的 async 函式）。不准刪行、改門檻、改判斷——那是 frontend-test §證據分級 說的「改檢查器」
 3. 同一頁換視口：`browser_resize` 後 `browser_evaluate` `() => window.__pageAudit()`，不必重貼全文；換頁（navigate）後要重貼
 4. 回傳的 JSON 用 `Write` 存成 `output_dir/audit-<scenario 安全名>-<WxH>.json`（安全名見 §功能清單 第 1 步）
-5. 腳本跑完時頁面已捲到底再回頂端、等過 `document.fonts.ready` 與圖片——要拍全頁截圖就在這之後拍（`fullPage: true`），不必另外等固定秒數
+5. 腳本跑完時頁面已捲到底再回頂端、等過 `document.fonts.ready` 與圖片——要拍全頁截圖就在這之後拍（`fullPage: true`），不必另外等固定秒數。量測期間 html / body 的 `scroll-behavior` 暫時強制成 `auto`（頁面設了 smooth 時才不會捲到一半就量），內部捲動容器（app shell 的內容區、橫捲表格）捲過去量完也捲回原位，跑完都還原
 6. 有 `audit_baseline_dir` 且 `<audit_baseline_dir>/<頁名>-<WxH>.json` 存在（頁名取該列的 `page`）→ `Bash` 跑 `node <baseline_script> <基準.json> <第 4 步存的.json>`，輸出存 `output_dir/audit-baseline-<scenario 安全名>-<頁名>-<WxH>.txt`。比對要求基準與這次回傳的 viewport 寬高完全相同（不設容差），所以量之前一定先 `browser_resize` 到該列的 WxH（§跑單一 scenario 第 1 步）。基準檔不存在或該列沒有 `page` → 寫「無基準」，所有 FAIL 照擋。**你不寫、不改、不刪基準檔**：建立與更新由 frontend-test 處理，更新只能由人明確要求
 
 **判定**：
@@ -141,11 +141,11 @@ steps 出現 `audit` 時跑：在**目前頁面、目前視口**量版面與可�
 |---|---|---|---|
 | `overflow-x` | 頁面橫向捲動；列出伸出視窗、沒被祖先裁住的最外層元素 | 頁面捲得動 | 伸出去但被 html / body 的 overflow 藏起來 |
 | `text-clipped` | 文字被 overflow 裁掉一部分（整段在框外的輪播 / 收合不算；ellipsis、line-clamp 不算） | — | 有 |
-| `text-overlap` | 文字被別的、有畫東西的元素蓋住（固定 / 黏性元素、`aria-hidden` 裝飾不算） | — | 有 |
-| `contrast-text` | 字與實際疊在底下的底色（半透明先疊色、卡片上的字對卡片）；正文 4.5、大字 3 | 實色底未達 | 不透明漸層底未達；圖片 / 半透明漸層底列 skipped |
+| `text-overlap` | 文字被別的、有畫東西的元素蓋住（固定 / 黏性元素、`aria-hidden` 裝飾不算；命中的是透明、不畫東西的 `::before` / `::after`，例如整列可點的 `inset: 0` 點擊層，也不算） | — | 有 |
+| `contrast-text` | 字與實際疊在底下的底色（半透明先疊色、卡片上的字對卡片）；正文 4.5、大字 3；停用元件（`disabled`、`aria-disabled="true"`）上的字不量（WCAG 1.4.3 例外）；內部捲動容器裡被捲走的字會把容器捲過去量 | 實色底未達 | 不透明漸層底未達；圖片 / 半透明漸層底列 skipped |
 | `contrast-nontext` | 輸入欄位邊界（本身或緊包的外框）對外面 | — | < 3:1 |
-| `target-size` | 點擊目標尺寸；句中行內連結、有 label 的原生勾選框、只為鍵盤捲動加 tabindex 的捲動區（無互動 role、無 onclick）例外 | < 24px 且 24px 圈內有別的目標 | 觸控條件（pointer: coarse 或視口 ≤ 820px）下 < 44px |
-| `focus-visible` | 逐一 `focus()` 比對樣式；焦點框對比 | 沒有可見差異 | 焦點框對比 < 3:1 |
+| `target-size` | 點擊目標尺寸，以實際點得到的範圍為準（偽元素擴大的點擊區用 `elementFromPoint` 在門檻方框上取樣）；句中行內連結、有 label 的原生勾選框、只為鍵盤捲動加 tabindex 的捲動區（無互動 role、無 onclick）例外 | < 24px 且 24px 圈內有別的目標 | 觸控條件（pointer: coarse 或視口 ≤ 820px）下 < 44px |
+| `focus-visible` | 逐一 `focus()` 比對自己與往上 3 層祖先的樣式（焦點框畫在整列 / 整張卡片也算）；焦點框對比在焦點狀態量、取樣點依 `outline-offset` 落在框外緣 | 沒有可見差異 | 焦點框對比 < 3:1 |
 | `focus-unreachable` | 帶 `onclick` 或互動 role、卻不能 Tab 到 | 有 | — |
 | `font-size` | 可見文字字級 | — | < 12px |
 | `font-loaded` | 第一順位字型：有 `@font-face` 卻沒載入（`document.fonts.check`）、或沒宣告也沒裝 | — | 有 |
