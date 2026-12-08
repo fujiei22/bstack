@@ -1,5 +1,5 @@
 {
-  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）；broken_skipped 是必須照實列進 skipped 的 id（量不到不能當及格）；extra_pages 是另外的小頁，must_ids 必須命中；clean_skipped_forbid 是 clean.html 的 skipped 理由裡不該出現的字（理由要寫對、該量的不能列為沒量）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。 list_caps 是明細固定只列前幾筆的檢查（selftest 驗明細筆數＝cap、總數不被截；契約驗與 page-audit.js 的 LIST_CAP 一致）。baseline_cases 是 page-audit-baseline.mjs 的手寫案例（新 FAIL 擋、既有不擋、修好回報、數值變動 key 不變、沒跑 / 豁免不算修好、截斷與視口不同拒比、選擇器變了的已知限制），契約 P25g 直接跑 compareBaseline 並從 CLI 核對 exit code。",
+  "_說明": "page-audit / page-inventory 的 fixture 期望值。broken.html 每個檢查 id 都要至少命中一筆、clean.html 零 FAIL 零 WARN（1280x720 與 390x844 皆然）——這兩條要開瀏覽器跑 scripts/page-audit-selftest.mjs 才驗得到，契約 P25 只核對清單一致。broken_targets 是指定缺陷必須被抓到（id ＋ target 或 measured 含的字串）；broken_skipped 是必須照實列進 skipped 的 id（量不到不能當及格）；extra_pages 是另外的小頁，must_ids 必須命中；clean_skipped_forbid 是 clean.html 的 skipped 理由裡不該出現的字（理由要寫對、該量的不能列為沒量）。inventory 兩份 JSON 由瀏覽器實際擷取、inventory_cases 是手寫的小案例，契約 P25 直接跑 diffInventory 比對。 list_caps 是明細固定只列前幾筆的檢查（selftest 驗明細筆數＝cap、總數不被截；契約驗與 page-audit.js 的 LIST_CAP 一致）。baseline_cases 是 page-audit-baseline.mjs 的手寫案例（新 FAIL 擋、既有不擋、修好回報、數值變動 key 不變、沒跑 / 豁免不算修好、截斷與視口不同拒比、選擇器變了的已知限制），契約 P25g 直接跑 compareBaseline 並從 CLI 核對 exit code。 regress_pages 是試跑踩到的漏量 / 誤報各縮成一頁（平滑捲動、後台卡片、內部捲動容器）：must 必須抓到（原本正確的行為要維持）、forbid 不能再報（誤報）、skipped_forbid 是 skipped 理由不該出現的字、after 是跑完要成立的頁面狀態（捲回原位、style 還原），viewports 有給就只在那些視口檢查；inventory 是同一頁跑 page-inventory.js 要看到的連結與跑完的狀態。baseline_pairs 是改版前後兩頁：前一頁的量測當基準比後一頁，新 FAIL 必須是 0（插一條同 tag 的公告列不能讓舊問題變新的）。selftest 另驗每一頁每筆結果的 target 在頁面上恰好對到一個元素（id-duplicate 除外）。",
   "broken": [
     "overflow-x",
     "text-clipped",
@@ -1352,7 +1352,7 @@
       "exit": 0
     },
     {
-      "name": "已知限制：選擇器變了，舊問題算成新 FAIL＋修好一筆（照擋，人決定要不要更新基準）",
+      "name": "已知限制：選擇器變了（沒有 class 可分的同層兄弟 section 前面多一個，nth-of-type 變了），舊問題算成新 FAIL＋修好一筆（照擋，人決定要不要更新基準）",
       "baseline": {
         "version": 1,
         "viewport": {
@@ -1943,6 +1943,218 @@
       },
       "error": "checks",
       "exit": 2
+    }
+  ],
+  "regress_pages": [
+    {
+      "page": "smooth-scroll.html",
+      "why": "html { scroll-behavior: smooth } 時 scrollTo 變成動畫，量的時候還沒捲到：試跑一頁 23–55 段文字沒量到、真問題被藏起來",
+      "must": [
+        {
+          "id": "contrast-text",
+          "contains": "#low-1",
+          "level": "FAIL",
+          "why": "第一段淺灰字（平滑捲動時漏量）"
+        },
+        {
+          "id": "contrast-text",
+          "contains": "#low-2",
+          "level": "FAIL",
+          "why": "第二段淺灰字（平滑捲動時漏量）"
+        },
+        {
+          "id": "contrast-text",
+          "contains": "#low-3",
+          "level": "FAIL",
+          "why": "第三段淺灰字"
+        },
+        {
+          "id": "contrast-text",
+          "contains": "#low-4",
+          "level": "FAIL",
+          "why": "第四段淺灰字"
+        },
+        {
+          "id": "focus-visible",
+          "contains": "a.skip",
+          "level": "WARN",
+          "why": "跳過連結只在焦點時移進畫面，焦點框與底色同色 1.00:1；要在焦點狀態量位置"
+        }
+      ],
+      "forbid": [],
+      "skipped_forbid": [],
+      "after": [
+        {
+          "expr": "scrollY === 0",
+          "why": "跑完要真的停在頂端，接著拍的全頁截圖才不會拍到捲到一半"
+        },
+        {
+          "expr": "!document.documentElement.hasAttribute('style') && !document.body.hasAttribute('style')",
+          "why": "暫時強制的 scroll-behavior 要還原，不留下 style 屬性"
+        }
+      ],
+      "inventory": {
+        "must_link_names": [
+          "回到頂端（延遲載入）"
+        ],
+        "after": [
+          {
+            "expr": "scrollY === 0",
+            "why": "page-inventory 跑完也要停在頂端"
+          },
+          {
+            "expr": "!document.documentElement.hasAttribute('style') && !document.body.hasAttribute('style')",
+            "why": "page-inventory 的 scroll-behavior 也要還原"
+          }
+        ]
+      }
+    },
+    {
+      "page": "app-cards.html",
+      "why": "後台卡片列表：整列可點的透明 ::after、焦點框畫在外層卡片、停用按鈕、負 outline-offset——試跑 390 寬一次誤報 FAIL 20 / WARN 140",
+      "must": [
+        {
+          "id": "contrast-text",
+          "contains": "#pg-next",
+          "level": "FAIL",
+          "why": "可用的按鈕字一樣淺，照報"
+        },
+        {
+          "id": "focus-visible",
+          "contains": "#no-ring-btn",
+          "level": "FAIL",
+          "why": "外層也沒畫焦點框的那張卡片，照報沒有焦點樣式"
+        },
+        {
+          "id": "text-overlap",
+          "contains": "#stamped-text",
+          "level": "WARN",
+          "why": "有底色的 ::after 真的蓋到字，照報"
+        },
+        {
+          "id": "target-size",
+          "contains": "#small-btn",
+          "level": "WARN",
+          "viewports": [
+            "390x844"
+          ],
+          "why": "沒有偽元素擴大的小按鈕，觸控寬度照報"
+        },
+        {
+          "id": "focus-visible",
+          "contains": "button.ghost-ring",
+          "level": "WARN",
+          "why": "正 offset 的淺色焦點框在白底，照報對比不足"
+        },
+        {
+          "id": "focus-visible",
+          "contains": "button.inset-low",
+          "level": "WARN",
+          "why": "負 offset 的淺色焦點框在淺灰按鈕裡，照報對比不足"
+        }
+      ],
+      "forbid": [
+        {
+          "id": "text-overlap",
+          "contains": "meta",
+          "why": "透明的 ::after 點擊層不畫東西，卡片裡的字不算被蓋住"
+        },
+        {
+          "id": "target-size",
+          "contains": "row-btn",
+          "why": "::after { inset: 0 } 把點擊區撐滿整張卡片，以實際點得到的範圍算"
+        },
+        {
+          "id": "target-size",
+          "contains": "#no-ring-btn",
+          "why": "同上，點擊區撐滿卡片"
+        },
+        {
+          "id": "focus-visible",
+          "contains": "row-btn",
+          "why": "焦點框畫在外層卡片（:has(:focus-visible)），不算沒有焦點樣式"
+        },
+        {
+          "id": "focus-visible",
+          "contains": "#small-btn",
+          "why": "同上，外層卡片有焦點框"
+        },
+        {
+          "id": "contrast-text",
+          "contains": "#pg-prev",
+          "why": "disabled 按鈕：WCAG 1.4.3 對停用元件不要求對比"
+        },
+        {
+          "id": "contrast-text",
+          "contains": "#pg-aria",
+          "why": "aria-disabled=\"true\" 按鈕：同上"
+        },
+        {
+          "id": "focus-visible",
+          "contains": "notice-close",
+          "why": "焦點框 outline-offset 負值畫在按鈕裡、對淺底 5.96:1；取樣不能跑到上方的深色條"
+        }
+      ],
+      "skipped_forbid": [],
+      "after": []
+    },
+    {
+      "page": "app-shell.html",
+      "why": "頁面高度 = 視窗、清單在內容區自己捲、寬表格橫捲：只捲視窗時試跑 1280 寬 63 段文字沒量到",
+      "must": [
+        {
+          "id": "contrast-text",
+          "contains": "#deep-low",
+          "level": "FAIL",
+          "why": "內容區第 36 列的淺灰字，要把內容區捲過去量"
+        },
+        {
+          "id": "contrast-text",
+          "contains": "#far-right",
+          "level": "FAIL",
+          "why": "寬表格最右欄的淺灰字，要把橫捲容器捲過去量"
+        },
+        {
+          "id": "target-size",
+          "contains": "#deep-mini",
+          "level": "WARN",
+          "viewports": [
+            "390x844"
+          ],
+          "why": "內容區裡被捲走的小按鈕不能因為「被容器裁掉」而略過"
+        }
+      ],
+      "forbid": [],
+      "skipped_forbid": [
+        {
+          "id": "contrast-text",
+          "contains": "一直不在視窗內",
+          "why": "內部捲動容器裡的字捲得到，要量到，不能列為沒量"
+        },
+        {
+          "id": "contrast-text",
+          "contains": "被容器裁掉",
+          "why": "橫捲容器捲得到，不是刻意藏起來的輪播"
+        }
+      ],
+      "after": [
+        {
+          "expr": "document.getElementById('content').scrollTop === 0 && document.getElementById('hscroll').scrollLeft === 0",
+          "why": "量完內容區與橫捲容器要捲回原位"
+        },
+        {
+          "expr": "!document.getElementById('content').hasAttribute('style') && !document.getElementById('hscroll').hasAttribute('style')",
+          "why": "容器暫時強制的 scroll-behavior 要還原"
+        }
+      ]
+    }
+  ],
+  "baseline_pairs": [
+    {
+      "before": "shift-before.html",
+      "after": "shift-after.html",
+      "min_existing": 3,
+      "why": "舊站全是 <div>，頁首下插一條 <div class=\"notice\">：有 class 可分的層不帶序號，舊問題仍是既有、不變成新 FAIL；沒 class 的 li 仍帶序號"
     }
   ]
 }

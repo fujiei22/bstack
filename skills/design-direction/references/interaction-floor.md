@@ -8,7 +8,7 @@
 
 ## 1. 點擊區與焦點
 
-- **點擊區最小尺寸看指標與視口**：桌機（滑鼠）**至少 24×24 CSS px**（WCAG 2.5.8；小於 24 的目標，以它中心為圓心畫直徑 24px 的圓，這個圓碰不到別的目標、也碰不到其他小於 24 的目標的同樣圓圈，算符合間距例外，擠在一起才算違反）；**觸控指標（`pointer: coarse`）或窄視口（寬 ≤820px，手機與平板直式）至少 44×44**。新設計與既有畫面小改同一套標準。控制項視覺可以比點擊區小：觸控或窄視口不到 44 時用 padding / 偽元素擴大點擊區（例 `@media (pointer: coarse), (max-width: 820px)`），不必放大視覺。
+- **點擊區最小尺寸看指標與視口**：桌機（滑鼠）**至少 24×24 CSS px**（WCAG 2.5.8；小於 24 的目標，以它中心為圓心畫直徑 24px 的圓，這個圓碰不到別的目標、也碰不到其他小於 24 的目標的同樣圓圈，算符合間距例外，擠在一起才算違反）；**觸控指標（`pointer: coarse`）或窄視口（寬 ≤820px，手機與平板直式）至少 44×44**。新設計與既有畫面小改同一套標準。控制項視覺可以比點擊區小：觸控或窄視口不到 44 時用 padding / 偽元素擴大點擊區，不必放大視覺。媒體查詢用該區既有的窄螢幕斷點（例 `@media (pointer: coarse), (max-width: <該區斷點>)`）；該區沒有斷點就只用 `@media (pointer: coarse)`，或所有寬度都給 44。不要為了這條另立斷點值（design-language 對齊清單第 2 項不准發明斷點），820 是量測標準，不是要寫進 CSS 的值。
 - **鍵盤走得到每個控制項**：可點的東西用 `<button>` / `<a href>`，不用 `<div onClick>`；非用不可就補 `role`、`tabindex="0"`、Enter / Space 處理。
 - **拖曳的功能要有不用拖曳的做法**（WCAG 2.5.7）：拖曳排序、拖曳移動要另有按鈕（上移 / 下移、移到…）或選單；只有鍵盤快捷鍵（例 Alt+↑↓）對鍵盤使用者夠，但滑鼠與觸控使用者看不到、也按不到。
 - **焦點看得見**：`:focus-visible` 樣式對比 ≥3:1；拿掉 `outline` 必須同時給替代。
@@ -71,8 +71,8 @@ input.addEventListener('keydown', (e) => {
 小改收尾時對**這次 diff 的新增行**跑一遍，**不論 design-language 對齊清單第 6 項其餘部分是不是 N/A 都要跑**——只改樣式值也可能新增 `outline: none`、`100vw`、px 行高；命中是「要看一下」，不是自動判錯。下面這行把表中能逐行比對的 pattern 合成一次（表格最後兩欄的判斷要人看）：
 
 ```bash
-# <base> = 本 branch 起點（verify-done §漏網複查 的取法）；只取新增行
-git diff -U0 <base> -- . | grep '^+' | grep -niE 'outline:\s*(none|0)|<div[^>]*(onclick|@click|v-on:click)|tabindex="[1-9]|draggable|dragstart|<img\b|<button\b|maximum-scale=1|user-scalable=no|width:\s*100vw|height:\s*100vh|h-screen|break-all|line-height:\s*[0-9.]+px|:hover|keydown|keyup|paste|disabled=|transition:\s*all|transition-all|overflow:\s*(hidden|clip)'
+# <base> = 本 branch 起點（verify-done §漏網複查 的取法）；只取新增行；排除文件、JSON 與測試檔（spec、量測基準這類說明文字會寫到 outline: none 這類字樣）
+git diff -U0 <base> -- . ':!*.md' ':!*.json' ':!*.test.*' ':!*.spec.*' ':!*__tests__/*' | grep '^+' | grep -niE 'outline:\s*(none|0)|<div[^>]*(onclick|@click|v-on:click)|tabindex="[1-9]|draggable|dragstart|<img\b|<button\b|maximum-scale=1|user-scalable=no|width:\s*100vw|height:\s*100vh|h-screen|break-all|line-height:\s*[0-9.]+px|:hover|keydown|keyup|paste|disabled=|transition:\s*all|transition-all|overflow:\s*(hidden|clip)'
 ```
 
 `100vw`、vh、`transition: all` 三項 `scripts/hardcoded-values.mjs`（design-language §對齊檢查清單 開頭）也會報，而且只看畫面檔、略過註解與 `max-height: 100vh` 這類不會出事的寫法；同一行兩邊都命中算一筆，判讀照本節的校準。這行 grep 照跑——其餘 pattern 只有它在看。

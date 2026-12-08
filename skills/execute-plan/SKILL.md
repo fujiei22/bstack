@@ -39,7 +39,7 @@ description: |
 
 **照稿施工**：`spec.md` 有 `direction_decided`，或 user 給了設計稿（Figma / 圖片 / HTML）→ 這個 task 照 `design-direction` §照設計稿施工 做：設計值對到既有 token、偏差超過 2px 或色階不同就停下來問、只做稿上畫的狀態、每個寬度一張「設計值 / 實作值 / 狀態」比對表寫進施工紀錄、同視口並排截圖比骨架。
 
-**例外**：施工中發現要動的前端檔不在 `codebase_impact.files` 裡（Phase 0 沒看到它）。新冒出的檔算不算畫面檔，在專案根目錄跑同一支判定腳本 `node <plugin 根>/scripts/screen-file-detect.mjs <檔>...`（plugin 根 = 本 skill 的 Base directory 往上兩層；怎麼讀輸出見 `design-language` §畫面檔判斷，規則只住在腳本裡、本處不重列）。腳本會先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`，plugin 快取、專案 `.claude/skills/`（Claude Code）與 `.agents/skills/`（Codex）、repo `skills/` 都算）；**不得自己用裸 `skills/` 比對**——專案可能有叫 `skills/` 的產品目錄，裸比對會把真實介面靜默排除。要刪掉的檔不用判（腳本把不存在的檔當新檔、看同目錄同類型，刪除的檔會被誤判）。動作五步：
+**例外**：施工中發現要動的前端檔不在 `codebase_impact.files` 裡（Phase 0 沒看到它）。新冒出的檔算不算畫面檔，在專案根目錄跑同一支判定腳本 `node <plugin 根>/scripts/screen-file-detect.mjs <檔>...`，連同本 task 要改的其他檔一起傳（同批互相引用會影響結果）（plugin 根 = 本 skill 的 Base directory 往上兩層；怎麼讀輸出見 `design-language` §畫面檔判斷，規則只住在腳本裡、本處不重列）。腳本會先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`，plugin 快取、專案 `.claude/skills/`（Claude Code）與 `.agents/skills/`（Codex）、repo `skills/` 都算）；**不得自己用裸 `skills/` 比對**——專案可能有叫 `skills/` 的產品目錄，裸比對會把真實介面靜默排除。要刪掉的檔不用判（腳本把不存在的檔當新檔、看同目錄同類型，刪除的檔會被誤判）。動作五步：
 
 1. **暫停當前 task**，`TaskUpdate` 維持 `in_progress`，**不 commit 半成品**。
 2. **補判**：載入 `design-language`，把新冒出的檔交給它，取回 `design.*` 六欄。

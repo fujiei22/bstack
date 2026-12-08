@@ -98,7 +98,7 @@ frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state
 **觸發條件**：
 
 1. 取本 branch 的改動清單。`<base>` = `state.commits` 第一個 commit 的 parent；**`state.commits` 不存在**（verify-done 被單獨呼叫、或上游是 tdd-cycle）→ fallback `$(git merge-base origin/main HEAD)`；兩者都取不到 → **不觸發**，在結果標 `design_rejudge` 未執行與原因。清單用 `git diff --name-only --diff-filter=d <base> HEAD` 取——小寫 `d` 排除刪除的檔：判定腳本把不存在的檔當新檔、看同目錄同類型，刪掉的畫面檔會被判成 `SCREEN`；腳本本身不能把「不存在」當刪除，因為 brainstorm 判的正是還沒建立的計畫檔。
-2. **畫面檔與排除判準一律依 `design-language`**（§畫面檔判斷 三層，用同一支 `scripts/screen-file-detect.mjs` 判 ＋ §使用契約 第 1 步的 skill 定義目錄排除 ＋ §首次偵測 的 `node_modules` / `dist` / `build` / `vendor` / gitignore 命中 / `design-demos` 排除）。**不在本檔重列清單，也不得用裸 `skills/` 比對。**
+2. **畫面檔與排除判準一律依 `design-language`**（§畫面檔判斷 三層，用同一支 `scripts/screen-file-detect.mjs` 判 ＋ §使用契約 第 1 步的 skill 定義目錄排除 ＋ vendor 與建置產物排除，腳本已照 §首次偵測 第 2 步那張表做掉）。整份改動清單**一次傳給腳本**（同批互相引用會影響結果）。**不在本檔重列清單，也不得用裸 `skills/` 比對。**
 3. **已被 `design_rejudge` 處理過的檔不重複觸發**——`execute-plan` 中途轉進處理過的，不必在這裡再來一次。
 4. 剩下的清單非空，且 `state.design.involved` 為 `false`、或該檔不在 `state.design.scope` 對應的範圍內（`scope` 對不上）→ 觸發。
 

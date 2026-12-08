@@ -534,6 +534,9 @@ const callerBad = Object.entries(callers).filter(([, t]) => !t.includes(SCRIPT))
 const copies = [SFD.CLASS_TAG.source, SFD.CODE.join(' '), SFD.NAMED.join(' '), SFD.TPL_INNER.join(' ')];
 const copyBad = Object.entries({ 'brainstorm 0b′': bs0b, 'design-language §畫面檔判斷': dlSec })
   .filter(([, t]) => copies.some((c) => t.includes(c))).map(([k]) => k);
+// §首次偵測 第 2 步的 vendor / 產物目錄表 = 腳本 VENDOR_DIRS（首次偵測找 token 檔與判定腳本用同一張；只取反引號裡以 / 結尾的目錄名）
+const vendorLine = (dlMd.match(/^2\. \*\*排除 vendor 與產物\*\*.*$/m) || [''])[0];
+const vendorDoc = [...vendorLine.matchAll(/`([^`]+)\/`/g)].map((m) => m[1]).sort().join(' ');
 const sft = SFD.selftest();
 const p11 = {
   layer1: L1 !== '' && exts(rulesDL) === L1 && othersBad.length === 0,
@@ -541,16 +544,17 @@ const p11 = {
   callers: callerBad.length === 0 && exists(`scripts/${SCRIPT}`),
   noCopy: copyBad.length === 0,
   lists: sortJoin(SFD.CODE) === rrCode && sortJoin(SFD.DOC) === rrDoc,
+  vendor: vendorDoc !== '' && vendorDoc === sortJoin(SFD.VENDOR_DIRS),
   mapHead: dlSec.includes(SFD.MAP_HEAD) && new RegExp('^' + SFD.MAP_HEAD + '\\s*$', 'm').test(dlFmt) && dlStale.includes(SFD.MAP_HEAD),
   selftest: sft.ok,
   bsAnchors: /^## §Phase 0c/m.test(bsMd) && /^## §Phase 0d/m.test(bsMd),
 };
 check('P11 畫面檔判定腳本 scripts/screen-file-detect.mjs：fixture 全過（類型定義 / 分類 / pattern 正反樣本 / 門檻邊界 / 三層與排除 / 新檔看同類 / 失效檢查第 1、2、4、5 條）；' +
     '第 1 層 LAYER1 與 rules.md、觸發用 frontend-test / verify-done / dev-workflow / DesignQ 逐值相等、觸發用指回 §畫面檔判斷；DOC / CODE = request-review 各列 − 第 1 層；' +
-    'brainstorm 0b′ / design-language / rules.md / verify-done / execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；地圖段標題 = 腳本 MAP_HEAD（判斷節 / 地圖格式 / 失效檢查）；brainstorm §Phase 0c / 0d 錨點存在',
+    'brainstorm 0b′ / design-language / rules.md / verify-done / execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；地圖段標題 = 腳本 MAP_HEAD（判斷節 / 地圖格式 / 失效檢查）；§首次偵測 第 2 步 vendor / 產物目錄 = 腳本 VENDOR_DIRS；brainstorm §Phase 0c / 0d 錨點存在',
   Object.values(p11).every(Boolean),
   `${Object.entries(p11).filter(([, v]) => !v).map(([k]) => k).join(', ')} 不過；腳本 LAYER1=[${L1}] rules.md=[${exts(rulesDL)}] 觸發用不符=[${othersBad.join(' ')}] 沒指回 §畫面檔判斷=[${anchorBad.join(' ')}] ` +
-    `沒指名腳本=[${callerBad.join(' ')}] 重抄規則=[${copyBad.join(' ')}] 程式碼=[${sortJoin(SFD.CODE)}] request-review 推得=[${rrCode}] 文件=[${sortJoin(SFD.DOC)}] request-review 推得=[${rrDoc}] ` +
+    `沒指名腳本=[${callerBad.join(' ')}] 重抄規則=[${copyBad.join(' ')}] 程式碼=[${sortJoin(SFD.CODE)}] request-review 推得=[${rrCode}] 文件=[${sortJoin(SFD.DOC)}] request-review 推得=[${rrDoc}] VENDOR_DIRS=[${sortJoin(SFD.VENDOR_DIRS)}] §首次偵測第 2 步=[${vendorDoc}] ` +
     `fixture 失敗=[${sft.lines.filter((l) => l.startsWith('FAIL')).join(' | ')}]` +
     `（改法：規則改 scripts/screen-file-detect.mjs 並補 tests/fixtures/screen-file-detect/cases.json；第 1 層改了要同步 rules.md 與四處觸發用引用；後果：brainstorm 與 design-language 判法不同、畫面改動漏掉設計對齊，或一般程式碼被誤判成畫面檔）`);
 
@@ -1059,7 +1063,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   const tableIds = [...runnerSec.matchAll(/^\| `([a-z0-9-]+)` \|/gm)].map((m) => m[1]);
   const notInTable = ids.filter((x) => !tableIds.includes(x)), notInScript = tableIds.filter((x) => !ids.includes(x));
   if (notInTable.length || notInScript.length) bad.push(`runner §頁面量測 表格與 CHECK_IDS 不一致：表缺 [${notInTable.join(', ')}] 表多 [${notInScript.join(', ')}]`);
-  const fxFiles = ['broken.html', 'clean.html', 'inventory-before.html', 'inventory-after.html', 'inventory-before.json', 'inventory-after.json', 'expected.json'];
+  const fxFiles = ['broken.html', 'clean.html', 'inventory-before.html', 'inventory-after.html', 'inventory-before.json', 'inventory-after.json', 'expected.json', 'smooth-scroll.html', 'app-cards.html', 'app-shell.html', 'shift-before.html', 'shift-after.html'];
   const fxMissing = fxFiles.filter((f) => !exists(FX + f));
   if (fxMissing.length) bad.push(`缺 fixture：${fxMissing.join(', ')}`);
   let expected = null;
@@ -1069,6 +1073,15 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
     if (b !== c) bad.push(`expected.json broken 清單與 CHECK_IDS 不同（broken.html 要每項都埋一個缺陷）：${b} ≠ ${c}`);
     if (!Array.isArray(expected.clean) || expected.clean.length) bad.push('expected.json clean 應為空陣列（clean.html 零 FAIL 零 WARN）');
     for (const t of expected.broken_targets || []) if (!ids.includes(t.id) || !t.contains) bad.push(`expected.json broken_targets 有不合法項：${JSON.stringify(t)}`);
+    // 回歸小頁：試跑踩到的漏量 / 誤報（平滑捲動、後台卡片、內部捲動容器）每頁都要有「照抓」的反面案例，id 要是真的檢查項
+    const rp = expected.regress_pages || [];
+    if (rp.length < 3) bad.push(`expected.json regress_pages 只有 ${rp.length} 頁（平滑捲動、後台卡片、內部捲動容器）`);
+    for (const x of rp) {
+      if (!exists(FX + x.page)) bad.push(`expected.json regress_pages 的 ${x.page} 不存在`);
+      if (!(x.must || []).length) bad.push(`expected.json regress_pages ${x.page} 沒有 must（原本正確的行為要維持）`);
+      for (const t of [...(x.must || []), ...(x.forbid || []), ...(x.skipped_forbid || [])]) if (!ids.includes(t.id) || !t.contains || !t.why) bad.push(`expected.json regress_pages ${x.page} 有不合法項：${JSON.stringify(t)}`);
+    }
+    for (const x of expected.baseline_pairs || []) if (!exists(FX + x.before) || !exists(FX + x.after)) bad.push(`expected.json baseline_pairs 的 ${x.before} / ${x.after} 不存在`);
   }
 
   for (const [name, src] of [['page-audit.js', pa], ['page-inventory.js', pi]]) {
@@ -1082,7 +1095,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
     try {
       const { diffInventory, pageName, safeSlug } = await import('./page-inventory-diff.mjs');
       // 頁名 / 安全名：只含 a-z0-9 與 -；路徑分隔、查詢字串不同不撞名；結尾 / 等於 /index
-      const names = ['/', '/index', '/products/list.html', '/products_list.html', '/search?cat=a', '/search?cat=b'].map((u) => pageName(`http://localhost:5173${u}`));
+      const names = ['/', '/index', '/products/list.html', '/products_list.html', '/search?cat=a', '/search?cat=b', '/index.html', '/docs/', '/docs/index.html', '/myindex.html', '/?x=1', '/index.html?x=1'].map((u) => pageName(`http://localhost:5173${u}`));
       // CLI 只收完整網址：Git Bash 改寫過的 Windows 路徑、只給路徑、不合法網址都要 exit 2（用法錯），不能算出錯的名字或變成代表「少了東西」的 1
       const { spawnSync: run25 } = await import('node:child_process');
       for (const [arg, want] of [['http://localhost:5173/products/list.html', 0], ['C:/Program Files/Git/products/list.html', 2], ['/products/list.html', 2], ['http://[bad', 2]]) {
@@ -1090,7 +1103,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
         if (rr.status !== want) bad.push(`page-inventory-diff.mjs --page-name ${arg} 應 exit ${want}，得到 ${rr.status}（${(rr.stdout + rr.stderr).trim().slice(0, 80)}）`);
       }
       if (!names.every((n) => /^[a-z0-9-]+$/.test(n)) || !/^[a-z0-9-]+$/.test(safeSlug('登入 / 錯誤 100%'))) bad.push(`頁名 / 安全名含 a-z0-9- 以外的字元：${names.join(' ')}`);
-      if (names[0] !== names[1] || names[2] === names[3] || names[4] === names[5]) bad.push(`pageName 正規化不對：/ 要等於 /index、/products/list.html ≠ /products_list.html、?cat=a ≠ ?cat=b（得到 ${names.join(' ')}）`);
+      if (names[0] !== names[1] || names[2] === names[3] || names[4] === names[5] || names[6] !== names[0] || names[7] !== names[8] || names[7] === names[0] || names[9] === names[0] || names[10] !== names[11] || names[10] === names[0]) bad.push(`pageName 正規化不對：/、/index、/index.html 要同名；/docs/ 要等於 /docs/index.html 但不等於 /；/myindex.html ≠ /；/?x=1 要等於 /index.html?x=1、不等於 /；/products/list.html ≠ /products_list.html、?cat=a ≠ ?cat=b（得到 ${names.join(' ')}）`);
       const r = diffInventory(JSON.parse(rd(FX + 'inventory-before.json')), JSON.parse(rd(FX + 'inventory-after.json')));
       for (const lvl of ['fail', 'warn', 'info']) {
         const got = r[lvl].map((x) => `${x.kind} ${x.key}`).sort().join(' / '), want = [...expected.inventory[lvl]].sort().join(' / ');

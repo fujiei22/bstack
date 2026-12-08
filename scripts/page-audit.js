@@ -9,7 +9,16 @@
  * results 每筆 { id, level: FAIL|WARN, target, measured, threshold, fix_hint }；每項最多 maxPerCheck 筆，
  * img-size 固定只列前 5 筆（LIST_CAP），總數一律看 summary.by_check。
  * 跑完頁面停在頂端、已捲到底過一次、字型與圖片已等完——要拍全頁截圖就在這之後拍。
- * 改本檔後跑 `node scripts/page-audit-selftest.mjs`（要本機有 Playwright）：fixture 兩頁 × 兩視口原文注入核對 expected.json。
+ * 量測期間 html / body 的 scroll-behavior 暫時強制成 auto（頁面設了 smooth 時 scrollTo 會變成動畫、量的時候還沒捲到），跑完還原；
+ * 內部捲動容器（app shell 的內容區、橫捲表格）捲過去量完也捲回原位。
+ * 改本檔後跑 `node scripts/page-audit-selftest.mjs`（要本機有 Playwright）：fixture 各頁 × 兩視口原文注入核對 expected.json。
+ * 已知限制（看到了，不在腳本裡硬修）：
+ *   - 點擊區取樣點被固定 / 黏性元素蓋住、或門檻方框超出視窗（元件貼著視窗左右緣）時算沒打到，偽元素擴大的點擊區會照報。
+ *   - 焦點框對比只在左上角外緣取一點；圓形按鈕配負的 outline-offset 時，這一點可能落在圓外、量到的是外面的底色。
+ *   - 停用元件只在 contrast-text 不量；停用欄位的邊界（contrast-nontext）照量。
+ *   - 內部捲動容器只捲 overflow auto / scroll 的；overflow hidden 的（輪播、收合區）裡被藏起來的字照樣列進 skipped「被容器裁掉」。
+ *     重要欄位要橫捲才看得到（表格在平板寬度被擠出去）不算缺陷、不報，要看截圖判斷。
+ *   - 沒有 class 可分的同層兄弟（清單的 li、沒 class 的 section）選擇器照帶 nth-of-type，前面多一個時基準比對會算成新 FAIL（見 page-audit-baseline.mjs）。
  *
  * 參考來源（自己寫，沒有複製任何程式碼；授權見 THIRD_PARTY_NOTICES.md）：
  *   tt-a1i/archify @3dccf81（browser-check：橫向溢出、焦點巡覽、錨點、字級）、
@@ -19,7 +28,8 @@
  *   Leonxlnx/taste-skill @952435f（點擊目標門檻與間距）。
  */
 async () => {
-  const VERSION = 1;
+  // 第 2 版：選擇器只在同層有同 tag.class 的兄弟時才帶 nth-of-type；內部捲動容器、停用元件、偽元素點擊區、外層焦點框的判法改了
+  const VERSION = 2;
   // 檢查項 id 是對外介面：frontend-test / frontend-e2e-runner 文件、fixture 的 expected 清單都用這組字面（契約 P25 守）
   const CHECK_IDS = ['overflow-x', 'text-clipped', 'text-overlap', 'contrast-text', 'contrast-nontext', 'target-size',
     'focus-visible', 'focus-unreachable', 'font-size', 'font-loaded', 'hidden-content', 'motion-reduce',
@@ -27,6 +37,18 @@ async () => {
     'anchor-broken', 'id-duplicate'];
   // 明細固定只列前幾筆的檢查（不論 maxPerCheck 設多大）：量大、全是同一類事實，全列會淹掉其他發現；總數仍在 summary.by_check
   const LIST_CAP = { 'img-size': 5 };
+
+  /** 量測期間改過的樣式，跑完依相反順序還原。 */
+  const undo = [];
+  /**
+   * 暫時把 el 的 scroll-behavior 強制成 auto（!important 蓋過樣式表）：頁面設了 smooth 時，scrollTo / scrollTop 會變成動畫，
+   * 下一個畫格量的時候頁面還沒捲到（實測一頁 23–55 段文字沒量到、跑完也停在半路）。還原函式收進 undo。
+   */
+  const instant = (el) => {
+    const st = el.style, had = el.hasAttribute('style'), v = st.getPropertyValue('scroll-behavior'), p = st.getPropertyPriority('scroll-behavior');
+    st.setProperty('scroll-behavior', 'auto', 'important');
+    undo.push(() => { if (v) st.setProperty('scroll-behavior', v, p); else st.removeProperty('scroll-behavior'); if (!had && !el.getAttribute('style')) el.removeAttribute('style'); });
+  };
 
   /** 主流程；掛到 window 讓換視口後可以直接再呼叫。 */
   const audit = async (userCfg) => {
@@ -53,7 +75,11 @@ async () => {
     const add = (id, level, el, measured, threshold, fix_hint) =>
       raw.push({ id, level, el, target: typeof el === 'string' ? el : sel(el), measured, threshold, fix_hint });
 
-    /** 產生可讀的 CSS selector：唯一 id 優先，否則往上加 tag.class:nth-of-type，直到整頁唯一（最多 10 層）。 */
+    /**
+     * 產生可讀的 CSS selector：唯一 id 優先，否則往上加 tag.class，直到整頁唯一（最多 10 層）。
+     * nth-of-type 只在同層有別的兄弟也對得到同一個 tag.class 時才加：舊站全是 <div>，頁首下插一條 div 就讓後面每一層的序號 +1，
+     * 基準比對會把舊問題算成新 FAIL。沒有 class 可分的（清單的 li、表格的 td）照樣要序號。
+     */
     function sel(el) {
       if (!el || el.nodeType !== 1) return String(el);
       const parts = [];
@@ -67,7 +93,7 @@ async () => {
         const parent = e.parentElement;
         if (parent) {
           const same = [...parent.children].filter((c) => c.tagName === e.tagName);
-          if (same.length > 1) p += `:nth-of-type(${same.indexOf(e) + 1})`;
+          if (same.length > 1 && same.filter((c) => { try { return c.matches(p); } catch { return true; } }).length > 1) p += `:nth-of-type(${same.indexOf(e) + 1})`;
         }
         parts.unshift(p);
         e = parent;
@@ -172,6 +198,38 @@ async () => {
     }
     /** 多個矩形的外接框；空陣列回 null。 */
     const union = (rs) => rs.reduce((u, r) => (u ? { left: Math.min(u.left, r.left), top: Math.min(u.top, r.top), right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom) } : { left: r.left, top: r.top, right: r.right, bottom: r.bottom }), null);
+
+    // ── 內部捲動容器：只捲視窗量不到 app shell 的內容區（頁面高度 = 視窗、清單自己捲）與橫捲表格被捲走的部分 ──
+    /** 使用者捲得到的容器：overflow auto / scroll、內容真的超出、本身有大小。hidden / clip 不算（輪播、收合是刻意藏起來）。 */
+    const userScroller = (e) => {
+      if (e.clientWidth < 1 || e.clientHeight < 1) return false;
+      const s = cs(e);
+      return (/^(auto|scroll)$/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) || (/^(auto|scroll)$/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1);
+    };
+    /** 有沒有落在使用者捲得到的容器裡。 */
+    const inScroller = (el) => { for (let e = el.parentElement; e && e !== docEl; e = e.parentElement) if (userScroller(e)) return true; return false; };
+    const scrolled = new Map();   // 捲過的容器 → 原本的 [scrollLeft, scrollTop]
+    /**
+     * 把 rectOf() 那塊捲到看得見：由內往外把每個使用者捲得到的祖先容器捲到它置中，最後捲視窗。
+     * 容器原位置記在 scrolled，restoreScroll 還原；捲動前先強制瞬間到位（容器自己也可能設 smooth）。
+     */
+    function bringIntoView(el, rectOf) {
+      for (let e = el.parentElement; e && e !== docEl; e = e.parentElement) {
+        if (!userScroller(e)) continue;
+        if (!scrolled.has(e)) { scrolled.set(e, [e.scrollLeft, e.scrollTop]); instant(e); }
+        const r = rectOf(), b = e.getBoundingClientRect();
+        e.scrollLeft += r.left + Math.min(r.width, e.clientWidth) / 2 - (b.left + e.clientLeft + e.clientWidth / 2);
+        e.scrollTop += r.top + Math.min(r.height, e.clientHeight) / 2 - (b.top + e.clientTop + e.clientHeight / 2);
+      }
+      const r = rectOf();
+      scrollTo(scrollX, scrollY + r.top + r.height / 2 - innerHeight / 2);
+    }
+    /** 捲過的容器捲回原位、視窗回頂端。 */
+    function restoreScroll() {
+      for (const [e, [l, t]] of scrolled) { e.scrollLeft = l; e.scrollTop = t; }
+      scrolled.clear();
+      scrollTo(0, 0);
+    }
 
     /** 準備：捲到底觸發延遲載入與進場動畫、等字型、等圖片（最多 3 秒），再回頂端。 */
     async function prepare() {
@@ -383,6 +441,17 @@ async () => {
       return rgba(s.backgroundColor)[3] > 0.1 || s.backgroundImage !== 'none' || /^(IMG|SVG|VIDEO|CANVAS|IFRAME)$/i.test(el.tagName) ||
         [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     };
+    /**
+     * ::before / ::after 有畫東西（底色、背景圖、或 content 有字）。整列可點的寫法用透明的 ::after { inset: 0 } 撐滿卡片，
+     * elementsFromPoint 會把偽元素算在按鈕身上——量測點不在按鈕自己的框裡時，命中的是偽元素，要看偽元素畫不畫東西。
+     */
+    const pseudoPaints = (el) => ['::before', '::after'].some((p) => {
+      const s = getComputedStyle(el, p);
+      if (s.content === 'none' || s.content === 'normal') return false;
+      return rgba(s.backgroundColor)[3] > 0.1 || s.backgroundImage !== 'none' || s.content.replace(/^"(.*)"$/, '$1').trim().length > 0;
+    });
+    /** 點 (x, y) 在元素自己的框裡。 */
+    const inBox = (el, x, y) => { const b = el.getBoundingClientRect(); return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom; };
     const needScan = on('contrast-text') || on('text-overlap') || on('contrast-nontext');
     if (needScan) {
       const pendingText = new Set(shownTexts);
@@ -398,46 +467,61 @@ async () => {
         }
         return false;
       };
+      /**
+       * 在目前的捲動位置量一段文字（對比與重疊）。回傳 'out'（不在視窗內、或被固定 / 黏性元素擋住，換個位置再量）、
+       * 'clip'（量測點落在會裁切的容器框外）、'nohit'（量測點打不到字本身）、'done'（量完，結果已記下）。
+       */
+      const measureText = (item) => {
+        const { el, nodes } = item;
+        const rects = textRects(nodes); if (!rects.length) return 'done';
+        const r = rects[0];
+        const x = Math.min(Math.max(r.left + Math.min(r.width / 2, 8), 0), innerWidth - 1), yy = r.top + r.height / 2;
+        if (yy < 0 || yy >= innerHeight || r.left > innerWidth || r.right < 0) return 'out';
+        const stack = document.elementsFromPoint(x, yy);
+        if (!stack.length) return 'out';   // 落在視窗最下緣的小數像素：瀏覽器當成視窗外，換個位置再量
+        const idx = stack.findIndex((e) => e === el || el.contains(e));
+        const top = stack[0];
+        const coveredBySticky = top && idx > 0 && stickyish(top) && !stickyish(el);
+        if (coveredBySticky) return 'out';   // 被固定標頭擋住：換下一個捲動位置再量
+        if (idx < 0) return clippedAt(el, x, yy) ? 'clip' : 'nohit';
+        if (on('text-overlap') && idx > 0) {
+          // 量測點不在遮擋元素自己的框裡 → 打到的是它的 ::before / ::after，偽元素沒畫東西（透明的整列點擊層）就不算蓋住
+          const cover = stack.slice(0, idx).find((e) => !el.contains(e) && !e.contains(el) && painted(e) && (inBox(e, x, yy) ? paints(e) : pseudoPaints(e)) && !(cfg.builtin.decorative && e.closest('[aria-hidden="true"], [role="presentation"]')) && !stickyish(e));
+          if (cover) {
+            const u = union(rects), b = cover.getBoundingClientRect();
+            const w = Math.round(Math.min(u.right, b.right) - Math.max(u.left, b.left)), h = Math.round(Math.min(u.bottom, b.bottom) - Math.max(u.top, b.top));
+            add('text-overlap', 'WARN', el, inBox(cover, x, yy) ? `被 ${sel(cover)} 蓋住約 ${w}×${h}px` : `被 ${sel(cover)} 的 ::before / ::after 蓋住`, '文字不被其他元素覆蓋', '先改結構（讓兩者在版面流裡排開），不要靠 z-index 或位移硬推');
+          }
+        }
+        // WCAG 1.4.3 例外：停用元件（disabled、aria-disabled="true"）上的字不要求對比
+        if (on('contrast-text') && !el.closest(':disabled, [aria-disabled="true"]')) {
+          const s = cs(el);
+          const fg0 = rgba(s.color); const fg = [fg0[0], fg0[1], fg0[2], fg0[3] * opacityChain(el)];
+          const { bg, complex } = bgUnder(stack, idx);
+          const need = isLarge(s) ? 3 : 4.5;
+          if (complex) {
+            const stops = /gradient/.test(complex.image) ? gradStops(complex.image) : [];
+            // 漸層有半透明段（常見的「圖上壓一層漸層」）：底下是什麼看不到，跟背景圖一樣交給目視
+            if (!stops.length || stops.some((st) => st[3] < 0.999) || /url\(/.test(complex.image)) { unmeasuredBg.push(sel(el)); return 'done'; }
+            const worst = Math.min(...stops.map((st) => ratio(over(fg, over(st, bg)), over(st, bg))));
+            if (worst < need) add('contrast-text', 'WARN', el, `漸層背景最差處 ${worst.toFixed(2)}:1（字 ${hex(fg)}）`, `≥ ${need}:1`, '加深字色或在字底下加實色底；漸層量測是估算');
+            return 'done';
+          }
+          const r2 = ratio(over(fg, bg), bg);
+          if (r2 < need) add('contrast-text', 'FAIL', el, `${r2.toFixed(2)}:1（字 ${hex(over(fg, bg))} / 底 ${hex(bg)}，${parseFloat(s.fontSize)}px）`, `≥ ${need}:1${need === 3 ? '（大字）' : ''}`, '調字色或底色到門檻以上；半透明字已疊底色計算');
+        }
+        return 'done';
+      };
+      const retry = [];   // 被使用者捲得到的內部容器裁掉 / 捲走的文字：視窗捲完後把容器捲過去再量
       const step = Math.max(200, Math.floor(innerHeight * 0.8));
       for (let y = 0, i = 0; i < 80 && (pendingText.size || controls.size); y += step, i++) {
         scrollTo(0, y); await frame();
         for (const item of [...pendingText]) {
-          const { el, nodes } = item;
-          const rects = textRects(nodes); if (!rects.length) { pendingText.delete(item); continue; }
-          const r = rects[0];
-          const x = Math.min(Math.max(r.left + Math.min(r.width / 2, 8), 0), innerWidth - 1), yy = r.top + r.height / 2;
-          if (yy < 0 || yy >= innerHeight || r.left > innerWidth || r.right < 0) continue;
-          const stack = document.elementsFromPoint(x, yy);
-          const idx = stack.findIndex((e) => e === el || el.contains(e));
-          const top = stack[0];
-          const coveredBySticky = top && idx > 0 && stickyish(top) && !stickyish(el);
-          if (coveredBySticky) continue;   // 被固定標頭擋住：換下一個捲動位置再量
+          const st = measureText(item);
+          if (st === 'out') continue;
           pendingText.delete(item);
-          if (idx < 0) { if (clippedAt(el, x, yy)) clipText++; else noHit++; continue; }
-          if (on('text-overlap') && idx > 0) {
-            const cover = stack.slice(0, idx).find((e) => !el.contains(e) && !e.contains(el) && painted(e) && paints(e) && !(cfg.builtin.decorative && e.closest('[aria-hidden="true"], [role="presentation"]')) && !stickyish(e));
-            if (cover) {
-              const u = union(rects), b = cover.getBoundingClientRect();
-              const w = Math.round(Math.min(u.right, b.right) - Math.max(u.left, b.left)), h = Math.round(Math.min(u.bottom, b.bottom) - Math.max(u.top, b.top));
-              add('text-overlap', 'WARN', el, `被 ${sel(cover)} 蓋住約 ${w}×${h}px`, '文字不被其他元素覆蓋', '先改結構（讓兩者在版面流裡排開），不要靠 z-index 或位移硬推');
-            }
-          }
-          if (on('contrast-text')) {
-            const s = cs(el);
-            const fg0 = rgba(s.color); const fg = [fg0[0], fg0[1], fg0[2], fg0[3] * opacityChain(el)];
-            const { bg, complex } = bgUnder(stack, idx);
-            const need = isLarge(s) ? 3 : 4.5;
-            if (complex) {
-              const stops = /gradient/.test(complex.image) ? gradStops(complex.image) : [];
-              // 漸層有半透明段（常見的「圖上壓一層漸層」）：底下是什麼看不到，跟背景圖一樣交給目視
-              if (!stops.length || stops.some((st) => st[3] < 0.999) || /url\(/.test(complex.image)) { unmeasuredBg.push(sel(el)); continue; }
-              const worst = Math.min(...stops.map((st) => ratio(over(fg, over(st, bg)), over(st, bg))));
-              if (worst < need) add('contrast-text', 'WARN', el, `漸層背景最差處 ${worst.toFixed(2)}:1（字 ${hex(fg)}）`, `≥ ${need}:1`, '加深字色或在字底下加實色底；漸層量測是估算');
-              continue;
-            }
-            const r2 = ratio(over(fg, bg), bg);
-            if (r2 < need) add('contrast-text', 'FAIL', el, `${r2.toFixed(2)}:1（字 ${hex(over(fg, bg))} / 底 ${hex(bg)}，${parseFloat(s.fontSize)}px）`, `≥ ${need}:1${need === 3 ? '（大字）' : ''}`, '調字色或底色到門檻以上；半透明字已疊底色計算');
-          }
+          if (st === 'clip') { if (inScroller(item.el)) retry.push(item); else clipText++; }
+          else if (st === 'nohit') noHit++;
         }
         for (const el of [...controls]) {
           const b = el.getBoundingClientRect(); const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
@@ -464,21 +548,36 @@ async () => {
           if (best < 3 && !shadow) add('contrast-nontext', 'WARN', el, `欄位邊界對比 ${best.toFixed(2)}:1（${desc}）`, '≥ 3:1', '加深邊框，或讓欄位底色與外面差到 3:1');
         }
       }
-      scrollTo(0, 0); await frame();
+      // 視窗捲完仍不在視窗內、又在內部捲動容器裡的（app shell 內容區的下半部、橫捲表格的右側）：把容器捲到那段字再量
+      for (const item of [...pendingText]) if (inScroller(item.el)) { pendingText.delete(item); retry.push(item); }
+      const waiting = new Set(retry);
+      for (const item of retry) {
+        if (!waiting.has(item)) continue;   // 替前面幾段捲動時已經順便量到
+        bringIntoView(item.el, () => textRects(item.nodes)[0] || item.el.getBoundingClientRect());
+        await frame();
+        for (const it of [...waiting]) {
+          const st = measureText(it);
+          if (st === 'done') { waiting.delete(it); continue; }
+          if (it !== item) continue;   // 別段在這個位置看不到不算數，等輪到它自己
+          waiting.delete(it);
+          if (st === 'out') pendingText.add(it); else if (st === 'clip') clipText++; else noHit++;
+        }
+      }
+      restoreScroll(); await frame();
       if (unmeasuredBg.length) skipped.push({ id: 'contrast-text', reason: `${unmeasuredBg.length} 處文字疊在圖片背景上，腳本量不到，要目視（例 ${unmeasuredBg.slice(0, 3).join('、')}）` });
       // 沒量到的文字照實列出：橫向在視窗外（輪播的其他張）、量測點打不到字、頁面太長超過 80 段捲動
       const left = [...pendingText];
       if (left.length || noHit || clipText) {
         const ids = ['contrast-text', 'text-overlap'].filter(on);
-        const why = [left.length && `${left.length} 段文字一直不在視窗內（橫向在畫面外、一直被固定 / 黏性元素擋住、或頁面超過 80 段捲動），例 ${left.slice(0, 3).map((t) => sel(t.el)).join('、')}`,
-          clipText && `${clipText} 段文字被容器裁掉（輪播的其他張、橫捲區塊的視窗外部分）`,
+        const why = [left.length && `${left.length} 段文字一直不在視窗內（橫向在畫面外、一直被固定 / 黏性元素擋住、內部捲動容器捲過去仍看不到、或頁面超過 80 段捲動），例 ${left.slice(0, 3).map((t) => sel(t.el)).join('、')}`,
+          clipText && `${clipText} 段文字被容器裁掉（輪播的其他張、收合區這類 overflow hidden 的容器）`,
           noHit && `${noHit} 段文字的量測點打不到字本身（pointer-events:none 或被別的層完全蓋住）`].filter(Boolean).join('；');
         for (const id of ids) skipped.push({ id, reason: `${why}；這些沒量到對比與重疊` });
       }
       // 沒量到的欄位同樣照實列出，不能當成邊界對比及格
       const ctrlLeft = [...controls];
       if (on('contrast-nontext') && (ctrlLeft.length || ctrlNoHit.length || ctrlClip.length || ctrlOffX.length)) {
-        skipped.push({ id: 'contrast-nontext', reason: [ctrlLeft.length && `${ctrlLeft.length} 個欄位一直不在視窗內（頁面超過 80 段捲動），例 ${ctrlLeft.slice(0, 3).map(sel).join('、')}`,
+        skipped.push({ id: 'contrast-nontext', reason: [ctrlLeft.length && `${ctrlLeft.length} 個欄位一直不在視窗內（頁面超過 80 段捲動，或在內部捲動容器裡），例 ${ctrlLeft.slice(0, 3).map(sel).join('、')}`,
           ctrlOffX.length && `${ctrlOffX.length} 個欄位橫向在視窗外，例 ${ctrlOffX.slice(0, 3).map(sel).join('、')}`,
           ctrlClip.length && `${ctrlClip.length} 個欄位被容器裁掉（輪播的其他張、收合區），例 ${ctrlClip.slice(0, 3).map(sel).join('、')}`,
           ctrlNoHit.length && `${ctrlNoHit.length} 個欄位的中心點打不到欄位本身（pointer-events:none 或被別的層蓋住），例 ${ctrlNoHit.slice(0, 3).map(sel).join('、')}`].filter(Boolean).join('；') + '；這些沒量到邊界對比' });
@@ -489,11 +588,14 @@ async () => {
     if (on('target-size')) {
       // 44px 是觸控底線：只在觸控指標或窄視口（≤ 820px，手機 / 平板直式）報；桌面只擋 < 24 且擠在一起的
       const touch = cfg.touch !== undefined ? !!cfg.touch : (matchMedia('(pointer: coarse)').matches || innerWidth <= 820);
-      /** 被收合的祖先（max-height 0 + overflow hidden 的下拉選單）整個裁掉、看不到也點不到。 */
+      /**
+       * 被收合的祖先（max-height 0 + overflow hidden 的下拉選單）整個裁掉、看不到也點不到。
+       * 使用者捲得到的容器（內容區、橫捲表格）不算：捲過去就點得到，照樣要量。
+       */
       const clippedAway = (el) => {
         const r = el.getBoundingClientRect();
         for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
-          const s = cs(e); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+          const s = cs(e); if ((s.overflowX === 'visible' && s.overflowY === 'visible') || userScroller(e)) continue;
           const b = e.getBoundingClientRect();
           if (Math.min(r.right, b.right) - Math.max(r.left, b.left) <= 0 || Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) <= 0) return true;
         }
@@ -514,17 +616,36 @@ async () => {
       /** 點擊區：欄位被 <label> 包著時，點 label 任何地方都會作用到欄位，以兩者中較大的框為準。 */
       const hitBox = (el) => { const lb = el.labels && [...el.labels].find((l) => l.contains(el)); const a = el.getBoundingClientRect(); if (!lb) return a; const b = lb.getBoundingClientRect(); return b.width * b.height > a.width * a.height ? b : a; };
       const boxes = targets.map((el) => [el, hitBox(el)]);
+      /**
+       * 實際點得到的範圍有沒有 size × size：把元件捲到看得見，在以它為中心、邊長 size 的方框四角與四邊中點用 elementFromPoint 取樣，
+       * 全部打到它（或它裡面的元素）才算。偽元素擴大的點擊區（::after { inset: -12px }、整列可點的 inset: 0）getBoundingClientRect 量不到，
+       * 但點擊事件算在元件身上。被固定 / 黏性元素蓋住、或方框超出視窗的取樣點算沒打到（寧可照報）。
+       */
+      const reaches = (el, size) => {
+        bringIntoView(el, () => el.getBoundingClientRect());
+        const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, h = size / 2 - 0.25;   // 取樣點貼著門檻方框的邊：差 1px 的元件（43.1px）不能因為取樣點落在自己框裡而過關
+        return [[-h, -h], [0, -h], [h, -h], [-h, 0], [h, 0], [-h, h], [0, h], [h, h]].every(([dx, dy]) => {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
+          const t = document.elementFromPoint(x, y);
+          return !!t && (t === el || el.contains(t));
+        });
+      };
       for (const [el, r] of boxes) {
         const s = cs(el);
         // WCAG 2.5.8 例外：句子裡的行內連結；尺寸由瀏覽器決定的原生勾選框（有 label 可點）
         if (el.tagName === 'A' && s.display === 'inline' && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.textContent.trim())) continue;
         if (/^(checkbox|radio)$/.test(el.type) && s.appearance !== 'none' && el.labels && el.labels.length) continue;
         if (el.closest('a, button') !== el && el.closest('a, button')) continue;   // 包在連結 / 按鈕內的子元素以外層為準
-        const w = r.width, h = r.height, m = Math.min(w, h);
+        const w = r.width, h = r.height; let m = Math.min(w, h);
         if (m >= cfg.targetWarnPx || (!touch && m >= cfg.targetFailPx)) continue;
+        // 框不夠大，但偽元素把點擊區擴大到門檻（interaction-floor 推薦的寫法）：以實際點得到的範圍為準
+        if (reaches(el, touch ? cfg.targetWarnPx : cfg.targetFailPx)) continue;
+        const grown = m < cfg.targetFailPx && reaches(el, cfg.targetFailPx);
+        if (grown) m = cfg.targetFailPx;
         // 無條件捨去到小數一位：43.6px 不會顯示成 44 而看起來像已達標
         const fl = (v) => Math.floor(v * 10) / 10;
-        const dims = `${fl(w)}×${fl(h)}px`;
+        const dims = `${fl(w)}×${fl(h)}px${grown ? '（偽元素擴大後點擊區 ≥ ' + cfg.targetFailPx + 'px）' : ''}`;
         if (m < cfg.targetFailPx) {
           const cx = r.left + w / 2, cy = r.top + h / 2, hf = cfg.targetFailPx / 2;
           // 固定 / 黏性元素（cookie 列、浮動按鈕）的位置隨捲動變，與一般流元素比距離沒有意義
@@ -539,6 +660,7 @@ async () => {
           else if (touch) add('target-size', 'WARN', el, `${dims}（周圍有 ${cfg.targetFailPx}px 空間，符合 WCAG 間距例外）`, `觸控 ≥ ${cfg.targetWarnPx}px`, '觸控畫面擴大到 44px');
         } else add('target-size', 'WARN', el, dims, `觸控 ≥ ${cfg.targetWarnPx}×${cfg.targetWarnPx}px`, '觸控為主的畫面用 padding 擴大到 44px');
       }
+      restoreScroll();
     }
 
     // ── 焦點：逐一 focus()，比對樣式有沒有變；走不到的自訂控制項 ──
@@ -549,27 +671,40 @@ async () => {
       const focusables = [...document.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]')]
         .filter((el) => el.tabIndex >= 0 && !el.disabled && shown(el) && !inertish(el));
       const prev = document.activeElement;
-      let noFv = 0;
+      let noFv = 0, ringOff = 0;
       for (const el of focusables) {
-        const parent = el.parentElement;
-        const b = snap(el), bp = parent ? snap(parent) : null;
+        // 焦點樣式也可能畫在外層（整列、整張卡片：tr:has(.btn:focus-visible)）：往上看 3 層祖先
+        const anc = []; for (let e = el.parentElement; e && e !== docEl && anc.length < 3; e = e.parentElement) anc.push(e);
+        const b = snap(el), ba = anc.map(snap);
         el.focus({ preventScroll: true, focusVisible: true });
         if (document.activeElement !== el) continue;
         if (!el.matches(':focus-visible')) { noFv++; el.blur(); continue; }
         el.getAnimations({ subtree: true }).forEach((a) => { try { a.finish(); } catch { /* 無限動畫不能 finish */ } });
-        const a = snap(el), ap = parent ? snap(parent) : null;
-        el.blur();
+        const a = snap(el), aa = anc.map(snap);
         const changed = KEYS.filter((k) => a[k] !== b[k]);
-        const parentChanged = ap && KEYS.some((k) => ap[k] !== bp[k]);
+        const ancChanged = anc.some((e, i) => KEYS.some((k) => aa[i][k] !== ba[i][k]));
         const outlineOn = a.outlineStyle !== 'none' && parseFloat(a.outlineWidth) > 0 && rgba(a.outlineColor)[3] > 0;
         const meaningful = changed.filter((k) => !/^outline/.test(k) || outlineOn);
-        if (!meaningful.length && !parentChanged) { add('focus-visible', 'FAIL', el, '取得焦點前後樣式沒有可見差異', '焦點要看得見', '加 :focus-visible 樣式（outline 或 box-shadow），對比 ≥3:1；拿掉 outline 必須給替代'); continue; }
+        // 焦點框對比：還在焦點狀態時量（只在 :focus 時才移進畫面的跳過連結，失焦後就量不到位置）。
+        // 取樣點在焦點框外緣再往外 1px：邊界往外 outline-offset ＋ 線寬 ＋ 1；offset 是負的、框畫在元件裡面時，取樣點就在元件裡
+        let ringCr = null;
         if (outlineOn && changed.some((k) => /^outline/.test(k))) {
-          const stack = (() => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight ? document.elementsFromPoint(Math.max(0, r.left - 2), Math.max(0, r.top - 2)) : []; })();
-          if (stack.length) { const behind = bgUnder(stack, 0).bg; const cr = ratio(over(rgba(a.outlineColor), behind), behind); if (cr < 3) add('focus-visible', 'WARN', el, `焦點框對比 ${cr.toFixed(2)}:1`, '≥ 3:1', '焦點框換成與背景差到 3:1 的顏色'); }
+          const d = (parseFloat(cs(el).outlineOffset) || 0) + parseFloat(a.outlineWidth) + 1;
+          let r = el.getBoundingClientRect();
+          if (r.top < 0 || r.top >= innerHeight) { bringIntoView(el, () => el.getBoundingClientRect()); r = el.getBoundingClientRect(); }
+          if (r.top < 0 || r.top >= innerHeight) ringOff++;
+          else {
+            const stack = document.elementsFromPoint(Math.min(Math.max(0, r.left - d), innerWidth - 1), Math.min(Math.max(0, r.top - d), innerHeight - 1));
+            if (stack.length) { const behind = bgUnder(stack, 0).bg; ringCr = ratio(over(rgba(a.outlineColor), behind), behind); }
+          }
         }
+        el.blur();
+        if (!meaningful.length && !ancChanged) { add('focus-visible', 'FAIL', el, '取得焦點前後樣式沒有可見差異', '焦點要看得見', '加 :focus-visible 樣式（outline 或 box-shadow），對比 ≥3:1；拿掉 outline 必須給替代'); continue; }
+        if (ringCr !== null && ringCr < 3) add('focus-visible', 'WARN', el, `焦點框對比 ${ringCr.toFixed(2)}:1`, '≥ 3:1', '焦點框換成與背景差到 3:1 的顏色');
       }
+      restoreScroll();
       if (prev && prev.focus) prev.focus({ preventScroll: true });
+      if (ringOff) skipped.push({ id: 'focus-visible', reason: `${ringOff} 個元素捲過去仍不在視窗內，焦點框對比沒量` });
       if (noFv) skipped.push({ id: 'focus-visible', reason: `${noFv} 個元素用 focus() 沒有觸發 :focus-visible（先前有滑鼠操作時瀏覽器會這樣），這些沒量；要確認就用 browser_press_key Tab 逐一看` });
     }
     if (on('focus-unreachable')) {
@@ -667,6 +802,9 @@ async () => {
       results, waived, skipped: skippedMerged, config_errors: configErrors,
     };
   };
-  window.__pageAudit = (c) => audit(c || window.__PAGE_AUDIT__);
+  window.__pageAudit = async (c) => {
+    instant(document.documentElement); instant(document.body);
+    try { return await audit(c || window.__PAGE_AUDIT__); } finally { while (undo.length) undo.pop()(); }
+  };
   return window.__pageAudit();
 }
