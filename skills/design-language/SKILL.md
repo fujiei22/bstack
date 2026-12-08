@@ -52,6 +52,7 @@ node <plugin 根>/scripts/screen-file-detect.mjs <改動檔>...
 - 相對路徑以**目前目錄**為準（跟 shell 一樣）；加 `--root <專案根>` 只換專案根、不換參數的基準
 - **刪除的檔不要傳**：腳本把不存在的檔當新檔、看同目錄同類型，刪掉的畫面檔會判成 `SCREEN`。從 git 取清單用 `git diff --name-only --diff-filter=d`（小寫 `d` 排除刪除）。腳本不把「不存在」當刪除，因為 brainstorm 判的正是還沒建立的計畫檔
 - 測試目錄（路徑有 `__tests__/`、`tests/`、`e2e/` 這一段）底下的檔一律 `NOT`，排在第 1 層之前：測試與 fixture 裡的 `.vue`、`.html` 是比對樣本，不是專案介面
+- vendor 與建置產物一律 `NOT`，也排在第 1 層之前：路徑任一段是腳本常數 `VENDOR_DIRS` 的目錄名（就是 §首次偵測 第 2 步那張），或被 `.gitignore` 命中（用 `git check-ignore`，已進版控的檔不受影響；不是 git repo 就跳過這條）。不排除的話 `dist/index.html` 會被第 1 層判成畫面檔，§失效檢查 第 2 條還會因為它不在任何區塊而要求重畫
 
 腳本跑不起來（沒有 node、路徑解析不到）→ 讀腳本開頭的常數與 `judge()` 手動照判，並在回報與確認題註明「判定腳本未執行」。不要憑印象另寫一套規則。
 
@@ -84,17 +85,21 @@ node <plugin 根>/scripts/screen-file-detect.mjs <改動檔>...
 > 為什麼第 3 條要列名稱，不全靠嗅探：Pug（`div.card`）、Sass、Less 沒有尖括號，標籤 pattern 看不到（實測 116 個 `.sass`、75 個 `.less` 命中 0 個）；改用樣式 / 縮排 pattern 嗅探，會漏 4 個 `.sass`、13 個 `.less`，又會把 Gradle 的 `android.defaultConfig {`、Scala 的 `logger.info(...)` 當成 Pug。專案還沒有地圖、這次又只改 `.pug` `.sass` 時，第 2 層幫不上，只能靠這張清單。
 > 剩下的風險：清單外、又沒有尖括號的樣板語言，在專案還沒有地圖時會判成不是畫面檔。發現時把類型手動加進地圖的 `## 本專案畫面檔類型` 段（依據欄寫「user 指定」）。
 > 為什麼程式碼要數行、門檻 3（2026-12-07 由 5 改 3）：程式裡的 `{{`、`<link`、`class="` 常常只是字串、註解或測試樣本，只看「有沒有」會把它們判成畫面；真的在產生畫面的檔會有一段。門檻 5 漏掉標籤跨行寫的小型 helper（一個 Laravel 專案輸出前台文章 HTML 的兩支 helper 各 3 行）與一支示範頁 JS（3 行）。改看「程式有沒有把 HTML 寫進頁面」（`innerHTML`、jQuery `.html()` / `.append()`、PHP `echo` 帶標籤…，命中一次就算）實測過，沒有比門檻 3 好：漏判 3 個（門檻 3 漏 2 個），還多出註解行、除錯用 `echo '…<br>'`、倒數計時 `.html(分:秒)` 這類誤判，兩者並用也一樣多出這些誤判，所以不採用。其他類型門檻 1：它們不是程式語言，出現帶 class 的標籤就是在寫標記（例 `.mdx`）。
-> **已知限制**（記下、不另加規則補）：HTML 存在變數裡再 `append`、整支檔只有 1–2 行帶 class 的標籤（一個前台專案的載入遮罩與換頁轉場 JS）判不到；bstack 自己的 `scripts/plugin-contract.mjs` 有 3 行 HTML 測試樣本，改它會被判成畫面檔、多載一次本 skill。測試目錄排除只看路徑段名，真的把畫面放在叫 `tests/` 的目錄底下的專案會漏判。
+> **已知限制**（記下、不另加規則補）：HTML 存在變數裡再 `append`、整支檔只有 1–2 行帶 class 的標籤（一個前台專案的載入遮罩與換頁轉場 JS）、又沒有和同批畫面檔互相引用時判不到；引用寫成打包工具的別名（`@/x`）、或網址路徑和檔案路徑對不上（`/js/x.js` 實際在 `public/js/x.js`）時看不到引用；第三方函式庫放在 `VENDOR_DIRS` 以外的目錄（例 `public/plugins/`）時，被同批頁面載入的未壓縮版本仍會補判成畫面檔；bstack 自己的 `scripts/plugin-contract.mjs` 有 3 行 HTML 測試樣本，改它會被判成畫面檔、多載一次本 skill。測試目錄排除只看路徑段名，真的把畫面放在叫 `tests/` 的目錄底下的專案會漏判。
 > 為什麼樣板複合類型不讀檔：實測一個 Laravel 專案有 118 個 `.blade.php` 只呼叫 `{{Helper::render([...])}}` 這類 helper、一個標籤都沒有，數行判不出來；內層段 `blade` 已經說明它是樣板。
 > 為什麼文件不嗅探：文件的範例常含 HTML（bstack 自己的 design-map.md 就是），但改文件不會改到畫面。
 > 為什麼測試檔不算：測試裡的 HTML 是拿來比對輸出的樣本，畫面本身在被測的檔；實測一個 Laravel 專案有 15 行 class 標籤的測試、一個 Vue 專案有 11 行的 spec。
 > 為什麼新檔沒有同類就不算：新的 `app/Services/Billing/Invoice.php` 或新的 Python 套件不該只因為沒有前例就被當畫面；新的樣板與樣式檔由第 1–3 條看副檔名就判到。
 
+**同批互相引用**（只在一批改動檔一起判時）：程式碼類型只有 1–2 行帶 class 的標籤（未達門檻、但不是 0）、而且與同一批裡已判成 `SCREEN` 的檔互相引用 → 也算（`count`，依據欄寫「與同批畫面檔 … 互相引用」）。引用＝引號裡的路徑解析後就是那個檔：`<script src="js/x.js">`、`import … from './x.js'`（import 行可省略副檔名）、`/js/x.js` 相對專案根；方向不拘。只補一輪（補判到的不再帶出別的檔），壓縮檔（檔名含 `.min.`）不補。所以**整批改動檔要一次傳給腳本**，拆成一檔一檔判就看不到引用。
+
+> 為什麼（2026-12-08）：試跑時對話框程式拆成另一支 JS，標記在頁面、這支只剩 2 行帶 class 的標籤，單檔看判成不是畫面檔，結果對齊檢查與畫面審查都沒看它。只降門檻會把字串裡帶一兩個標籤的邏輯檔都算進來；要求「同批有畫面檔引用它（或它引用畫面檔）」才算，0 行的純邏輯檔與沒有引用關係的檔都不受影響。實測 19 個專案（約 1.2 萬個版控檔，新舊腳本對照）：整個 repo 當一批（最壞情況）多判 11 檔、最近 1,093 個 commit 各自當一批多判 8 檔；其中純邏輯檔 0 個，頁面腳本或介面程式 6 個（該算），放在 `VENDOR_DIRS` 以外目錄的第三方函式庫 5 個（見下方已知限制）。`.min.` 不補：不排除時最壞情況多判 31 檔，多出來的都是頁面載入的壓縮函式庫。
+
 **命中方式**（輸出第二欄，給 verify-done 決定 e2e 用）：`name`＝看名稱判到（第 1 層、第 2 層、第 3 層第 2、3 條）；`count`＝數行判到（第 3 層第 5、6 條）。兩種都要做設計對齊與漏網複查；e2e 只對看名稱判到的照常觸發，數行判到的要指得出用到它的頁面才跑（見 `verify-done` §UI / browser e2e）。
 
 > 為什麼分開：設計對齊看輸出的 class 跟既有設計語言一不一致，讀程式碼就能做；e2e 要開得起一個頁面。後台 controller 或 helper 拼的 HTML 要登入、要特定資料才出現，硬載 frontend-test 只會卡在找不到頁。
 
-**成本**：brainstorm 0b′ 原本說「零成本」，指的是不讀任何檔、不載本 skill。三層之後**仍然不載本 skill**，多出來的只有跑一次腳本：讀地圖一段、對前兩層沒命中的程式碼與其他類型改動檔數行（新檔或空檔多看同目錄最多 3 個同類檔），輸出只有每檔一行。
+**成本**：brainstorm 0b′ 原本說「零成本」，指的是不讀任何檔、不載本 skill。三層之後**仍然不載本 skill**，多出來的只有跑一次腳本：讀地圖一段、對前兩層沒命中的程式碼與其他類型改動檔數行（新檔或空檔多看同目錄最多 3 個同類檔）；批次裡有 1–2 行的程式碼檔時，多讀同批的畫面檔找引用；問一次 `git check-ignore`。輸出只有每檔一行。
 
 ## §對外契約
 
@@ -141,7 +146,7 @@ design:
 
 1. **找 token 來源檔**：先 `Glob` 具名檔 `**/tokens*.css` `**/theme.{ts,js}` `**/colors.{ts,js}` `**/_variables.{scss,sass}` `**/globals.css` `**/styles.css` `**/tailwind.config.*`，**再用 `**/*.{css,scss,sass,less}` 兜底**，以「檔內含 `--` custom property 或 `$` / `@` 變數宣告」篩選。
    > 為什麼要兜底：具名檔清單會漏掉 style 進入點叫 `app.css` / `main.css` / `index.css` 的專案；不做會**不報錯、直接說這專案沒有設計語言**——比報錯更糟。兜底含 `.sass` `.less`：Sass 縮排語法與 Less 專案的變數檔不是 `.scss`（實測一個 Pug＋Sass 專案的 token 在 `_variable.sass`，只掃 `.css` `.scss` 會判成沒有設計語言）。
-2. **排除 vendor 與產物**：`node_modules/`、`dist/`、`build/`、`vendor/`、`.gitignore` 命中的路徑、`**/design-demos/`。
+2. **排除 vendor 與產物**：`node_modules/`、`dist/`、`build/`、`vendor/`、`design-demos/`（任一層目錄）、`.gitignore` 命中的路徑。判定腳本用同一張（常數 `VENDOR_DIRS`，契約守兩邊逐值相等），所以判定輸出已經不含這些檔。
 3. **追引用圖**：用 `Grep` 找誰引用每個 token 來源檔，得到用該套 token 的檔案集合（第 4 步用這些**直接引用端**劃區塊）。**引用**＝檔案內容字面出現 token 來源檔的路徑或檔名，不看語法、不分框架：
    - 比對**帶副檔名的檔名**（去掉查詢字串 `?v=20240101`）；需要編譯的 `.scss` `.sass` `.less` 另外用同名 `.css` 比對（頁面引用的是打包後的名字：`pages.scss` → `pages.css`）
    - token 來源是 JS / TS 模組（`.ts` `.js` `.mjs` `.cjs`，例 `theme.ts` `colors.js`）時，`import` / `require` / `from` 那一行裡**不帶副檔名的路徑**也算：路徑最後一段等於檔名去掉副檔名（`from '../theme'` 指 `theme.ts`），或檔名是 `index` 時等於所在目錄名（`from './tokens'` 指 `tokens/index.ts`）——JS / TS 慣例省略副檔名，不收這條 React / TS 專案會找不到任何引用端
@@ -234,10 +239,10 @@ design:
 node <plugin 根>/scripts/screen-file-detect.mjs --check-map <改動檔>...
 ```
 
-命中的條件各印一行 `STALE <條號><tab>說明`，最後一行 `map=ok|stale|absent`。腳本機械檢查第 1、2、4、5 條：
+命中的條件各印一行 `STALE <條號><tab>說明`，最後一行 `map=ok|stale|absent`。離開碼：`stale` 回 1；`ok` 與 `absent`（沒有地圖，改走 §首次偵測）回 0——看離開碼或最後一行都可以，兩者一致。腳本機械檢查第 1、2、4、5 條：
 
 - 第 1 條只看區塊表「token 來源」欄的路徑；表格外的備註、其他欄提到的檔名**不算**——備註常寫「原本的 token 來源 `xxx.css` 已刪除」，把它當路徑會每次誤報（實測 bstack 自己的地圖用舊版 grep 會誤報 2 筆）
-- 第 2 條只檢查判為畫面檔（`SCREEN`）的改動檔；一起改的 controller、設定檔不是畫面，不該因為不在任何區塊就要求重畫。「檔案範圍」一格可以有多個 glob，落在任一個就算在區塊內
+- 第 2 條只檢查判為畫面檔（`SCREEN`）的改動檔，判法與 §畫面檔判斷 同一套（vendor / 產物排除、同批引用都一樣）；一起改的 controller、設定檔、`dist/` 產物不是畫面，不該因為不在任何區塊就要求重畫。「檔案範圍」一格可以有多個 glob，落在任一個就算在區塊內
 - 第 1 條只拿看起來像路徑的內容（含 `/` 或以副檔名結尾）去查；同一格寫的 `:root` 這類選擇器不是檔案
 - 「檔案範圍」的 glob 支援 `**`、`*`、`?`、`{a,b}`（可巢狀）；`[abc]` 不支援、照字面比
 - 第 5 條只看依據欄 `→` 左邊的引用端；右邊的 token 來源由第 1 條管
@@ -303,8 +308,9 @@ node <plugin 根>/scripts/screen-file-detect.mjs --check-map <改動檔>...
 **N/A 出口（六項通用）**：該區客觀上沒有這個維度時**標 N/A 並寫明依據**（檔名＋grep 結果），不算沒讀夠，例：`斷點：N/A（依據：docs/css/styles.css 全檔 @media 與 @container 皆零命中）`。第 5、6 項看的是**這次改動**而不是整區：
 - 第 5 項 N/A：這次 diff 的新增行沒有任何動畫或捲動觸發——CSS 過渡與動畫（`transition` `animation` `@keyframes`、Tailwind `animate-*`）、元件動畫（Vue `<Transition>`、framer-motion 的 `motion.` `whileHover` `whileInView`、GSAP / `ScrollTrigger`）、手寫逐格（`requestAnimationFrame`）、捲動觸發（`IntersectionObserver`、`scroll` 監聽、`onScroll` / `@scroll`）、自動播放（`autoplay`）。依據用這行，清單與上句一一對應：
   ```bash
-  git diff -U0 <base> -- . | grep '^+' | grep -ciE 'transition|animation|@keyframes|animate-|motion\.|whileHover|whileInView|gsap|ScrollTrigger|requestAnimationFrame|IntersectionObserver|scroll|autoplay'
+  git diff -U0 <base> -- . ':!*.md' ':!*.json' ':!*.test.*' ':!*.spec.*' ':!*__tests__/*' | grep '^+' | grep -ciE 'transition|animation|@keyframes|animate-|motion\.|whileHover|whileInView|gsap|ScrollTrigger|requestAnimationFrame|IntersectionObserver|scroll|autoplay'
   ```
+  （`':!…'` 排除文件、JSON 與測試檔：spec、量測基準 JSON 的說明文字本來就有 `requestAnimationFrame` 這類字樣，不排除的話建過基準後這項永遠要人工排除）
   （`-i`：Vue 的 `<Transition>`、React 動畫元件是大寫開頭）回 0 才能寫 `動態：N/A（依據：新增行動態 grep 0 筆）`；有命中就逐條判斷是不是動畫（例 `overflow-y: scroll` 不是），判完沒有才 N/A。
 - 第 6 項 N/A 要**兩個條件都成立**：① 這次沒新增或改動任何可點元素、表單欄位、dialog、鍵盤處理或文字容器寬度 ② `interaction-floor.md` §6 的合併 grep 對新增行 0 筆。**§6 那行不論如何都要跑**——只改樣式值也可能新增 `outline: none`、`width: 100vw`、px 行高、沒包的 `:hover`、`body { overflow: hidden }`；有命中就不能 N/A，逐條說明是慣例還是要修。
 

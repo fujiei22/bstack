@@ -9,10 +9,11 @@
 
 ## skills/design-language/SKILL.md §畫面檔判斷（原 §前端副檔名，2026-12-04 改三層，2026-12-07 規則搬進腳本）
 
-**唯一真相**是 `scripts/screen-file-detect.mjs`：第 1 層內建副檔名（`LAYER1`）、第 2 層 design-map 的 `## 本專案畫面檔類型` 段（`MAP_HEAD`）、第 3 層依類型分流（`TPL_INNER` `NAMED` `DOC` `CODE` 四張清單、`CLASS_TAG` pattern、`CODE_MIN` / `OTHER_MIN` 兩個門檻）。design-language §畫面檔判斷 只寫怎麼跑、怎麼讀輸出、為什麼這樣判；其他檔案引用畫面檔判斷一律**指向該節**。同一支腳本的 `--check-map` 做 §失效檢查 第 1、2、4、5 條。
+**唯一真相**是 `scripts/screen-file-detect.mjs`：第 1 層內建副檔名（`LAYER1`）、第 2 層 design-map 的 `## 本專案畫面檔類型` 段（`MAP_HEAD`）、第 3 層依類型分流（`TPL_INNER` `NAMED` `DOC` `CODE` 四張清單、`CLASS_TAG` pattern、`CODE_MIN` / `OTHER_MIN` 兩個門檻）。design-language §畫面檔判斷 只寫怎麼跑、怎麼讀輸出、為什麼這樣判；其他檔案引用畫面檔判斷一律**指向該節**。判定前的 vendor / 建置產物排除用常數 `VENDOR_DIRS`（再加 .gitignore 命中）；一批一起判時 `judgeBatch` 另補「1–2 行的程式碼檔與同批畫面檔互相引用」。同一支腳本的 `--check-map` 做 §失效檢查 第 1、2、4、5 條，失效時離開碼 1。
 
 **例外（重列）**：
 - rules.md §設計語言對齊 重列第 1 層清單並指名腳本。
+- design-language §首次偵測 第 2 步重列 `VENDOR_DIRS`（首次偵測找 token 檔時要用），契約 P11 守逐值相等。
 - 4 處觸發用引用（dev-workflow §跨流程 skill 載入 frontend-test 列、verify-done §UI / browser e2e、frontend-test §載入時機、流程圖 DesignQ label）寫「內建清單 ∪ 地圖類型 ∪ 嗅探」；前三處要含 `§畫面檔判斷` 字樣。
 - brainstorm §Phase 0b′ **不再重列**清單與 pattern，只寫跑腳本的指令。
 

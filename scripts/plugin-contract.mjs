@@ -533,6 +533,9 @@ const callerBad = Object.entries(callers).filter(([, t]) => !t.includes(SCRIPT))
 const copies = [SFD.CLASS_TAG.source, SFD.CODE.join(' '), SFD.NAMED.join(' '), SFD.TPL_INNER.join(' ')];
 const copyBad = Object.entries({ 'brainstorm 0b′': bs0b, 'design-language §畫面檔判斷': dlSec })
   .filter(([, t]) => copies.some((c) => t.includes(c))).map(([k]) => k);
+// §首次偵測 第 2 步的 vendor / 產物目錄表 = 腳本 VENDOR_DIRS（首次偵測找 token 檔與判定腳本用同一張；只取反引號裡以 / 結尾的目錄名）
+const vendorLine = (dlMd.match(/^2\. \*\*排除 vendor 與產物\*\*.*$/m) || [''])[0];
+const vendorDoc = [...vendorLine.matchAll(/`([^`]+)\/`/g)].map((m) => m[1]).sort().join(' ');
 const sft = SFD.selftest();
 const p11 = {
   layer1: L1 !== '' && exts(rulesDL) === L1 && othersBad.length === 0,
@@ -540,16 +543,17 @@ const p11 = {
   callers: callerBad.length === 0 && exists(`scripts/${SCRIPT}`),
   noCopy: copyBad.length === 0,
   lists: sortJoin(SFD.CODE) === rrCode && sortJoin(SFD.DOC) === rrDoc,
+  vendor: vendorDoc !== '' && vendorDoc === sortJoin(SFD.VENDOR_DIRS),
   mapHead: dlSec.includes(SFD.MAP_HEAD) && new RegExp('^' + SFD.MAP_HEAD + '\\s*$', 'm').test(dlFmt) && dlStale.includes(SFD.MAP_HEAD),
   selftest: sft.ok,
   bsAnchors: /^## §Phase 0c/m.test(bsMd) && /^## §Phase 0d/m.test(bsMd),
 };
 check('P11 畫面檔判定腳本 scripts/screen-file-detect.mjs：fixture 全過（類型定義 / 分類 / pattern 正反樣本 / 門檻邊界 / 三層與排除 / 新檔看同類 / 失效檢查第 1、2、4、5 條）；' +
     '第 1 層 LAYER1 與 rules.md、觸發用 frontend-test / verify-done / dev-workflow / DesignQ 逐值相等、觸發用指回 §畫面檔判斷；DOC / CODE = request-review 各列 − 第 1 層；' +
-    'brainstorm 0b′ / design-language / rules.md / verify-done / execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；地圖段標題 = 腳本 MAP_HEAD（判斷節 / 地圖格式 / 失效檢查）；brainstorm §Phase 0c / 0d 錨點存在',
+    'brainstorm 0b′ / design-language / rules.md / verify-done / execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；地圖段標題 = 腳本 MAP_HEAD（判斷節 / 地圖格式 / 失效檢查）；§首次偵測 第 2 步 vendor / 產物目錄 = 腳本 VENDOR_DIRS；brainstorm §Phase 0c / 0d 錨點存在',
   Object.values(p11).every(Boolean),
   `${Object.entries(p11).filter(([, v]) => !v).map(([k]) => k).join(', ')} 不過；腳本 LAYER1=[${L1}] rules.md=[${exts(rulesDL)}] 觸發用不符=[${othersBad.join(' ')}] 沒指回 §畫面檔判斷=[${anchorBad.join(' ')}] ` +
-    `沒指名腳本=[${callerBad.join(' ')}] 重抄規則=[${copyBad.join(' ')}] 程式碼=[${sortJoin(SFD.CODE)}] request-review 推得=[${rrCode}] 文件=[${sortJoin(SFD.DOC)}] request-review 推得=[${rrDoc}] ` +
+    `沒指名腳本=[${callerBad.join(' ')}] 重抄規則=[${copyBad.join(' ')}] 程式碼=[${sortJoin(SFD.CODE)}] request-review 推得=[${rrCode}] 文件=[${sortJoin(SFD.DOC)}] request-review 推得=[${rrDoc}] VENDOR_DIRS=[${sortJoin(SFD.VENDOR_DIRS)}] §首次偵測第 2 步=[${vendorDoc}] ` +
     `fixture 失敗=[${sft.lines.filter((l) => l.startsWith('FAIL')).join(' | ')}]` +
     `（改法：規則改 scripts/screen-file-detect.mjs 並補 tests/fixtures/screen-file-detect/cases.json；第 1 層改了要同步 rules.md 與四處觸發用引用；後果：brainstorm 與 design-language 判法不同、畫面改動漏掉設計對齊，或一般程式碼被誤判成畫面檔）`);
 
