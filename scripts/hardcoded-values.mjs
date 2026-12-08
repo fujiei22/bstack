@@ -8,9 +8,14 @@
  *   transition-all  `transition: all`、`transition-property: all`、Tailwind `transition-all`
  *   100vw           寬度用 100vw（有直向捲軸時多出橫捲）、Tailwind `w-screen`
  *   vh              hero 或滿版高度用 vh（手機網址列會遮住底部，建議 dvh）、Tailwind `h-screen`
- * 不報：token 檔本身、`var(--x, 後備值)` 的後備值、`<script>` 內容、註解、`currentColor` / `transparent` / `inherit` 這類關鍵字、
- *   px（原版連 px 都報，太吵）、非畫面檔、沒改到的舊行、`@font-face` 裡的 font-family（那是在定義字型）、
+ * 不報：token 檔本身（設計地圖「token 來源」欄列的檔與 --tokens 指定的檔；不看檔名）、`var(--x, 後備值)` 的後備值、`<script>` 內容、
+ *   註解、`currentColor` / `transparent` / `inherit` 這類關鍵字、px（原版連 px 都報，太吵）、非畫面檔、沒改到的舊行、
+ *   改到的舊行裡原本就有的值（見下面「改到的舊行」）、`@font-face` 裡的 font-family（那是在定義字型）、
  *   同一個規則塊後面緊接 dvh / svh 覆寫的 vh（相容舊瀏覽器的寫法）。
+ *
+ * 改到的舊行：同一個 hunk 裡，新增行的命中值若在被刪掉的舊行裡也有（同種類、同值；色值換算後比，`#FFF` = `#ffffff`），不算這次的命中——
+ *   舊行只多加一個屬性，整行原本的色碼不該變成「新命中」。逐 hunk 計數：舊行有 1 次、新增行有 2 次，只抵掉 1 次（新增那次照報）。
+ *   舊行內容：range / 工作區模式讀 base 版本的整個檔，--diff 模式只有 hunk 裡的刪除行。抵掉的筆數記在 JSON 的 carried_over。
  *
  * 畫面檔怎麼判：直接呼叫 `scripts/screen-file-detect.mjs` 的 judge()——design-language §畫面檔判斷 三層規則的唯一實作。
  * 本檔不留任何畫面檔清單、門檻或數行 pattern，只把手上的內容（range 模式是那個 commit 的版本）與同目錄檔案清單接給它。
@@ -29,9 +34,17 @@
  *      要看得到整個檔才判得了：--diff 模式只有 hunk，改過的既有檔（不是整檔都在 hunk 裡的新檔）這條一律不成立、照常擋——
  *      否則檔頭的 :root 落在 hunk 外，--diff 會比 range 模式寬鬆。
  *   1、2 是整個專案的事（summary.no_token_source），3 是逐檔的事：專案沒 token、但某頁自己在 :root 定義了色盤，那頁的命中照常擋。
- *   不從檔名猜 token 檔：實測一個 Laravel 專案有 16 個檔名像 token 檔（_variables.scss、theme.less），全在第三方套件目錄。
- *   這種輪次、而且至少掃了一個畫面檔時，輸出會多一句「可以建立 token 檔」的提醒（一輪一次，不是每筆一次；沒掃到畫面檔不提醒，
- *   token_reminder 同一條件）；有 token 來源的專案輸出與離開碼完全不變。
+ *   不從檔名猜 token 檔：實測一個 Laravel 專案有 16 個檔名像 token 檔（_variables.scss、theme.less），全在第三方套件目錄；
+ *   叫 theme.css / colors.scss 但地圖與 --tokens 都沒列的檔照一般畫面檔掃。它若只定義變數，沒有 token 來源時那些定義是它自己的 token、不報（第 3 條的 ownTokens）。
+ *   這種情況、而且至少掃了一個畫面檔時，輸出會多一句「可以建立 token 檔」的提醒（每次執行印一次，不是每筆一次；沒掃到畫面檔不提醒，
+ *   token_reminder 同一條件）；有 token 來源的專案輸出與離開碼完全不變。腳本不知道同一個 branch 前幾次跑過沒有：
+ *   轉告 user 整個 branch 只一次，由呼叫端看施工紀錄去重（design-language §對齊檢查清單 開頭那段）。
+ *
+ * 沿用 / 新色碼（只在沒有 token 來源時）：只記錄的色值命中加 `base_seen`＝這個色值在 base 版本的畫面檔裡出現幾次（色值換算後比；
+ *   畫面檔判斷、vendor / 產物 / --ignore 排除與本檔相同，所以 Markdown、dist/ 裡的不算）。0 = 新色碼（站上原本沒有，是新的視覺決策），
+ *   ≥1 = 沿用站上原本的色碼。base = range 的起點（<a>..<b> 的 a、<a>...<b> 的 merge-base、<base>、省略時 HEAD）；
+ *   --diff / --files 沒有 base 版本可比，不加這欄、notes 說分不出。有 token 來源時不加（建議欄已經說了接不接近）。
+ *   只讀 base 版本：先用 judge 從檔名判，要數行才判得出的檔才讀內容（一次 git cat-file --batch），而且只在有只記錄的色值命中時才做。
  *
  * 已知限制（記下、不改程式）：
  *   - 測試目錄（路徑有 __tests__/、tests/、e2e/ 這一段）底下的畫面檔不掃：screen-file-detect 刻意在第 1 層之前排除，
@@ -39,6 +52,11 @@
  *   - migrations/ 不靠路徑排除：migration 檔照一般程式碼判，裡面有 3 行以上帶 class / style 的 HTML 樣板字串就會被當成畫面檔掃到；
  *     不想掃就用 --ignore database/migrations/ 這類前綴排除。
  *   - --diff 模式看不到 hunk 以外的行：註解 / <script> 範圍以 hunk 為準，「檔案自己定義了變數」也判不了（見上面第 3 條）。
+ *   - 改到的舊行只在同一個 hunk 裡比：把一行搬到別處（刪掉與新增落在不同 hunk）會算新命中；同一個 hunk 裡改舊行又新增同值的行時，
+ *     抵掉的是排在前面的那行（筆數對，標到哪一行可能對調）。--diff 的舊行沒有上下文：markup 檔 <style> 開頭在 hunk 外時，
+ *     舊行的色值認不出來，照新命中報（寧可多報）。
+ *   - 沿用 / 新色碼只看 base 版本：同一個 branch 前面的 task 才加的色值，後面再用仍算新色碼（相對 branch 起點是新的）；
+ *     base 版本只出現在非畫面檔（Markdown、JSON、dist/）的色值算新色碼。
  *
  * 用法（在被施工的專案裡跑）：
  *   node <plugin 根>/scripts/hardcoded-values.mjs [<range>] [選項]
@@ -188,9 +206,6 @@ export function parseMap(text) {
   if (!table) table = lines.some((l) => { if (!l.startsWith('|')) return false; const c = l.split('|').slice(1, -1).map((x) => x.trim()); return c.includes('token 來源') && c.includes('檔案範圍'); });
   return { regions, types, table };
 }
-
-// token 檔的檔名慣例：這些檔改了是在「定義」token，不掃（design-language §首次偵測 第 1 步的具名檔）
-const TOKEN_NAME = /^_?(tokens?|design-tokens|variables?|vars|colou?rs?|theme|palette)([.-][\w-]+)*\.(css|scss|sass|less|styl|ts|js|mjs|cjs|json)$/i;
 
 /** 從 token 檔內容抽出 token：CSS 自訂屬性、Sass / Less 變數、JS / TS 物件屬性。回 [{name, ref, value, rgba|null, font|null}]。 */
 export function parseTokens(text, file) {
@@ -705,18 +720,20 @@ function splitGitHeader(rest) {
  *   兩邊相同 = --no-prefix；其他一律不剝（「去掉第一層後相同就剝」會把 --no-prefix 的改名 lib/x.css → src/x.css 剝成 x.css）。
  * 非 git 格式（diff -ruN 等，檔頭只有 --- / +++）：沒有改名，兩邊去掉第一層後相同就剝（app.orig/src/x.css、app/src/x.css → src/x.css）。
  * git 格式的多字元自訂前綴（--src-prefix=old/）不剝，記為已知限制。
+ * 回 [舊路徑, 新路徑]（都剝過前綴；沒有舊路徑時舊的是 null）——舊路徑給「改到的舊行」讀 base 版本用（改名時兩邊不同）。
  */
 function stripPrefix(oldPath, newPath, gitFormat = true) {
-  if (oldPath == null) return newPath.replace(/^b\//, '');   // 沒有任何舊路徑可對照：照 git 預設
-  if (oldPath === newPath) return newPath;                     // 兩邊一樣：沒有前綴（--no-prefix）
+  if (oldPath == null) return [null, newPath.replace(/^b\//, '')];   // 沒有任何舊路徑可對照：照 git 預設
+  if (oldPath === newPath) return [oldPath, newPath];                  // 兩邊一樣：沒有前綴（--no-prefix）
   const so = oldPath.indexOf('/'), sn = newPath.indexOf('/');
-  if (so === 1 && sn === 1 && oldPath[0] !== newPath[0]) return newPath.slice(2);
-  if (!gitFormat && so > 0 && sn > 0 && oldPath.slice(so) === newPath.slice(sn)) return newPath.slice(sn + 1);
-  return newPath;
+  if (so === 1 && sn === 1 && oldPath[0] !== newPath[0]) return [oldPath.slice(2), newPath.slice(2)];
+  if (!gitFormat && so > 0 && sn > 0 && oldPath.slice(so) === newPath.slice(sn)) return [oldPath.slice(so + 1), newPath.slice(sn + 1)];
+  return [oldPath, newPath];
 }
 
 /**
- * 解析 unified diff：回 [{path, added:Set<行號>, lines:Map<行號, 內容>}]（lines 只有 hunk 裡看得到的新側行）。
+ * 解析 unified diff：回 [{path, oldPath, added:Set<行號>, lines:Map<行號, 內容>, oldLines:Map<舊行號, 內容>, hunkList:[{removed:[舊行號], added:[新行號]}]}]
+ * （lines / oldLines 只有 hunk 裡看得到的新側 / 舊側行；oldPath 是 null = 新檔）。hunkList 給「改到的舊行」逐 hunk 比對用。
  * hunk 裡的行以 + - 空白 開頭，內容本身可能是「++ x」「-- x」，加上前綴就長得跟檔頭一樣；所以照 @@ 標的行數數完才回檔頭狀態。
  * 行數對不上（手改、截斷）時，遇到這三種行強制離開 hunk——都不可能是內容行（內容行一定帶 + - 空白 \ 前綴）：
  * `diff --git `、`@@ -`、沒有前綴的非空行（例：diff -ru 夾在兩個檔之間的那行）。
@@ -727,8 +744,8 @@ export function parseDiff(diffText) {
   const files = [];
   const L = diffText.split(/\r?\n/);
   const gitFormat = L.some((l) => l.startsWith('diff --git '));
-  let cur = null, newLine = 0, oldLeft = 0, newLeft = 0, inHunk = false;
-  let headerOld = null, minusOld = null;
+  let cur = null, newLine = 0, oldLine = 0, oldLeft = 0, newLeft = 0, inHunk = false;
+  let headerOld = null, minusOld = null, minusNull = false;
   /** --- / +++ 後面的路徑：引號路徑解跳脫，不帶引號的去掉 tab 後的時間戳。 */
   const pathOf = (s) => (s.startsWith('"') ? unquotePath(s) : s.replace(/\t.*$/, ''));
   for (let li = 0; li < L.length; li++) {
@@ -737,42 +754,49 @@ export function parseDiff(diffText) {
       const leave = raw.startsWith('diff --git ') || /^@@ -\d/.test(raw) || (raw !== '' && !/^[ +\-\\]/.test(raw));
       if (!leave) {
         if (raw.startsWith('\\')) continue;   // \ No newline at end of file
-        if (raw.startsWith('+')) { cur.added.add(newLine); cur.lines.set(newLine, raw.slice(1)); newLine++; newLeft--; }
-        else if (raw.startsWith('-')) oldLeft--;
-        else { cur.lines.set(newLine, raw.slice(1)); newLine++; newLeft--; oldLeft--; }
+        const hk = cur.hunkList.at(-1);
+        if (raw.startsWith('+')) { cur.added.add(newLine); cur.lines.set(newLine, raw.slice(1)); hk.added.push(newLine); newLine++; newLeft--; }
+        else if (raw.startsWith('-')) { cur.oldLines.set(oldLine, raw.slice(1)); hk.removed.push(oldLine); oldLine++; oldLeft--; }
+        else { cur.lines.set(newLine, raw.slice(1)); cur.oldLines.set(oldLine, raw.slice(1)); newLine++; oldLine++; newLeft--; oldLeft--; }
         if (oldLeft <= 0 && newLeft <= 0) inHunk = false;
         continue;
       }
       inHunk = false;
     }
     if (raw.startsWith('diff --git ')) {
-      cur = null; minusOld = null;
+      cur = null; minusOld = null; minusNull = false;
       const two = splitGitHeader(raw.slice(11));
       headerOld = two ? two[0] : null;
       continue;
     }
-    if (raw.startsWith('--- ')) { const p = pathOf(raw.slice(4)); minusOld = p === '/dev/null' ? null : p; continue; }
+    if (raw.startsWith('--- ')) { const p = pathOf(raw.slice(4)); minusNull = p === '/dev/null'; minusOld = minusNull ? null : p; continue; }
     if (raw.startsWith('+++ ')) {
       const p = pathOf(raw.slice(4));
-      cur = p === '/dev/null' ? null : { path: stripPrefix(headerOld ?? minusOld, p, gitFormat), added: new Set(), lines: new Map() };
-      if (cur) files.push(cur);
-      headerOld = null; minusOld = null;
+      if (p === '/dev/null') cur = null;
+      else {
+        const [oldRel, newRel] = stripPrefix(headerOld ?? minusOld, p, gitFormat);
+        // --- /dev/null = 新檔，沒有舊版本可讀
+        cur = { path: newRel, oldPath: minusNull ? null : oldRel ?? newRel, added: new Set(), lines: new Map(), oldLines: new Map(), hunkList: [] };
+        files.push(cur);
+      }
+      headerOld = null; minusOld = null; minusNull = false;
       continue;
     }
-    const h = raw.match(/^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+    const h = raw.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
     if (h && cur) {
       // 整檔都在 hunk 裡 = 只有一個 hunk、舊側是空的（@@ -0,0 +1,N @@）；第二個 hunk 出現就不算
       cur.hunks = (cur.hunks || 0) + 1;
       cur.full = cur.hunks === 1 && /^@@ -0,0 \+1(,\d+)? @@/.test(raw);
-      oldLeft = h[1] == null ? 1 : Number(h[1]); newLine = Number(h[2]); newLeft = h[3] == null ? 1 : Number(h[3]);
+      oldLine = Number(h[1]); oldLeft = h[2] == null ? 1 : Number(h[2]); newLine = Number(h[3]); newLeft = h[4] == null ? 1 : Number(h[4]);
+      cur.hunkList.push({ removed: [], added: [] });
       inHunk = oldLeft > 0 || newLeft > 0;
     }
   }
   return files.filter((f) => f.added.size);
 }
 
-/** 用 hunk 看得到的新側行重建內容（看不到的行留空）。 */
-const rebuild = (f) => { const max = Math.max(0, ...f.lines.keys()); const arr = []; for (let i = 1; i <= max; i++) arr.push(f.lines.get(i) ?? ''); return arr.join('\n'); };
+/** 用 hunk 看得到的新側行重建內容（看不到的行留空）；side = 'old' 時重建舊側（--diff 模式「改到的舊行」用）。 */
+const rebuild = (f, side = 'new') => { const m = side === 'old' ? f.oldLines : f.lines; const max = Math.max(0, ...m.keys()); const arr = []; for (let i = 1; i <= max; i++) arr.push(m.get(i) ?? ''); return arr.join('\n'); };
 
 /** 執行 git（cwd = repo 根），回 stdout 字串；失敗丟錯。 */
 function gitIn(root) {
@@ -787,7 +811,7 @@ export const HASHED_WHY = 'vendor / 產物 / 壓縮檔（檔名像打包產物�
 /**
  * 這個檔該不該排除、為什麼（回原因字串；不排除回 null）。掃得到內容的檔（scanFiles）與讀不到內容的檔（run 裡的 unreadable）
  * 共用這一組條件，讀不到的 vendor / --ignore 檔才不會被算成「有畫面檔沒掃」。
- * content 是 null（讀不到）時只用 --ignore、skill 目錄、linguist 標記、vendor 路徑、token 檔，不套產物規則（isBuiltArtifact）。
+ * content 是 null（讀不到）時只用 --ignore、skill 目錄、linguist 標記、vendor 路徑、token 檔（地圖 / --tokens 列的路徑），不套產物規則（isBuiltArtifact）。
  */
 export function excludeReason(p, content, opts) {
   const name = p.split('/').pop();
@@ -800,21 +824,58 @@ export function excludeReason(p, content, opts) {
   if (!opts.explicit && content != null && isBuiltArtifact(p, content)) {
     return hashedName(p) && !/\.min\./i.test(name) ? HASHED_WHY : 'vendor / 產物 / 壓縮檔';
   }
-  if ((opts.tokenPathList || []).includes(p) || (!opts.explicit && TOKEN_NAME.test(name))) return 'token 檔（在這裡定義 token 是正常的）';
+  // token 檔只認地圖「token 來源」欄與 --tokens 列的路徑，不看檔名（檔頭「不從檔名猜 token 檔」）
+  if ((opts.tokenPathList || []).includes(p)) return 'token 檔（在這裡定義 token 是正常的）';
   return null;
+}
+
+/**
+ * 命中值的比對鍵：色值（color-literal / color-var-def 同一組）換算成 RGBA 整數比，`#FFF`、`#ffffff`、`rgb(255,255,255)` 同鍵；
+ * 換算不了的色彩空間與其他種類比去空白、小寫後的字串。「改到的舊行」與「沿用 / 新色碼」共用這一個，兩處才不會對同一個值判得不同。
+ */
+export function valueKey(kind, value) {
+  if (/^color/.test(kind)) {
+    const c = parseColor(value);
+    return 'color|' + (Array.isArray(c) ? c.map((x, i) => Math.round(x * (i === 3 ? 100 : 255))).join(',') : value.toLowerCase().replace(/\s+/g, ''));
+  }
+  return `${kind}|${value.toLowerCase().replace(/\s+/g, ' ').trim()}`;
+}
+
+/**
+ * 改到的舊行：把「舊行原本就有的值」從命中裡拿掉。found = 新版本的命中、oldHits = 舊版本被刪掉那些行的命中、hunks = parseDiff 的 hunkList。
+ * 逐 hunk 計數：舊行裡每個值出現幾次（每行每值一次，與 scanContent 的去重一致），新增行依序抵掉，抵完的照報。
+ * 回 {kept, carried}。
+ */
+export function dropCarried(found, oldHits, hunks) {
+  const hunkOf = new Map();
+  hunks.forEach((h, i) => h.added.forEach((n) => hunkOf.set(n, i)));
+  const avail = hunks.map((h) => {
+    const rm = new Set(h.removed), m = new Map();
+    for (const o of oldHits) if (rm.has(o.line)) { const k = valueKey(o.kind, o.value); m.set(k, (m.get(k) || 0) + 1); }
+    return m;
+  });
+  const kept = [], carried = [];
+  for (const h of found) {
+    const m = hunkOf.has(h.line) ? avail[hunkOf.get(h.line)] : null, k = valueKey(h.kind, h.value);
+    if (m && m.get(k) > 0) { m.set(k, m.get(k) - 1); carried.push(h); } else kept.push(h);
+  }
+  return { kept, carried };
 }
 
 /**
  * 掃一組 {path, content, added}：先用 excludeReason 剔除 skill 定義目錄、vendor、壓縮檔、--ignore、token 檔，再判畫面檔，最後套規則。
  * opts = {root, map, tokenFiles: {path → tokens[]}, extraTokens[], ignore[], skillDir(path)→bool, readAt / listDir / exists（judgeScreen 的檔案存取）, noTokenSource}
  * items 的 partial = true 表示 content 是從 hunk 拼回來的不完整內容（--diff 模式改過的既有檔）。
+ * items 的 hunks（parseDiff 的 hunkList）＋ oldPath ＋ readOld()（舊版本內容，讀不到回 null）：有刪除行時用 dropCarried 拿掉改到的舊行原本就有的值。
+ *   沒有 hunks 的（--files、未追蹤檔）整檔都是新的，不比。
  * noTokenSource = 整個專案沒有 token 來源（檔頭「沒有 token 來源」第 1、2 條）：此時自己也沒定義變數、內容完整的檔，命中加 `record_only: true`；
  * 其餘情況命中物件與原本完全相同（不加這個欄位）。
- * 回 {hits, scanned[], skipped[]}。
+ * 回 {hits, scanned[], skipped[], carried}（carried = 改到的舊行抵掉的筆數）。
  */
 export function scanFiles(items, opts) {
   const { map = { regions: [], types: null }, extraTokens = [] } = opts;
   const hits = [], scanned = [], skipped = [];
+  let carried = 0;
   const cache = {};   // 同一輪的 judgeScreen 共用：同目錄的清單與同類檔內容只拿一次
   for (const it of items) {
     const p = it.path;
@@ -826,13 +887,23 @@ export function scanFiles(items, opts) {
     const region = map.regions.find((r) => r.globs.some((g) => g.test(p)));
     const tokens = [...extraTokens, ...(region ? region.tokenFiles.flatMap((f) => (opts.tokenFiles && opts.tokenFiles[f]) || []) : [])];
     scanned.push({ file: p, how: j.how, region: region ? region.name : null, tokens: tokens.length });
-    const found = scanContent(p, it.content, it.added, { tokens, mapTypes: map.types || [] });
+    let found = scanContent(p, it.content, it.added, { tokens, mapTypes: map.types || [] });
+    // 改到的舊行：只有 hunk 裡有刪除行、而且有命中時才讀舊版本
+    if (found.length && it.hunks && it.hunks.some((h) => h.removed.length)) {
+      const old = it.readOld ? it.readOld() : null;
+      if (old != null) {
+        const removed = new Set(it.hunks.flatMap((h) => h.removed));
+        const oldHits = scanContent(it.oldPath || p, old, removed, { tokens, mapTypes: map.types || [] });
+        const d = dropCarried(found, oldHits, it.hunks);
+        found = d.kept; carried += d.carried.length;
+      }
+    }
     // 第 3 條：專案沒有 token 來源、這個檔也沒自己定義變數 → 只記錄。
     // it.partial（--diff 只有 hunk 的既有檔）看不到整個檔，判不了「沒自己定義變數」，一律照常擋
     if (opts.noTokenSource && !it.partial && !tokens.length && !ownTokens(it.content).length) for (const h of found) h.record_only = true;
     hits.push(...found);
   }
-  return { hits, scanned, skipped };
+  return { hits, scanned, skipped, carried };
 }
 
 /** 解析命令列參數；格式不對丟 {usage} 錯。 */
@@ -865,11 +936,89 @@ export function parseArgs(argv) {
 /** 讀檔（相對 cwd 或絕對）；不存在回 null。 */
 const readMaybe = (p) => { try { return statSync(p).isFile() ? readFileSync(p, 'utf8') : null; } catch { return null; } };
 
+/** .gitattributes 標成 linguist-vendored / linguist-generated 的路徑（GitHub linguist 慣例）；舊版 git 沒有 --stdin 時回空集合，寧可多報。 */
+function linguistVendored(root, paths) {
+  const vendored = new Set();
+  if (!paths.length) return vendored;
+  try {
+    const out = execFileSync('git', ['check-attr', '--stdin', 'linguist-vendored', 'linguist-generated'], { cwd: root, input: paths.join('\n'), encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['pipe', 'pipe', 'ignore'] });
+    for (const l of out.split(/\r?\n/)) { const m = l.match(/^(.*): linguist-(?:vendored|generated): (?:set|true)$/); if (m) vendored.add(m[1]); }
+  } catch { /* 不略過 */ }
+  return vendored;
+}
+
+/** 一次讀多個 blob（git cat-file --batch，不逐檔開程序）：回 Map<sha, 內容>；讀不到的不在 Map 裡。 */
+function readBlobs(root, shas) {
+  const out = new Map();
+  const uniq = [...new Set(shas)];
+  if (!uniq.length) return out;
+  let buf;
+  try { buf = execFileSync('git', ['cat-file', '--batch'], { cwd: root, input: uniq.join('\n') + '\n', maxBuffer: 1024 * 1024 * 1024, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { return out; }
+  let i = 0;
+  while (i < buf.length) {
+    const nl = buf.indexOf(10, i);
+    if (nl < 0) break;
+    const head = buf.toString('utf8', i, nl).split(' ');   // <sha> blob <size> 或 <sha> missing
+    if (head.length < 3) { i = nl + 1; continue; }
+    const size = Number(head[2]);
+    out.set(head[0], buf.toString('utf8', nl + 1, nl + 1 + size));
+    i = nl + 1 + size + 1;
+  }
+  return out;
+}
+
+/**
+ * base 版本畫面檔裡每個色值出現幾次（valueKey → 次數），給「沿用 / 新色碼」用；只在有只記錄的色值命中時呼叫。
+ * 排除與畫面檔判斷和掃描本身同一套：exclude（excludeReason：vendor / 產物 / --ignore / skill 目錄 / linguist 標記）＋ judgeScreen。
+ * 讀檔次數：先拿一份一定達數行門檻的探測內容問 judge——判 NOT 的不看內容也不是畫面檔（名稱層就排除），判 name 的看名稱就是，
+ * 判 count 的才要真的內容再判一次；要讀的檔用一次 git cat-file --batch 讀完。
+ * 色值 = scanContent 整檔當新增行、沒有外部 token（同沒有 token 來源時的掃法，檔內變數定義不算命中）＋ 檔內變數定義的色值。
+ * 回 {counts: Map, files: 算進來的畫面檔數}；列不出檔案清單回 null。
+ */
+function baseColorCounts({ git, ref, root, mapTypes, exclude }) {
+  let tree;
+  try { tree = git('ls-tree', '-r', '-z', '--full-tree', ref).split('\0').filter(Boolean); } catch { return null; }
+  const entries = [], dirs = new Map();
+  for (const l of tree) {
+    const tab = l.indexOf('\t'), [, type, sha] = l.slice(0, tab).split(' '), path = l.slice(tab + 1);
+    if (type !== 'blob') continue;   // 子目錄已由 -r 展開；子模組（commit）沒有內容
+    entries.push({ path, sha });
+    const d = posix.dirname(path);
+    if (!dirs.has(d)) dirs.set(d, []);
+    dirs.get(d).push(posix.basename(path));
+  }
+  const inTree = new Set(entries.map((e) => e.path));
+  const vendored = linguistVendored(root, entries.map((e) => e.path));
+  const access = { root, mapTypes, listDir: (d) => dirs.get(d) || [], exists: (p) => inTree.has(p), cache: {} };
+  const PROBE = '<div class="probe">\n'.repeat(8);
+  const need = [];
+  for (const e of entries) {
+    if (exclude(e.path, null, vendored)) continue;
+    const j = judgeScreen(e.path, { ...access, content: PROBE });
+    if (j.screen) need.push({ ...e, how: j.how });
+  }
+  const blobs = readBlobs(root, need.map((e) => e.sha));
+  const counts = new Map();
+  let files = 0;
+  for (const e of need) {
+    const content = blobs.get(e.sha);
+    if (content == null || !content.trim() || content.includes('\0')) continue;
+    if (exclude(e.path, content, vendored)) continue;   // 產物規則要看內容（isBuiltArtifact）
+    if (e.how === 'count' && !judgeScreen(e.path, { ...access, content }).screen) continue;
+    files++;
+    const n = content.replace(/\r\n?/g, '\n').split('\n').length;
+    const add = (kind, v) => { const k = valueKey(kind, v); counts.set(k, (counts.get(k) || 0) + 1); };
+    for (const h of scanContent(e.path, content, new Set(Array.from({ length: n }, (_, i) => i + 1)), { tokens: [], mapTypes: mapTypes || [] })) if (/^color/.test(h.kind)) add(h.kind, h.value);
+    for (const tk of ownTokens(content)) if (tk.rgba) add('color', tk.value);
+  }
+  return { counts, files };
+}
+
 /** 整個 CLI 流程（可被測試直接呼叫）：回 {code, out}。 */
 export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
   let o;
   try { o = parseArgs(argv); } catch (e) { return { code: 2, out: e.help ? USAGE : `用法錯誤：${e.message}\n\n${USAGE}` }; }
-  let root = cwd, git = null, headRef = null, items = [];
+  let root = cwd, git = null, headRef = null, baseRef = null, items = [];
   const notes = [], unreadable = [];
   if (!o.files && !o.diff) {
     try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
@@ -926,7 +1075,8 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     if (t == null) return { code: 2, out: `--diff 的 ${o.diff} 讀不到` };
     let parsed;
     try { parsed = parseDiff(t); } catch (e) { return { code: 2, out: `--diff 的內容解析失敗：${e.message}` }; }
-    items = parsed.map((f) => ({ path: f.path, content: rebuild(f), added: f.added, partial: !f.full }));
+    // 舊側也只有 hunk 裡的行：改到的舊行拿刪除行比（沒有上下文，見檔頭已知限制）
+    items = parsed.map((f) => ({ path: f.path, content: rebuild(f), added: f.added, partial: !f.full, hunks: f.hunkList, oldPath: f.oldPath, readOld: () => (f.oldPath ? rebuild(f, 'old') : null) }));
   } else {
     let args;
     if (!o.range) args = ['HEAD'];
@@ -944,10 +1094,13 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     catch (e) { return { code: 2, out: `git diff 失敗：${(e.stderr || e.message || '').toString().split('\n')[0]}` }; }
     let parsed;
     try { parsed = parseDiff(diff); } catch (e) { return { code: 2, out: `git diff 輸出解析失敗：${e.message}` }; }
+    // diff 的舊側就是 base：改到的舊行讀它（改名時用舊路徑），沿用 / 新色碼也拿它比
+    baseRef = args[0];
+    const readOldAt = (p) => { try { return git('cat-file', 'blob', `${baseRef}:${p}`); } catch { return null; } };
     for (const f of parsed) {
       const content = readAt(f.path);
       if (content == null) { unreadable.push(f.path); continue; }
-      items.push({ path: f.path, content, added: f.added });
+      items.push({ path: f.path, content, added: f.added, hunks: f.hunkList, oldPath: f.oldPath, readOld: () => (f.oldPath ? readOldAt(f.oldPath) : null) });
     }
     if (!headRef && o.untracked) {
       for (const p of git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean)) {
@@ -983,14 +1136,8 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
   const exists = (p) => existsSync(join(root, p)) || (git && headRef ? (() => { try { git('cat-file', '-e', `${headRef}:${p}`); return true; } catch { return false; } })() : false);
 
   // 專案用 .gitattributes 標成第三方 / 產生的檔（GitHub linguist 慣例）：照標記略過。讀的是工作區的 .gitattributes
-  const vendored = new Set();
-  const attrPaths = [...items.map((i) => i.path), ...unreadable];   // 讀不到內容的檔也要過同一組排除，一起查
-  if (attrPaths.length) {   // --diff / --files 模式只要 cwd 在 repo 裡也照樣讀
-    try {
-      const out = execFileSync('git', ['check-attr', '--stdin', 'linguist-vendored', 'linguist-generated'], { cwd: root, input: attrPaths.join('\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
-      for (const l of out.split(/\r?\n/)) { const m = l.match(/^(.*): linguist-(?:vendored|generated): (?:set|true)$/); if (m) vendored.add(m[1]); }
-    } catch { /* 舊版 git 沒有 --stdin 時不略過，寧可多報 */ }
-  }
+  // 讀不到內容的檔也要過同一組排除，一起查；--diff / --files 模式只要 cwd 在 repo 裡也照樣讀
+  const vendored = linguistVendored(root, [...items.map((i) => i.path), ...unreadable]);
   const res = scanFiles(items, { root, map, tokenFiles, extraTokens, ignore: o.ignore, tokenPathList, skillDir, readAt, listDir, exists, vendored, explicit: !!o.files, noTokenSource });
   // 讀不到內容的檔：先過與 scanFiles 同一組排除（vendor、--ignore 等不算數），剩下看名稱判得出是畫面檔的，才是「沒掃完整」
   const unreadableScreen = [];
@@ -1007,6 +1154,18 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
   // 被檔名雜湊規則略過的檔：規則會誤判手寫檔（Base-ButtonV2.js、theme-Dark2024.css），檔名要讓人看得到，不能只留在 skipped
   const hashed = res.skipped.filter((x) => x.why === HASHED_WHY).map((x) => x.file);
   if (hashed.length) notes.push(`另有 ${hashed.length} 個檔名像打包產物、已略過：${hashed.slice(0, 5).join('、')}${hashed.length > 5 ? '…' : ''}（是手寫檔就用 --files 明列重掃）`);
+  if (res.carried) notes.push(`另有 ${res.carried} 筆是改到的舊行原本就有的值（同一段的舊行也有），不算這次的命中`);
+  // 沿用 / 新色碼：只記錄的色值命中和 base 版本的畫面檔比（檔頭「沿用 / 新色碼」）
+  let colorHistory = null;
+  const roColor = res.hits.filter((h) => h.record_only && /^color/.test(h.kind));
+  if (roColor.length) {
+    const bc = git && baseRef ? baseColorCounts({ git, ref: baseRef, root, mapTypes: map.types,
+      exclude: (p, content, v) => excludeReason(p, content, { ignore: o.ignore, tokenPathList, skillDir, vendored: v, explicit: false }) }) : null;
+    if (bc) {
+      colorHistory = { base: baseRef, screen_files: bc.files };
+      for (const h of roColor) h.base_seen = bc.counts.get(valueKey(h.kind, h.value)) || 0;
+    } else notes.push(`沒有 base 版本可比${git ? `（讀不到 ${baseRef} 的檔案清單）` : '（--diff / --files 模式）'}，分不出沿用站上原有的色碼和新色碼`);
+  }
   const allTokens = [...extraTokens, ...Object.values(tokenFiles).flat()];
   const recordOnly = res.hits.filter((h) => h.record_only).length;
   const summary = {
@@ -1022,6 +1181,9 @@ export function run(argv, { cwd = process.cwd(), stdin = '' } = {}) {
     record_only: recordOnly,
     // 提醒只在至少掃了一個畫面檔時給：沒有畫面檔的輪次跟 token 無關，提醒只是噪音
     token_reminder: noTokenSource && res.scanned.length ? TOKEN_REMINDER : null,
+    // 改到的舊行原本就有、不算命中的筆數；沿用 / 新色碼比對的 base（沒比就是 null）
+    carried_over: res.carried,
+    color_history: colorHistory,
   };
   return { result: true, code: exitCode(res.hits.length - recordOnly, recordOnly, unreadableScreen.length), out: o.json ? JSON.stringify(summary, null, 2) : format(summary) };
 }
@@ -1040,7 +1202,8 @@ export function exitCode(blocking, recordOnly, unreadable) {
 /**
  * 給人看的輸出：一行摘要、每筆命中一段、最後一行判讀提醒。
  * 有 token 來源時（no_token_source=false）輸出與加入「只記錄」之前逐字相同；沒有時第一行標「沒有 token 來源、只記錄」、
- * 加一句 token_reminder（一輪一次），只記錄與照常處理的命中混在一起時每筆只記錄的命中標「・只記錄」。
+ * 加一句 token_reminder（每次執行一次），只記錄與照常處理的命中混在一起時每筆只記錄的命中標「・只記錄」。
+ * 有 base_seen 的命中（沒有 token 來源的色值）逐筆標「・新色碼」或「・沿用 N 次」，分布下面多一行兩種各幾筆，新色碼另有一句判讀。
  */
 function format(s) {
   const L = [];
@@ -1066,16 +1229,22 @@ function format(s) {
     const distinct = new Set(s.hits.map((h) => `${h.kind}|${h.value.toLowerCase()}`)).size;
     L.push(`  分布：${Object.entries(byKind).map(([k, n]) => `${k} ${n}`).join('、')}；不同的值 ${distinct} 個`);
   }
+  const seen = s.hits.filter((h) => 'base_seen' in h), fresh = seen.filter((h) => h.base_seen === 0);
+  if (s.color_history && seen.length) {
+    L.push(`  色碼：沿用 ${seen.length - fresh.length} 筆、新色碼 ${fresh.length} 筆（和 base ${s.color_history.base} 的 ${s.color_history.screen_files} 個畫面檔比；新色碼 = 那裡沒出現過的色值）`);
+  }
   for (const n of s.notes) L.push(`  注意：${n}`);
   for (const h of s.hits) {
     // 只記錄與照常處理混在一起時才逐筆標；全部只記錄時第一行已經講了
-    L.push(`${h.file}:${h.line}  [${h.kind}${h.record_only && blocking ? '・只記錄' : ''}]  ${h.value}`);
+    const seenTag = !('base_seen' in h) ? '' : h.base_seen === 0 ? '・新色碼' : `・沿用 ${h.base_seen} 次`;
+    L.push(`${h.file}:${h.line}  [${h.kind}${h.record_only && blocking ? '・只記錄' : ''}${seenTag}]  ${h.value}`);
     L.push(`    為什麼：${h.reason}`);
     if (h.suggest) L.push(`    建議：${h.suggest}`);
     L.push(`    原文：${h.text}`);
   }
   if (blocking) L.push('判讀：命中不一定錯。每筆改成 token，或在施工紀錄 / verify 結果寫一句理由才能留（例：第三方元件指定色、該區刻意且一致的慣例）。');
   if (ro) L.push(`判讀：${blocking ? `標「只記錄」的 ${ro} 筆` : '這輪的命中'}沒有 token 可換，不用改、也不擋；照樣寫進報告（hardcoded_values.record_only）。`);
+  if (fresh.length) L.push(`判讀：標「新色碼」的 ${fresh.length} 筆是站上原本沒有的顏色，等於新的視覺決策（同「沒有接近的 token」）：有設計稿或 user 指定就在施工紀錄記一句來由，沒有就先問 user；標「沿用」的照只記錄處理。`);
   return L.join('\n');
 }
 

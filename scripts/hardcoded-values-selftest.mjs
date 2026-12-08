@@ -12,6 +12,8 @@
  *         vendor 壓縮檔、skill 定義目錄、不跨區拿別區 token 當建議
  *   沒有 token 來源（N1–N5 / P1–P4）：沒地圖、沒 --tokens、檔內沒變數 → 只記錄、exit 3、提醒一輪一次；
  *         有 token 來源（--tokens、地圖列檔、列了讀不到、給了空檔）與自己定義 :root 色盤的頁 → 照常處理、輸出不變
+ *   #115 試跑回歸（T1、T2、T4；fixture history/）：檔名像 token 檔但沒登記的照掃；沒有 token 來源時色值標沿用幾次 / 新色碼；
+ *         改到的舊行原本就有的值不算。反面：只定義變數的檔 0 筆、有 token 來源不標沿用 / 新色碼、舊行的值被換掉照報、--diff 沒有 base 不標
  * 做法：把 scripts/test-fixtures/hardcoded-values/ 的 base/ 與 head/ 依序 commit 進一個臨時 git repo，untracked/ 疊上去不 add，
  * 用四種模式（a..b、a...b、--diff、工作區）跑 CLI，結果與 expected.json 逐筆比對（不多不少）。
  */
@@ -517,7 +519,7 @@ try {
       n2.code === 1 && n2h.length === 2 && pageHit?.value === '#445566' && !('record_only' in (pageHit || {})) && n2.json?.record_only === 1 && n2.json?.no_token_source === true,
       `code=${n2.code} ${JSON.stringify(n2h.map((h) => [h.file, h.value, h.record_only]))}`);
     check('N2 可讀輸出：只記錄的那筆標「・只記錄」、照常處理的不標；提醒一次；照常處理的判讀句還在',
-      count(n2t.out, '・只記錄') === 1 && /src\/plain2\.css:1 {2}\[color-literal・只記錄\]/.test(n2t.out) && /src\/page\.html:3 {2}\[color-literal\]/.test(n2t.out) && count(n2t.out, REMIND) === 1 && n2t.out.includes('命中不一定錯'),
+      count(n2t.out, '・只記錄') === 1 && /src\/plain2\.css:1 {2}\[color-literal・只記錄・新色碼\]/.test(n2t.out) && /src\/page\.html:3 {2}\[color-literal\]/.test(n2t.out) && count(n2t.out, REMIND) === 1 && n2t.out.includes('命中不一定錯'),
       n2t.out.slice(0, 400));
 
     // N3 地圖在、但每個區塊的 token 來源都是「—」：仍算沒有 token 來源
@@ -708,6 +710,73 @@ try {
     reads = 0;
     const j2 = M.judgeScreen('app/new.php', { root, content: '', readAt: (p) => (p === 'app/s01.php' ? null : readAt(p)), listDir: () => ['s01.php', 's02.php'] });
     check('RV3 反面 列到的名稱讀不到內容（例如其實是目錄）：當成空內容、不達門檻、判 NOT', j2.screen === false, JSON.stringify(j2));
+  }
+
+  // ── #115 試跑回歸（T1、T2、T4；T3 提醒轉告次數在文件，契約 P26 守）：fixture history/，每條修正前紅、修正後綠，各附反面 ──
+  {
+    const hx = join(tmp, 'history');
+    mkdirSync(hx);
+    const gh = gitAt(hx);
+    gh('init', '-q');
+    cpSync(join(FX, 'history', 'base'), hx, { recursive: true });
+    gh('add', '-A'); gh('commit', '-q', '-m', 'base');
+    cpSync(join(FX, 'history', 'head'), hx, { recursive: true });
+    gh('add', '-A'); gh('commit', '-q', '-m', 'head');
+    const H = expected.history;
+    const S = 'assets/site.css';
+    const sig = (r) => `code=${r.code} ${JSON.stringify({ nts: r.json?.no_token_source, ro: r.json?.record_only, hits: (r.json?.hits || []).map((h) => `${h.file}:${h.line} ${h.value}`), notes: r.json?.notes })}`;
+    /** 命中逐筆比之外，再比 base_seen（期望有寫才比；期望沒寫的命中不得帶 base_seen）。 */
+    const seenBad = (hits, want) => want.flatMap((w) => {
+      const h = (hits || []).find((x) => x.file === w.file && x.kind === w.kind && x.value === w.value && x.text.includes(w.at));
+      if (!h) return [];
+      if ('base_seen' in w) return h.base_seen === w.base_seen ? [] : [`${w.file} ${w.value} base_seen 應 ${w.base_seen} 得 ${h.base_seen}`];
+      return 'base_seen' in h ? [`${w.file} ${w.value} 不該有 base_seen（有 token 來源）`] : [];
+    });
+
+    const nt = cli(['HEAD~1..HEAD', '--json'], hx), ntt = cli(['HEAD~1..HEAD'], hx);
+    const ntHits = nt.json?.hits || [];
+    // T1 token 檔不從檔名猜：地圖沒列、也沒給 --tokens 的 theme.css / tokens.css 照掃
+    check('T1 檔名像 token 檔（theme.css、tokens.css）但地圖與 --tokens 都沒列：照掃，不以「token 檔」略過；theme.css 的寫死色值照報',
+      ['assets/theme.css', 'assets/tokens.css'].every((f) => (nt.json?.scanned || []).some((s) => s.file === f)) && !(nt.json?.skipped || []).some((s) => /token 檔/.test(s.why))
+        && ntHits.some((h) => h.file === 'assets/theme.css' && h.value === '#445566'),
+      JSON.stringify({ skipped: (nt.json?.skipped || []).map((s) => `${s.file}:${s.why}`), scanned: (nt.json?.scanned || []).map((s) => s.file) }));
+    check('T1 反面 只定義變數的 tokens.css（沒有 token 來源）：照掃、0 筆——自己的變數定義就是它的 token，不報',
+      !ntHits.some((h) => h.file === 'assets/tokens.css'), JSON.stringify(ntHits.filter((h) => h.file === 'assets/tokens.css')));
+    // T2＋T4：沒有 token 來源。舊行只加 white-space 不算；其餘逐筆比，並比 base_seen（沿用幾次 / 0 = 新色碼）
+    check('T2/T4 沒有 token 來源：exit 3、全部只記錄', nt.code === 3 && ntHits.length > 0 && ntHits.every((h) => h.record_only === true), sig(nt));
+    sameHits('T2/T4 沒有 token 來源（HEAD~1..HEAD）', ntHits, H.no_token_hits);
+    const sb = seenBad(ntHits, H.no_token_hits);
+    check('T2 沒有 token 來源：每筆色值標 base 版本畫面檔裡出現幾次（Markdown 與 dist/ 產物裡的不算；大小寫、rgba 寫法不同算同色）', sb.length === 0, sb.join('；'));
+    check('T2 可讀輸出：新色碼標「・新色碼」、沿用的標「・沿用」，摘要一行分開計數，判讀提到新色碼要交代來由',
+      /assets\/site\.css:3 {2}\[color-literal・新色碼\] {2}#222222/.test(ntt.out) && /assets\/site\.css:7 {2}\[color-literal・沿用 1 次\] {2}#8B5E3C/.test(ntt.out)
+        && /沿用 4 筆、新色碼 3 筆/.test(ntt.out) && /新色碼/.test(ntt.out.split('\n').filter((l) => l.startsWith('判讀')).join('')),
+      ntt.out.slice(0, 600));
+    check('T4 舊行只多加一個屬性：那行原本就有的 #6d4528 不算命中；同一段新增的 .price-sale 照報；JSON carried_over=1',
+      !ntHits.some((h) => h.file === S && h.text.startsWith('.price {')) && ntHits.some((h) => h.text.startsWith('.price-sale')) && nt.json?.carried_over === 1,
+      JSON.stringify({ carried: nt.json?.carried_over, price: ntHits.filter((h) => h.text.startsWith('.price')).map((h) => h.text) }));
+    check('T4 反面 舊行的值被換掉（.tag #111111 → #222222）：新值照報', ntHits.some((h) => h.value === '#222222'), '');
+
+    // <base> 模式（base 到工作區）：與 a..b 相同
+    const wb = cli(['HEAD~1', '--json'], hx);
+    sameHits('T2/T4 <base> 模式（HEAD~1 到工作區）', wb.json?.hits, H.no_token_hits);
+    const wsb = seenBad(wb.json?.hits, H.no_token_hits);
+    check('T2 <base> 模式：base_seen 與 a..b 相同', wsb.length === 0, wsb.join('；'));
+
+    // 有 token 來源：舊行規則照樣適用（不逼人改這次沒碰的顏色）；沒有沿用 / 新色碼標記（建議欄已經說了接不接近）
+    const tk = cli(['HEAD~1..HEAD', '--tokens', 'assets/brand-tokens.css', '--json'], hx), tkt = cli(['HEAD~1..HEAD', '--tokens', 'assets/brand-tokens.css'], hx);
+    check('T4 有 token 來源：exit 1、命中都沒有 record_only', tk.code === 1 && (tk.json?.hits || []).every((h) => !('record_only' in h)), sig(tk));
+    sameHits('T4 有 token 來源（--tokens）', tk.json?.hits, H.token_hits);
+    const tsb = seenBad(tk.json?.hits, H.token_hits);
+    check('T2 反面 有 token 來源：命中不帶 base_seen、可讀輸出沒有「新色碼」「沿用」', tsb.length === 0 && !/新色碼|・沿用/.test(tkt.out), tsb.join('；') + tkt.out.slice(0, 300));
+
+    // --diff（-U0）：舊側只有 hunk 裡的刪除行，照樣認得出舊行原本的值；沒有 base 版本可比，不標 base_seen、注意事項明說
+    const patch = join(tmp, 'history.patch');
+    writeFileSync(patch, gh('diff', '-U0', '--no-color', 'HEAD~1', 'HEAD'));
+    const dp = cli(['--diff', patch, '--json'], hx);
+    const dpWant = H.no_token_hits.map(({ base_seen, ...w }) => w);
+    sameHits('T4 --diff（-U0 patch）：舊行原本的值同樣不算', dp.json?.hits, dpWant);
+    check('T2 --diff 沒有 base 版本可比：命中不帶 base_seen、notes 說分不出沿用與新色碼',
+      (dp.json?.hits || []).every((h) => !('base_seen' in h)) && (dp.json?.notes || []).some((n) => /分不出沿用/.test(n)), sig(dp));
   }
 
   // 離開碼優先序（純函式）：有要處理的命中 1 > 只記錄 3 > 讀不到 2 > 0

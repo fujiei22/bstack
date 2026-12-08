@@ -1,0 +1,9 @@
+.price { color: #6d4528; font-weight: bold; white-space: nowrap; }
+.price-sale { color: #6d4528; }
+.tag { color: #222222; }
+.box { background: #eeeeee; border: 1px solid #cccccc; }
+.link { color: #8b5e3c; }
+.shadow { box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.cta { color: #8B5E3C; background: #f3d9b1; }
+.note { color: #2a6f97; }
+.card { box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25); }

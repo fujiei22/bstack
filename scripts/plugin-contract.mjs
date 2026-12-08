@@ -1252,6 +1252,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 // P26b 接線：design-language §對齊檢查清單、design-direction §產出自檢、execute-plan §前端檔處理、verify-done §寫死值掃描 四處都寫得出腳本名；
 //      verify-done 產 verify_results.hardcoded_values、finish-branch PR 模板讀——兩端欄位名對不上，PR 就漏寫留下了哪些寫死值。
 //      沒有 token 來源的 no_token_source / record_only（2026-12-07）：腳本 JSON、verify-done hand-off、PR 模板三端同名。
+//      「可以建立 token 檔」提醒整個 branch 轉告一次（#115 試跑）：design-language / execute-plan / verify-done 寫同一句與同一個去重記號。
 // P26c 配方格式：design-language §設計配方 範本的三行表頭（區塊 / token 來源 / 來由）與八個段落標題，和 §失效檢查 驗證指令 grep 的表頭字樣、
 //      design-direction 寫的配方路徑三處一致——表頭改字，驗證指令就靜默讀不到 token 來源（全部當成找不到、或全部跳過）。
 //      §照設計稿施工 錨點存在且 execute-plan 指得到。
@@ -1291,6 +1292,11 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   // verify-done 寫的「沒有畫面檔」那句要真的是腳本會印的字（第 3 批審查：文件寫一句、腳本印另一句，照文件判讀的人對不上）
   for (const phrase of ['寫死值掃描：沒有畫面檔', '個畫面檔讀不到、沒掃', '沒有 token 來源、只記錄']) {
     if (!vdMd.includes(phrase) || !(exists(hv) && rd(hv).includes(phrase))) bad.push(`verify-done 與 hardcoded-values.mjs 要寫同一句「${phrase}」`);
+  }
+  // 「可以建立 token 檔」的提醒：腳本每次執行都印，轉告 user 是整個 branch 一次（#115 試跑：每個 task 都轉告一次）。
+  // 三處呼叫端寫同一句、同一個去重記號，一處改掉就會回到每次轉告
+  for (const [k, text] of [['design-language §對齊檢查清單', wired['design-language §對齊檢查清單']], ['execute-plan §前端檔處理', wired['execute-plan §前端檔處理']], ['verify-done §寫死值掃描', wired['verify-done §寫死值掃描']]]) {
+    for (const phrase of ['整個 branch 只轉告 user 一次', '已轉告：可以建立 token 檔']) if (!(text || '').includes(phrase)) bad.push(`${k} 沒寫「${phrase}」（token 檔提醒會每個 task 轉告一次）`);
   }
   // P26c
   // 範本在 fence 裡、自己帶 `## 設計意圖` 等標題，section2 會在第一個就截斷；改取到下一個 `## §` 標題為止

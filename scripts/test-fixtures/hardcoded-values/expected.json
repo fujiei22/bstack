@@ -190,5 +190,110 @@
       "value": "#fafafa",
       "at": "class=\"new\""
     }
-  ]
+  ],
+  "history": {
+    "_說明": "#115 試跑回歸（history/）：base/ 是第一個 commit、head/ 疊上去是第二個 commit，沒有設計地圖。no_token_hits = 不給 --tokens 跑 HEAD~1..HEAD 的命中（全部只記錄）；base_seen = 這個色值在 base 版本畫面檔裡出現幾次（0 = 新色碼；notes/ 的 Markdown 與 dist/ 產物不算）。token_hits = 給 --tokens assets/brand-tokens.css 時的命中（照常處理、沒有 base_seen）。兩種都不得有 .price 那行：舊行只加了 white-space，#6d4528 原本就在。theme.css / tokens.css 檔名像 token 檔，但地圖與 --tokens 都沒列，照掃。",
+    "no_token_hits": [
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#6d4528",
+        "at": ".price-sale",
+        "base_seen": 2
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#222222",
+        "at": ".tag",
+        "base_seen": 0
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#8B5E3C",
+        "at": ".cta",
+        "base_seen": 1
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#f3d9b1",
+        "at": ".cta",
+        "base_seen": 0
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#2a6f97",
+        "at": ".note",
+        "base_seen": 1
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "rgba(0, 0, 0, 0.25)",
+        "at": ".card",
+        "base_seen": 1
+      },
+      {
+        "file": "assets/theme.css",
+        "kind": "color-literal",
+        "value": "#445566",
+        "at": ".hero-title",
+        "base_seen": 0
+      }
+    ],
+    "token_hits": [
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#6d4528",
+        "at": ".price-sale",
+        "suggest": "var(--c-brand)`（同值"
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#222222",
+        "at": ".tag"
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#8B5E3C",
+        "at": ".cta"
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#f3d9b1",
+        "at": ".cta"
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "#2a6f97",
+        "at": ".note"
+      },
+      {
+        "file": "assets/site.css",
+        "kind": "color-literal",
+        "value": "rgba(0, 0, 0, 0.25)",
+        "at": ".card"
+      },
+      {
+        "file": "assets/theme.css",
+        "kind": "color-literal",
+        "value": "#445566",
+        "at": ".hero-title"
+      },
+      {
+        "file": "assets/tokens.css",
+        "kind": "color-var-def",
+        "value": "#fafafa",
+        "at": "--c-paper"
+      }
+    ]
+  }
 }
