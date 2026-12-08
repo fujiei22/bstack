@@ -26,6 +26,8 @@ Playwright MCP 的 browser session **跨對話共用**：上輪 cookie / URL / l
 啟動時（必）：
   1. mcp__playwright__browser_close   # 清繼承的髒 state
   2. mcp__playwright__browser_navigate <preview_url>  # 顯式 reset 到目標
+     之後每次 navigate 完先 browser_evaluate `() => performance.getEntriesByType('navigation')[0]?.responseStatus`：
+     不是 200 → 該 scenario INCONCLUSIVE（頁面沒載到），不量測、不存基準
 
 每 scenario 切換：
   - 同 origin 同 viewport：browser_navigate 新 URL
@@ -179,7 +181,7 @@ steps 出現 `inventory` 時跑，用來證明「改版後原本的連結、欄�
 - Network: <同上>
 
 ## Report path
-- <output_dir>/report.md  （你也要寫一份完整 report 落這、含全 scenario 細節）
+- 不寫：子 agent 寫不了報告檔（host 會擋）。全 scenario 細節接在本 summary 後面、放在同一則回覆，由 frontend-test 寫成 report.md
 ```
 
 ## §PII mask

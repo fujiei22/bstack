@@ -29,7 +29,7 @@ verify-done 的「UI / browser e2e」子流程，**Mode A 架構**：規劃 / us
 4. **解析 `<branch-name>`**（§branch-name fallback 鏈）、建 `docs/work/<branch-name>/test-reports/<YYYYMMDD-HHmm>/screenshots/`。
 5. **規劃測試矩陣 table**（含 scenario / viewport / steps / expected 4 欄）；矩陣命中 page-audit 或功能清單的列，在 steps 放 `audit` / `inventory`（見 §頁面量測與功能比對）。
 6. **Spawn `frontend-e2e-runner` agent**（見 §Dispatch）。
-7. **收 agent summary**（M PASS / F FAIL / I INCONCLUSIVE + report.md path + 每個 scenario 的 Visual review 與找毛病結果），照 §證據分級 整理成 `evidence` 欄位；`visual_review` 的合併規則見該節。
+7. **收 agent summary**，把回覆全文寫成 `<report_dir>/report.md`（runner 是子 agent、寫不了報告檔）（M PASS / F FAIL / I INCONCLUSIVE + 每個 scenario 的 Visual review 與找毛病結果），照 §證據分級 整理成 `evidence` 欄位；`visual_review` 的合併規則見該節。
 8. **Path 展開**：agent 回的相對路徑（如 `screenshots/login-step3.png`）→ repo-relative（如 `docs/work/<branch-name>/test-reports/<ts>/screenshots/login-step3.png`），寫進 hand-off state。
 9. **處置 §Result handling**（8a-8d 分支）。
 10. 寫 hand-off state、交回 verify-done。
@@ -66,7 +66,7 @@ Agent:
         expected: <success criterion>
       - ...
 
-    按 system prompt 跑、寫 report.md 落 output_dir、回嚴格結構化 summary（含每個 scenario 的 Visual review；沒開圖就寫 skipped，不准寫 passed）。
+    按 system prompt 跑、回嚴格結構化 summary 加全 scenario 細節（不寫 report.md，由我落檔）（含每個 scenario 的 Visual review；沒開圖就寫 skipped，不准寫 passed）。
     不准為了讓 scenario 過而改頁面、斷言或矩陣（你本來就不寫 source code）；檢查對某目標不適用時在 Waivers 提出，附 12 字以上理由。
 ```
 
