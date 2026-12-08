@@ -62,7 +62,29 @@
     { "path": "src/js/loading-overlay.js", "verdict": "NOT", "why": "已知限制：HTML 存在變數裡、只有 1 行，數行判不到" },
     { "path": "src/js/page-transition.js", "verdict": "NOT", "why": "已知限制：2 行，低於門檻" },
     { "path": "config/app.ini", "verdict": "NOT", "why": "其他類型、0 行" },
-    { "path": "docs/guide.mdx", "verdict": "SCREEN", "how": "count", "why": "其他類型命中 1 行就算" }
+    { "path": "docs/guide.mdx", "verdict": "SCREEN", "how": "count", "why": "其他類型命中 1 行就算" },
+    { "path": "dist/index.html", "verdict": "NOT", "why": "建置產物目錄 dist/ 底下的 .html 不算（排在第 1 層之前）" },
+    { "path": "build/page.html", "verdict": "NOT", "why": "建置產物目錄 build/（新檔也一樣）" },
+    { "path": "node_modules/widget/Button.vue", "verdict": "NOT", "why": "node_modules/ 底下的 .vue 不算" },
+    { "path": "public/vendor/theme/app.css", "verdict": "NOT", "why": "vendor/ 在任一層目錄都算" },
+    { "path": "docs/work/feat-x/design-demos/a.html", "verdict": "NOT", "why": "design-demos/ 是三方向示範稿，不是專案介面" },
+    { "path": "generated/report.html", "verdict": "NOT", "why": ".gitignore 命中的路徑（fixture 樹的 .gitignore 寫 generated/）" },
+    { "path": "src/distribution/page.html", "verdict": "SCREEN", "how": "name", "why": "目錄名只是含 dist 字樣、不是 dist/ 這一段，照樣第 1 層" },
+    { "path": "site/js/dialog.js", "verdict": "NOT", "why": "單獨判時 2 行低於門檻（沒有同批畫面檔引用它）" }
+  ],
+  "batch": [
+    { "paths": ["site/index.html", "site/js/dialog.js", "site/js/helpers.js", "lib/dialog.js", "site/js/widget.min.js"],
+      "expect": { "site/index.html": "SCREEN", "site/js/dialog.js": "SCREEN", "site/js/helpers.js": "NOT", "lib/dialog.js": "NOT", "site/js/widget.min.js": "NOT" },
+      "why": "對話框程式拆到另一個檔只有 2 行，被同批的 index.html 用 script src 引用 → 算；helpers.js 只被補判的 dialog.js 引用（不連鎖）、lib/dialog.js 同名不同路徑、widget.min.js 壓縮檔（多半是第三方函式庫）→ 不算" },
+    { "paths": ["site/js/list-view.js", "site/js/row-menu.js"],
+      "expect": { "site/js/list-view.js": "SCREEN", "site/js/row-menu.js": "SCREEN" },
+      "why": "2 行的檔 import 同批數行判到的畫面檔 → 算（引用方向不拘）" },
+    { "paths": ["site/js/list-view.js", "site/js/helpers.js", "src/js/page-transition.js"],
+      "expect": { "site/js/list-view.js": "SCREEN", "site/js/helpers.js": "NOT", "src/js/page-transition.js": "NOT" },
+      "why": "同批有畫面檔、但彼此沒有引用 → 1–2 行的檔照舊不算" },
+    { "paths": ["site/index.html", "app/Helpers/TwoLineBadge.php", "app/Http/Controllers/OrderController.php"],
+      "expect": { "site/index.html": "SCREEN", "app/Helpers/TwoLineBadge.php": "NOT", "app/Http/Controllers/OrderController.php": "NOT" },
+      "why": "沒被引用的 2 行 helper、0 行 controller 不受同批畫面檔影響" }
   ],
   "mapCheck": [
     { "map": "docs/reference/design-map.md", "changed": ["resources/views/admin/users/index.blade.php", "app/Http/Controllers/OrderController.php"], "status": "ok", "stale": [],
@@ -80,7 +102,12 @@
     { "map": "maps/bad-header.md", "changed": ["resources/views/admin/users/index.blade.php"], "status": "stale",
       "stale": ["表頭 區塊表表頭認不出來（找不到「檔案範圍」與「token 來源」兩欄）"],
       "why": "欄名寫錯時明說表頭認不出來，不靜默通過第 1 條、也不對每個改動檔誤報第 2 條" },
-    { "map": "maps/token-selector.md", "status": "ok", "stale": [], "why": "token 來源欄的 :root 不是路徑，不報第 1 條" }
+    { "map": "maps/token-selector.md", "status": "ok", "stale": [], "why": "token 來源欄的 :root 不是路徑，不報第 1 條" },
+    { "map": "docs/reference/design-map.md", "changed": ["dist/index.html"], "status": "ok", "stale": [],
+      "why": "建置產物不是畫面檔，不因為不在區塊範圍就要求重畫" },
+    { "map": "docs/reference/design-map.md", "changed": ["site/index.html", "site/js/dialog.js"], "status": "stale",
+      "stale": ["2 畫面檔不在任何區塊的檔案範圍 -> site/index.html", "2 畫面檔不在任何區塊的檔案範圍 -> site/js/dialog.js"],
+      "why": "同批引用補判到的畫面檔也要檢查區塊範圍（與判定用同一套）" }
   ],
   "repoDetect": [
     { "path": "tests/fixtures/screen-file-detect/tree/src/components/Card.vue", "verdict": "NOT", "why": "bstack 自己的 fixture：測試目錄排除排在第 1 層之前" },
@@ -106,6 +133,12 @@
     { "cwd": "repo", "args": ["--root", "tests/fixtures/screen-file-detect/tree", "tests/fixtures/screen-file-detect/tree/app/Helpers/PostRenderer.php"],
       "expect": "SCREEN\tcount\tapp/Helpers/PostRenderer.php", "why": "有 --root 時相對路徑以 cwd 為準" },
     { "cwd": "tree", "args": ["app/Helpers/PostRenderer.php"], "expect": "SCREEN\tcount\tapp/Helpers/PostRenderer.php",
-      "why": "沒有 --root 時照舊以 cwd（= 專案根）為準" }
+      "why": "沒有 --root 時照舊以 cwd（= 專案根）為準" },
+    { "cwd": "tree", "args": ["--check-map", "--map", "docs/reference/design-map.md", "src/components/Card.vue"], "expect": "map=stale", "exit": 1,
+      "why": "地圖失效回非 0，呼叫端不必只靠讀最後一行" },
+    { "cwd": "tree", "args": ["--check-map", "--map", "docs/reference/design-map.md", "resources/views/admin/users/index.blade.php"], "expect": "map=ok", "exit": 0,
+      "why": "地圖有效回 0" },
+    { "cwd": "tree", "args": ["--check-map", "--map", "maps/absent.md"], "expect": "map=absent", "exit": 0,
+      "why": "沒有地圖不算失效（呼叫端改走首次偵測），回 0" }
   ]
 }

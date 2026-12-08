@@ -80,7 +80,7 @@ headless 時 → B 類 `brainstorm/route-sketch`：路線是高成本決定，�
    node <plugin 根>/scripts/screen-file-detect.mjs <改動檔>...
    ```
 
-   每檔一行 `SCREEN` / `NOT` / `EXCLUDED`，最後一行 `involved=true|false`。腳本會先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`；**不用裸 `skills/` 比對**——某些專案有叫 `skills/` 的產品目錄），再逐檔過三層：第 1 層內建副檔名、第 2 層 `<專案>/docs/reference/design-map.md` 的 `## 本專案畫面檔類型` 段、第 3 層依類型分流（樣板與樣式語言看名稱、程式碼與其他類型數帶 class / style 的標籤）。腳本跑不起來 → 照 design-language §畫面檔判斷 的「跑不起來」處理，不要自己另寫一套。
+   每檔一行 `SCREEN` / `NOT` / `EXCLUDED`，最後一行 `involved=true|false`。腳本會先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`；**不用裸 `skills/` 比對**——某些專案有叫 `skills/` 的產品目錄）與 vendor / 建置產物（`dist/` 這類），再逐檔過三層：第 1 層內建副檔名、第 2 層 `<專案>/docs/reference/design-map.md` 的 `## 本專案畫面檔類型` 段、第 3 層依類型分流（樣板與樣式語言看名稱、程式碼與其他類型數帶 class / style 的標籤）。腳本跑不起來 → 照 design-language §畫面檔判斷 的「跑不起來」處理，不要自己另寫一套。
    > 為什麼不只比對副檔名：清單認不得 `.blade.php`、Pug、Twig 這類專案自己的樣板，那些畫面改動會靜默漏掉設計對齊（實測一個 Laravel 專案有 757 個 `.blade.php`）。為什麼交給腳本：三層有十幾張清單與兩個門檻，照文字手動跑容易出錯，兩處各抄一份也會漂。成本只有跑一次腳本（讀地圖一段、對程式碼與其他類型的改動檔數行），仍不載 design-language。
 2. **不命中** → hand-off state 寫 `design: {involved: false, scope: null, scope_evidence: null, size: null, precedent: false, map_status: unknown}`，**不載 design-language**，直接進 0c。
 3. **命中才載**：載入 `design-language`，**照它的使用契約從第 1 步跑**（第 1 步會重算 `involved`，結果必為 true，多一層自我校驗），取回六欄寫進 `design:` 區塊。
