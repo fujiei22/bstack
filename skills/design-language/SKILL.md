@@ -303,8 +303,9 @@ node <plugin 根>/scripts/screen-file-detect.mjs --check-map <改動檔>...
 **N/A 出口（六項通用）**：該區客觀上沒有這個維度時**標 N/A 並寫明依據**（檔名＋grep 結果），不算沒讀夠，例：`斷點：N/A（依據：docs/css/styles.css 全檔 @media 與 @container 皆零命中）`。第 5、6 項看的是**這次改動**而不是整區：
 - 第 5 項 N/A：這次 diff 的新增行沒有任何動畫或捲動觸發——CSS 過渡與動畫（`transition` `animation` `@keyframes`、Tailwind `animate-*`）、元件動畫（Vue `<Transition>`、framer-motion 的 `motion.` `whileHover` `whileInView`、GSAP / `ScrollTrigger`）、手寫逐格（`requestAnimationFrame`）、捲動觸發（`IntersectionObserver`、`scroll` 監聽、`onScroll` / `@scroll`）、自動播放（`autoplay`）。依據用這行，清單與上句一一對應：
   ```bash
-  git diff -U0 <base> -- . | grep '^+' | grep -ciE 'transition|animation|@keyframes|animate-|motion\.|whileHover|whileInView|gsap|ScrollTrigger|requestAnimationFrame|IntersectionObserver|scroll|autoplay'
+  git diff -U0 <base> -- . ':!*.md' ':!*.json' ':!*.test.*' ':!*.spec.*' ':!*__tests__/*' | grep '^+' | grep -ciE 'transition|animation|@keyframes|animate-|motion\.|whileHover|whileInView|gsap|ScrollTrigger|requestAnimationFrame|IntersectionObserver|scroll|autoplay'
   ```
+  （`':!…'` 排除文件、JSON 與測試檔：spec、量測基準 JSON 的說明文字本來就有 `requestAnimationFrame` 這類字樣，不排除的話建過基準後這項永遠要人工排除）
   （`-i`：Vue 的 `<Transition>`、React 動畫元件是大寫開頭）回 0 才能寫 `動態：N/A（依據：新增行動態 grep 0 筆）`；有命中就逐條判斷是不是動畫（例 `overflow-y: scroll` 不是），判完沒有才 N/A。
 - 第 6 項 N/A 要**兩個條件都成立**：① 這次沒新增或改動任何可點元素、表單欄位、dialog、鍵盤處理或文字容器寬度 ② `interaction-floor.md` §6 的合併 grep 對新增行 0 筆。**§6 那行不論如何都要跑**——只改樣式值也可能新增 `outline: none`、`width: 100vw`、px 行高、沒包的 `:hover`、`body { overflow: hidden }`；有命中就不能 N/A，逐條說明是慣例還是要修。
 
