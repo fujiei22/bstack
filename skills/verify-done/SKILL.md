@@ -75,7 +75,7 @@ node <plugin 根>/scripts/text-only-diff.mjs <base>...HEAD [--ignore <路徑前�
 plugin 根 = 本 skill 的 Base directory 往上兩層。它把整份 HTML 剝成骨架（文字節點剝掉、`data-*` 值歸零、script / style 原樣）後**依序**比對，任何不確定都回 NOT-TEXT-ONLY（fail-closed）：有 `.css / .js / .tsx …` 進 diff、沒有 HTML 改動、working tree 還有未 commit 的前端改動、新增 / 刪除的 HTML 檔。`--ignore` 只給「產出器重產且另有契約守著」的檔（例本 repo `--ignore docs/js/references-data.js`，由 `build-references.ps1 -Check` 守），不是萬用白名單。exit 0 才豁免；NOT 或腳本出錯都照原規則派 runner。判定邏輯由契約 P10a 對 9 個 fixture 執行守著。
 
 **smoke 四步（主 agent 自己跑 Playwright MCP，不派 agent）**：
-1. `node <plugin 根>/scripts/static-serve.mjs <站根> 8765`（背景跑；Playwright MCP 擋 `file://`；有 MIME 表，`type="module"` 才不會被 strict-MIME 擋）→ `browser_navigate` 改到的頁
+1. `node <plugin 根>/scripts/static-serve.mjs <站根> 8765`（背景跑；Playwright MCP 擋 `file://`；有 MIME 表，`type="module"` 才不會被 strict-MIME 擋）→ `browser_navigate` 改到的頁，先確認載入的是那一頁、不是 403 / 404 錯誤頁；是錯誤頁就停下查站根與網址，不往下判
 2. `browser_console_messages` 只看 error 級：必須零筆；有就是 FAIL，不豁免、退回派 runner
 3. 改動處存在：改文字 → `browser_find` / snapshot 找得到新文字；改 `data-*` → 看**渲染結果**不是原始碼（它可能驅動 JS，也可能被 CSS `[data-…]` 選擇器吃到；例 `data-upto` 改了就看該段落的節點鏈長度）
 4. 結束 server（kill 背景 task），免得下次撞 EADDRINUSE 或撞到舊 server
