@@ -10,13 +10,16 @@
  *   第 3 層 依類型分流：排除（二進位 / 圖 / 產物 / 無副檔名 / File-type 硬規則 / 鎖檔 / 測試）→ 樣板複合類型 → 樣式 / 樣板語言
  *          → 文件 / 資料不算 → 程式碼數帶 class / style 的標籤 CODE_MIN 行以上 → 其他類型 OTHER_MIN 行以上；
  *          新檔或空檔看同目錄同類型既有檔最多 3 個
- * 判定前先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 SKILL.md）底下的檔——那是工具範本，不是專案介面。
+ * 判定前先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 SKILL.md）底下的檔——那是工具範本，不是專案介面；
+ * 再剔除 vendor 與建置產物（VENDOR_DIRS 與 .gitignore 命中）、測試目錄。
+ * 一批一起判時另補一條：程式碼只有 1–2 行帶 class 的標籤、且與同批畫面檔互相引用 → 算（judgeBatch）。
  *
  * 用法（在被施工的專案根目錄跑；plugin 根 = 呼叫端 skill 的 Base directory 往上兩層）：
  *   node <plugin 根>/scripts/screen-file-detect.mjs [--root <專案根>] [--map <地圖路徑|none>] <改動檔>...
  *     每檔一行「SCREEN|NOT|EXCLUDED <tab> name|count|- <tab> 路徑 <tab> 依據」，最後一行 involved=true|false
  *   node <plugin 根>/scripts/screen-file-detect.mjs --check-map [--root <專案根>] [--map <地圖路徑>] [<改動檔>...]
- *     design-language §失效檢查 第 1、2、4、5 條；每條命中印「STALE <條號> <tab> 說明」，最後一行 map=ok|stale|absent
+ *     design-language §失效檢查 第 1、2、4、5 條；每條命中印「STALE <條號> <tab> 說明」，最後一行 map=ok|stale|absent；
+ *     離開碼 stale = 1，ok / absent = 0
  *   node <plugin 根>/scripts/screen-file-detect.mjs --selftest
  *     跑 tests/fixtures/screen-file-detect/ 的 fixture；契約 P11 也 import selftest() 跑同一批
  * 被 import 時不跑 CLI，只匯出常數與函式。
@@ -55,6 +58,14 @@ const BINARY = new Set(('.png .jpg .jpeg .gif .webp .avif .bmp .ico .tif .tiff .
 // 第 3 層第 1 條：rules.md §File-type 硬規則 表列的密鑰、CI / CD、Infra、Shell config 類型
 const FILE_TYPE = [/(^|\/)\.env(\.[^/]+)?$/, /\.key$/, /\.pem$/, /(^|\/)credentials\.[^/]+$/, /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/,
   /(^|\/)\.gitlab-ci\.ya?ml$/, /(^|\/)dockerfile[^/]*$/i, /(^|\/)docker-compose[^/]*\.ya?ml$/, /\.tf$/, /(^|\/)\.(bashrc|zshrc|npmrc|gitconfig)$/];
+
+/**
+ * 不是本專案介面的目錄（vendor 與建置產物）：路徑任一段是這些名字就不判，排在第 1 層之前。
+ * design-language §首次偵測 第 2 步列的就是這張再加「.gitignore 命中的路徑」（契約 P11 守逐值相等）；
+ * 不排除的話 `dist/index.html` 會被第 1 層判成畫面檔，§失效檢查 第 2 條還會因為它不在任何區塊而要求重畫。
+ */
+export const VENDOR_DIRS = ['node_modules', 'dist', 'build', 'vendor', 'design-demos'];
+const VENDOR_RE = new RegExp(`(^|/)(${VENDOR_DIRS.join('|')})/`);
 
 /** 測試目錄：路徑任一段是 __tests__ / tests / e2e。 */
 const TEST_DIR = /(^|\/)(__tests__|tests|e2e)\//;
@@ -144,14 +155,18 @@ function skillDefDir(rel, root, fs) {
 /**
  * 判一個改動檔。回 { path, verdict: SCREEN|NOT|EXCLUDED, how: name|count|null, reason }。
  * how：name = 看名稱判到（第 1、2 層、第 3 層第 2、3 條）；count = 數行判到（第 3 層第 5、6 條），verify-done 依此決定 e2e。
- * ctx：{ root, mapTypes（parseMapTypes 的結果，可為 null）, fs }。
+ * ctx：{ root, mapTypes（parseMapTypes 的結果，可為 null）, fs, ignored（.gitignore 命中的相對路徑 Set，可省略） }。
+ * 程式碼類型數到 1 行以上、未達門檻時另帶 near: true——judgeBatch 拿它看同批引用（單檔判定不受影響）。
  */
 export function judge(path, ctx) {
-  const { root, mapTypes = null, fs = realFs } = ctx;
+  const { root, mapTypes = null, fs = realFs, ignored = null } = ctx;
   const rel = relOf(path, root), name = baseName(rel), low = name.toLowerCase();
   const out = (verdict, how, reason) => ({ path: rel, verdict, how, reason });
   const skillMd = skillDefDir(rel, root, fs);
   if (skillMd) return out('EXCLUDED', null, `skill 定義目錄（${skillMd}）`);
+  const vendor = rel.match(VENDOR_RE);
+  if (vendor) return out('NOT', null, `vendor / 建置產物目錄（${vendor[2]}/）`);
+  if (ignored && ignored.has(rel)) return out('NOT', null, 'vendor / 建置產物（.gitignore 命中）');
   // 測試目錄排在第 1、2 層之前：測試與 fixture 裡的 .vue / .html / .scss 是比對樣本，不是專案介面（bstack 自己的 fixture 樹就在 tests/ 底下）。
   // 檔名帶 .test. / .spec. 的仍留在第 3 層第 1 條，第 1 層副檔名照舊先判。
   if (TEST_DIR.test(rel)) return out('NOT', null, '測試目錄（__tests__/ tests/ e2e/ 底下）');
@@ -176,8 +191,10 @@ export function judge(path, ctx) {
   if (text != null && text.includes('\0')) return out('NOT', null, '第 3 層① 二進位內容');
   if (text != null && text.trim() !== '') {
     const n = countClassTags(text);
-    return n >= min ? out('SCREEN', 'count', `${label}，帶 class / style 的標籤 ${n} 行（門檻 ${min}）`)
-      : out('NOT', null, `${label}，帶 class / style 的標籤 ${n} 行（門檻 ${min}）`);
+    if (n >= min) return out('SCREEN', 'count', `${label}，帶 class / style 的標籤 ${n} 行（門檻 ${min}）`);
+    const r = out('NOT', null, `${label}，帶 class / style 的標籤 ${n} 行（門檻 ${min}）`);
+    if (kind === 'code' && n > 0) r.near = true;
+    return r;
   }
   // 新檔或空檔：同目錄同類型的既有檔最多 3 個，任一達標就算；沒有同類 → 不算（新的 Service 不該因為沒前例就變畫面）
   const dir = dirname(abs);
@@ -196,12 +213,81 @@ function readMap(root, mapPath, fs) {
   return fs.isFile(p) ? fs.read(p) : null;
 }
 
+/**
+ * 一批路徑裡被 .gitignore 命中的（相對專案根）。用 `git check-ignore`：已進版控的檔它本來就不報，所以只影響沒進版控的計畫檔。
+ * 不是 git repo、沒有 git → 回空集合（不因此判錯，只是少這一條排除）。
+ */
+function gitIgnored(rels, root) {
+  const q = rels.filter((r) => !isAbsolute(r) && !/^[A-Za-z]:\//.test(r));
+  if (!q.length) return new Set();
+  const r = spawnSync('git', ['check-ignore', '--stdin'], { cwd: root, input: q.join('\n') + '\n', encoding: 'utf8' });
+  return r.status === 0 ? new Set(r.stdout.split(/\r?\n/).filter(Boolean).map(fwd)) : new Set();
+}
+
+/** import / require / export from 那一行：JS / TS 慣例省略副檔名，只有這種行的不帶副檔名路徑才補副檔名比對。 */
+const IMPORT_LINE = /\b(import|from|require|export)\b/;
+/** 省略副檔名時補的候選（含資料夾的 index）。 */
+const MODULE_EXT = ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx'];
+
+/**
+ * fromRel 的內容 text 有沒有用路徑引用到 toRel（兩者都是相對專案根、/ 分隔）。
+ * 只認引號裡的路徑、且解析後要等於 toRel：`./x.js` `js/x.js` 相對 fromRel 所在目錄，`/js/x.js` 相對專案根；
+ * import 行另外接受省略副檔名（`./x` → `x.js`、`./x` → `x/index.js`）。只比檔名會把別目錄的同名檔算進來，所以不比檔名。
+ */
+export function refersTo(text, fromRel, toRel) {
+  const dir = dirname(fromRel) === '.' ? '' : dirname(fromRel);
+  // 先用名字粗篩行（`x/index.js` 被寫成 `./x`，所以 index 改看資料夾名）
+  const stem = baseName(toRel).replace(/\.[^.]*$/, ''), key = stem === 'index' ? baseName(dirname(toRel)) : stem;
+  for (const line of text.split('\n')) {
+    if (!line.includes(key)) continue;
+    const bare = IMPORT_LINE.test(line);
+    for (const m of line.matchAll(/["'`]([^"'`\s<>]+)["'`]/g)) {
+      const s = m[1].replace(/[?#].*$/, '');
+      if (!s || /^[a-z][a-z0-9+.-]*:/i.test(s)) continue;
+      const c = fwd(s.startsWith('/') ? s.slice(1) : join(dir, s)).replace(/^\.\//, '');
+      if (c === toRel) return true;
+      if (bare && MODULE_EXT.some((e) => c + e === toRel || `${c}/index${e}` === toRel)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 判一批改動檔：逐檔 judge，再補一條「同批互相引用」。回 results 陣列。ctx 同 judge（ignored 省略時自己問 git）。
+ * 補判：程式碼類型只有 1–2 行帶 class 的標籤（near）、而且與同批第一輪判成 SCREEN 的檔互相引用（任一方向，見 refersTo）→ 改判 SCREEN / count。
+ * 為什麼（2026-12-08）：對話框程式拆到另一支 JS、只剩 2 行標籤，單檔看低於門檻；但它被同批的頁面用 script src 載入，
+ * 漏掉它就漏掉對齊檢查與畫面審查。條件只看同一批、只補一輪（補判到的不再帶出別的檔），0 行的純邏輯檔不受影響。
+ */
+export function judgeBatch(paths, ctx) {
+  const fs = ctx.fs || realFs;
+  const rels = paths.map((p) => relOf(p, ctx.root));
+  const ignored = ctx.ignored || gitIgnored(rels, ctx.root);
+  const results = paths.map((p) => judge(p, { ...ctx, fs, ignored }));
+  // 壓縮檔（.min.）不補判：實測補判到的檔多半是頁面用 script src 載入的第三方函式庫（bootstrap.min.js 這類）；
+  // §首次偵測 3a 也把 .min. 當壓縮產物排除
+  const near = results.filter((r) => r.near && !/\.min\./i.test(baseName(r.path))), screens = results.filter((r) => r.verdict === 'SCREEN');
+  if (!near.length || !screens.length) return results;
+  const abs = (rel) => (isAbsolute(rel) || /^[A-Za-z]:\//.test(rel) ? rel : join(ctx.root, rel));
+  const cache = new Map();
+  const text = (rel) => {
+    if (!cache.has(rel)) cache.set(rel, fs.isFile(abs(rel)) ? fs.read(abs(rel)) : '');
+    return cache.get(rel);
+  };
+  for (const r of near) {
+    const s = screens.find((x) => refersTo(text(x.path), x.path, r.path) || refersTo(text(r.path), r.path, x.path));
+    if (!s) continue;
+    r.verdict = 'SCREEN'; r.how = 'count';
+    r.reason += `，與同批畫面檔 ${s.path} 互相引用`;
+  }
+  return results;
+}
+
 /** 判一批改動檔：回 { involved, results }。opts：{ root, mapPath, fs }。 */
 export function detect(paths, opts = {}) {
   const root = resolve(opts.root || process.cwd()), fs = opts.fs || realFs;
   const map = readMap(root, opts.mapPath, fs);
   const mapTypes = map == null ? null : parseMapTypes(map);
-  const results = paths.map((p) => judge(p, { root, mapTypes, fs }));
+  const results = judgeBatch(paths, { root, mapTypes, fs });
   return { involved: results.some((r) => r.verdict === 'SCREEN'), results };
 }
 
@@ -276,8 +362,8 @@ export function checkMap(opts = {}) {
   if (hi >= 0 && opts.changed?.length) {
     const globs = rows.flatMap((r) => ticks(r[cRange])).map(globToRe);
     const mapTypes = parseMapTypes(map);
-    for (const p of opts.changed) {
-      const j = judge(p, { root, mapTypes, fs });
+    // 與判定同一套（含 vendor / 產物排除與同批引用補判），不逐檔各判
+    for (const j of judgeBatch(opts.changed, { root, mapTypes, fs })) {
       if (j.verdict === 'SCREEN' && !globs.some((re) => re.test(j.path))) stale.push({ rule: 2, msg: `畫面檔不在任何區塊的檔案範圍 -> ${j.path}` });
     }
   }
@@ -319,6 +405,13 @@ export function selftest(dir = FIXTURE) {
     const pass = r.verdict === c.verdict && (c.how === undefined || r.how === c.how);
     all = ok(`判定 ${c.path}${c.map ? '（有地圖）' : ''} → ${c.verdict}${c.how ? ' / ' + c.how : ''}：${c.why}`, pass, `得 ${r.verdict} / ${r.how}：${r.reason}`) && all;
   }
+  // 同批判定：一批改動檔一起判時，引用關係會影響結果（1–2 行的程式碼檔與同批畫面檔互相引用才算）
+  for (const c of cases.batch || []) {
+    const rs = detect(c.paths, { root: tree, mapPath: 'none' }).results;
+    const got = Object.fromEntries(rs.map((r) => [r.path, r.verdict]));
+    const bad = Object.entries(c.expect).filter(([p, v]) => got[p] !== v).map(([p, v]) => `${p} 應 ${v} 得 ${got[p]}（${rs.find((r) => r.path === p)?.reason}）`);
+    all = ok(`同批判定 ${c.paths.join(' ')}：${c.why}`, bad.length === 0, bad.join(' | ')) && all;
+  }
   // 用 bstack 自己的路徑判：fixture 樹在 tests/ 底下，不得因為是 .vue / .html / .scss 就被判成畫面檔
   const repo = resolve(dir, '..', '..', '..');
   for (const c of cases.repoDetect || []) {
@@ -334,7 +427,9 @@ export function selftest(dir = FIXTURE) {
   for (const c of cases.cli || []) {
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...c.args], { cwd: c.cwd === 'repo' ? repo : tree, encoding: 'utf8' });
     const got = (r.stdout || '').split(/\r?\n/).find((l) => l.startsWith(c.expect.split('\t')[0] + '\t') || l.startsWith('NOT\t')) || r.stderr;
-    all = ok(`CLI（cwd=${c.cwd}）${c.args.join(' ')}：${c.why}`, (r.stdout || '').split(/\r?\n/).some((l) => l.startsWith(c.expect)), `得 ${got}`) && all;
+    const exitOk = c.exit === undefined || r.status === c.exit;
+    all = ok(`CLI（cwd=${c.cwd}）${c.args.join(' ')}${c.exit === undefined ? '' : ` → exit ${c.exit}`}：${c.why}`,
+      (r.stdout || '').split(/\r?\n/).some((l) => l.startsWith(c.expect)) && exitOk, `得 ${got}，exit ${r.status}`) && all;
   }
   for (const c of cases.mapCheck) {
     const r = checkMap({ root: tree, mapPath: c.map, changed: c.changed || [] });
@@ -361,6 +456,8 @@ if (process.argv[1] && /screen-file-detect\.mjs$/.test(fwd(process.argv[1]))) {
     const r = checkMap({ root, mapPath, changed: files });
     for (const s of r.stale) console.log(`STALE ${s.rule}\t${s.msg}`);
     console.log(`map=${r.status}`);
+    // 失效回 1，呼叫端看離開碼就知道要重畫；ok 與 absent（沒有地圖，改走首次偵測）回 0
+    process.exitCode = r.status === 'stale' ? 1 : 0;
   } else if (!files.length) {
     console.error('用法：node screen-file-detect.mjs [--root <專案根>] [--map <地圖|none>] <改動檔>...（或 --check-map / --selftest）');
     process.exitCode = 2;
