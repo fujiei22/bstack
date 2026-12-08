@@ -87,7 +87,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, posix, relative, resolve } from 'node:path';
-import { judge, typeOf, parseMapTypes, globToRe } from './screen-file-detect.mjs';
+import { judge, typeOf, parseMapTypes, globToRe, VENDOR_DIRS } from './screen-file-detect.mjs';
 
 /** 檔名的「類型」段落（`a.blade.php` → ['blade', 'php']）；定義在 screen-file-detect 的 typeOf，這裡只拆成陣列。 */
 export function typeSegs(name) {
@@ -96,7 +96,8 @@ export function typeSegs(name) {
 }
 
 // 不是這個專案的介面：vendor 與產物（design-language §首次偵測 第 2 步）＋壓縮檔（§首次偵測 3a 也排除 .min.）
-const VENDOR = /(^|\/)(node_modules|dist|build|vendor|design-demos)\//;
+// 目錄清單和畫面檔判斷共用 screen-file-detect 的 VENDOR_DIRS，不另抄一份
+const VENDOR = new RegExp(`(^|/)(${VENDOR_DIRS.join('|')})/`);
 /**
  * 檔名是不是打包工具加的雜湊（path = 相對路徑或檔名，只看檔名、不看目錄）：
  * 最後一個 - 之後剛好 8 個字（英數或 _）、且大寫小寫數字都有（Vite：`index-BGVj11vq.css`、`vendor-C3xY9aQz.js`）。
@@ -154,7 +155,8 @@ export function judgeScreen(path, { root = process.cwd(), mapTypes = null, conte
     read: (p) => (resolve(p) === target ? content : readOnce(rel(p)) ?? ''),
     list: (dir) => listed(rel(dir)),
   };
-  const r = judge(path, { root: absRoot, mapTypes, fs });
+  // keepVendor：vendor / 產物由 excludeReason 先排（--files 明列的 design-demos/ 要照掃），judge 不再排一次
+  const r = judge(path, { root: absRoot, mapTypes, fs, keepVendor: true });
   return { screen: r.verdict === 'SCREEN', how: r.how, why: r.reason };
 }
 
