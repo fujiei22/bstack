@@ -463,6 +463,11 @@ check('P10b verify-done hand-off `e2e: pass | fail | skipped | smoke` 與 finish
     /text-only-diff\.mjs/.test(vdE2e) && /static-serve\.mjs/.test(vdE2e) && exists('scripts/text-only-diff.mjs') && exists('scripts/static-serve.mjs'),
   `verify-done enum=${/e2e: pass \| fail \| skipped \| smoke/.test(vdState)} finish-branch 模板=${/e2e: <pass \| smoke/.test(fbMd)} 引用判定器=${/text-only-diff\.mjs/.test(vdE2e)} 引用 static-serve=${/static-serve\.mjs/.test(vdE2e)} ` +
     `檔案存在=${exists('scripts/text-only-diff.mjs')}/${exists('scripts/static-serve.mjs')}（後果：smoke-only 的 PR 在 PR body 被寫成全綠、或引用到不存在的腳本；改處：verify-done「§hand-off state」「§UI / browser e2e」、finish-branch「§PR body 模板」）`);
+const { spawnSync: runServeTest } = await import('node:child_process');
+const serveTest = runServeTest(process.execPath, [join(REPO, 'scripts/static-serve.mjs'), '--selftest'], { encoding: 'utf8', cwd: REPO, timeout: 30000 });
+check('P10c static-serve.mjs 自測通過：root 給相對路徑（含 `.`）能正常回頁，走出 root 一律 403',
+  serveTest.status === 0,
+  `exit=${serveTest.status} ${(serveTest.stdout || '').split(/\r?\n/).filter((l) => l.startsWith('FAIL')).join(' | ')}${serveTest.error ? ' ' + serveTest.error.message : ''}（後果：smoke 與 e2e 在 403 錯誤頁上量測、回報假結果，或把 root 外的檔送出去；改處：scripts/static-serve.mjs makeServer）`);
 
 // ── P11 design-language 延遲載入（2026-09-07）────────────────────────────────
 // brainstorm 0b′ 自己做副檔名比對、命中才載 design-language；清單因此三寫（brainstorm / design-language / rules.md），
