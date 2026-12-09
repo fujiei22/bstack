@@ -9,7 +9,7 @@
  *   P5 全域 sync 路徑已移除、範本合法   P6 rules.md 單一真相
  *   P7 agents frontmatter 與 README 計數   P8 README / index.html skill 計數 == 磁碟
  *   P9 T2 lane 兩端握手（施工清單標題、code-review 呼叫字面）   P10 verify-done 文字節點豁免判定器
- *   P11 design-language 延遲載入、副檔名清單七處一致   P12 code_review_applicable 等 hand-off 欄位兩端一致
+ *   P11 design-language 延遲載入、畫面檔判定腳本 fixture 與清單 / 地圖段標題多處一致   P12 code_review_applicable 等 hand-off 欄位兩端一致
  *   P13 Codex manifest / marketplace / hooks.json 兩組 / 版本三處   P14 skill / agent 無 Claude 專屬字面 + hosts.md 反向白名單
  *   P15 agents → codex/agents/*.toml 產生器 --check + render()   P16 hosts.md 八節 / 表頭 / 錨點、Codex 工具名兩表一致、build-references 內嵌
  *   P17 install-codex.ps1 -WhatIf 冒煙（假 CODEX_HOME、不寫檔）
@@ -437,7 +437,19 @@ check('P9d hand-off 路由：finish-branch T3 → pr-explain、design-direction 
 // T3 前端改動只動文字節點 / data-* 時不派 frontend-e2e-runner，改主 agent smoke；判定器是 scripts/text-only-diff.mjs。
 // P10a 直接 import 判定器對 fixture 執行（code-review 抓到第一版行級比對被四種改法繞過，字樣 grep 守不住判定邏輯）；
 // P10b 守 hand-off `e2e` enum 兩端（verify-done 產、finish-branch PR 模板讀）與判定器 / smoke 伺服器的檔名引用。
-const { skeleton: tdSkeleton, judgeFiles: tdJudge } = await import('./text-only-diff.mjs');
+const { skeleton: tdSkeleton, judgeFiles: tdJudge, blockers: tdBlockers, porcelainPath: tdPorcelain } = await import('./text-only-diff.mjs');
+// diff 檔名允許清單（fail-closed）：只有 HTML + .md / .txt 能豁免；樣板、樣式、程式、圖、沒看過的類型一律擋
+const blockFx = [
+  [['docs/x.html', 'README.md'], 0],
+  [['resources/views/a.blade.php', 'docs/x.html'], 1],
+  [['src/views/about.pug', 'docs/x.html'], 1],
+  [['app/Http/Controllers/WidgetController.php', 'docs/x.html'], 1],
+  [['docs/x.html', 'img/logo.svg', 'src/a.css'], 2],
+  [['docs/x.html', 'page.mdx'], 1],
+];
+const blockBad = blockFx.filter(([paths, n]) => tdBlockers(paths).length !== n).map(([paths]) => paths.join('+'));
+const porcelainOk = tdPorcelain(' M resources/views/a.blade.php') === 'resources/views/a.blade.php' &&
+  tdPorcelain('R  old.html -> new.blade.php') === 'new.blade.php' && tdPorcelain('?? "docs/\\344.html"') === 'docs/\\344.html';
 const H = (attrs = '') => `<!doctype html><html><head><script>var k="t";</script><style>.a{color:red}</style></head><body>\n<p class="x"${attrs}>hello</p>\n<p class="y" data-n="1">two</p>\n</body></html>`;
 const fx = [
   ['文字節點改動 → 豁免', H().replace('hello', 'world'), true],
@@ -452,9 +464,9 @@ const fx = [
 ];
 const fxBad = fx.filter(([, after, expect]) => tdJudge([{ path: 'a.html', before: H(), after }]).ok !== expect).map(([n]) => n);
 const emptyOk = !tdJudge([]).ok, newFileOk = !tdJudge([{ path: 'b.html', before: null, after: H() }]).ok;
-check('P10a text-only-diff.mjs 判定器對 9 個 fixture 全對、空集合與新增檔 fail-closed',
-  fxBad.length === 0 && emptyOk && newFileOk && typeof tdSkeleton === 'function',
-  `錯的 fixture=[${fxBad.join(' | ')}] 空集合 fail-closed=${emptyOk} 新增檔 fail-closed=${newFileOk}（後果：豁免判錯 → T3 少跑整套 e2e；改處：scripts/text-only-diff.mjs skeleton / judgeFiles）`);
+check('P10a text-only-diff.mjs 判定器對 9 個 fixture 全對、空集合與新增檔 fail-closed、diff 檔名允許清單 6 組 fixture 全對（樣板 / 樣式 / 程式 / 圖 / 沒看過的類型都擋）、porcelain 路徑解析對',
+  fxBad.length === 0 && emptyOk && newFileOk && typeof tdSkeleton === 'function' && blockBad.length === 0 && porcelainOk,
+  `錯的 fixture=[${fxBad.join(' | ')}] 允許清單判錯=[${blockBad.join(' | ')}] porcelain 解析=${porcelainOk} 空集合 fail-closed=${emptyOk} 新增檔 fail-closed=${newFileOk}（後果：豁免判錯 → T3 少跑整套 e2e；改處：scripts/text-only-diff.mjs skeleton / judgeFiles）`);
 const vdMd = rd('skills/verify-done/SKILL.md');
 const vdE2e = (vdMd.match(/^## §UI \/ browser e2e[\s\S]*?(?=^## )/m) || [''])[0];
 const vdState = (vdMd.match(/## §hand-off state[\s\S]*?```[\s\S]*?```/) || [''])[0];
@@ -464,28 +476,81 @@ check('P10b verify-done hand-off `e2e: pass | fail | skipped | smoke` 與 finish
   `verify-done enum=${/e2e: pass \| fail \| skipped \| smoke/.test(vdState)} finish-branch 模板=${/e2e: <pass \| smoke/.test(fbMd)} 引用判定器=${/text-only-diff\.mjs/.test(vdE2e)} 引用 static-serve=${/static-serve\.mjs/.test(vdE2e)} ` +
     `檔案存在=${exists('scripts/text-only-diff.mjs')}/${exists('scripts/static-serve.mjs')}（後果：smoke-only 的 PR 在 PR body 被寫成全綠、或引用到不存在的腳本；改處：verify-done「§hand-off state」「§UI / browser e2e」、finish-branch「§PR body 模板」）`);
 
-// ── P11 design-language 延遲載入（2026-09-07）────────────────────────────────
-// brainstorm 0b′ 自己做副檔名比對、命中才載 design-language；清單因此三寫（brainstorm / design-language / rules.md），
-// 任一處漂掉 brainstorm 就對某副檔名判不命中、前端改動漏掉設計對齊。用區段切片 + tokenize 比（直接字串比會被格式差咬死）。
+// ── P11 design-language 延遲載入（2026-09-07；2026-12-04 改三層畫面檔判斷；2026-12-07 規則搬進判定腳本；2026-12-09 改兩層）──────────────
+// 兩層規則（清單、pattern、門檻、類型定義、失效檢查第 1、2 條）只住在 scripts/screen-file-detect.mjs；
+// brainstorm 0b′ 與 design-language 只寫怎麼跑、怎麼讀。本段守：腳本 fixture 全過（判定邏輯本身）；
+// 第 1 層清單與 rules.md / 4 處觸發用引用逐值相等；DOC / CODE 兩張清單 = request-review §副檔名分流 各列 − 第 1 層；
+// 呼叫端都指名腳本、腳本存在；判斷文字不再重抄清單與 pattern（抄了就又是兩套規則）。
+const SFD = await import('./screen-file-detect.mjs');
 const section = (text, startRe) => { const m = text.match(startRe); if (!m) return ''; const rest = text.slice(m.index + m[0].length); const end = rest.search(/^#{2,3} /m); return end < 0 ? rest : rest.slice(0, end); };
-const exts = (seg) => [...new Set((seg.match(/\.(css|scss|sass|less|tsx|jsx|vue|svelte|html)\b/g) || []))].sort().join(' ');
+/** 只在下一個 `## ` 截斷（§畫面檔判斷 底下有 ### 第 N 層 小節，section() 會在第一個 ### 就停）。 */
+const section2 = (text, startRe) => { const m = text.match(startRe); if (!m) return ''; const rest = text.slice(m.index + m[0].length); const end = rest.search(/^## /m); return end < 0 ? rest : rest.slice(0, end); };
+/**
+ * 從一段文字抓出「第 1 層清單」那一小段的副檔名，去重排序後以空白串成一行。
+ * 不用固定的副檔名清單去抓：腳本 LAYER1 加了 .astro 而文件沒加時，固定清單根本看不到 .astro。
+ * 改用通用 \.[a-z0-9]+，但只在清單那一小段裡抓——「內建」到第一個「∪」之間；流程圖 label 沒有「內建」，取 \n 之後到字串結尾。
+ * 範圍外的 .blade.php、.pug、.mjs 是舉例與腳本名，不算清單。
+ */
+const exts = (seg) => {
+  const i = seg.indexOf('內建'), nl = seg.indexOf('\\n');
+  const end = i >= 0 ? seg.indexOf('∪', i) : -1;
+  const part = i >= 0 ? seg.slice(i, end < 0 ? seg.length : end) : nl >= 0 ? seg.slice(nl + 2).split("'")[0] : '';
+  return [...new Set((part.match(/\.[a-z0-9]+/gi) || []).map((e) => e.toLowerCase()))].sort().join(' ');
+};
+const dlMd = rd('skills/design-language/SKILL.md');
+const dlSec = section2(dlMd, /^## §畫面檔判斷[^\n]*\n/m);
+const L1 = [...SFD.LAYER1].sort().join(' ');
+const dlStale = section2(dlMd, /^## §失效檢查[^\n]*\n/m);
 const bs0b = section(bsMd, /^## §Phase 0b′[^\n]*\n/m);
-// design-language 只抓該節的 fenced block（節內另有「.sass 現況分歧」註記，不是清單）
-const dlExt = (section(rd('skills/design-language/SKILL.md'), /^## §前端副檔名[^\n]*\n/m).match(/```[^\n]*\r?\n([\s\S]*?)```/) || ['', ''])[1];   // 檔案可能是 CRLF
 const rulesDL = section(rulesMd, /^### §設計語言對齊[^\n]*\n/m);
-// 同一份清單另有 4 處「觸發用」引用（frontend-test / verify-done / dev-workflow 跨流程表 / 流程圖 DesignQ label），一起守
+const vdMiss = rd('skills/verify-done/SKILL.md');
 const others = {
-  'frontend-test': (rd('skills/frontend-test/SKILL.md').match(/^\| T2 \+ 前端檔改動.*$/m) || [''])[0],
-  'verify-done': (rd('skills/verify-done/SKILL.md').match(/^改動含 UI \/ 前端檔.*$/m) || [''])[0],
+  'frontend-test': (rd('skills/frontend-test/SKILL.md').match(/^\| T2 \+ 畫面檔改動.*$/m) || [''])[0],
+  'verify-done': (vdMiss.match(/^改動含 UI \/ 畫面檔.*$/m) || [''])[0],
   'dev-workflow': (dwMd.match(/^\| `frontend-test` \|.*$/m) || [''])[0],
   'data.js DesignQ': (rd('docs/js/data.js').match(/DesignQ:.*$/m) || [''])[0],
 };
-const othersBad = Object.entries(others).filter(([, seg]) => exts(seg) !== exts(dlExt)).map(([n, seg]) => `${n}=[${exts(seg)}]`);
-check('P11 副檔名清單七處逐值相等（判定用：brainstorm 0b′ / design-language §前端副檔名 / rules.md；觸發用：frontend-test / verify-done / dev-workflow / DesignQ）；brainstorm §Phase 0c / 0d 標題錨點存在',
-  exts(dlExt) !== '' && exts(bs0b) === exts(dlExt) && exts(rulesDL) === exts(dlExt) && othersBad.length === 0 &&
-    /^## §Phase 0c/m.test(bsMd) && /^## §Phase 0d/m.test(bsMd),
-  `期望七處清單相同；實際 brainstorm=[${exts(bs0b)}] design-language=[${exts(dlExt)}] rules.md=[${exts(rulesDL)}] 觸發用不符=[${othersBad.join(' ')}]` +
-    `（改法：design-language §前端副檔名 是唯一真相，改它之後同步其餘六處；後果：brainstorm 對某副檔名判不命中、不載 design-language，前端改動漏掉設計對齊）`);
+const othersBad = Object.entries(others).filter(([, seg]) => exts(seg) !== L1).map(([n, seg]) => `${n}=[${exts(seg)}]`);
+// 觸發用引用要指回唯一真相（流程圖 label 給人看，不放 § 錨點）
+const anchorBad = ['frontend-test', 'verify-done', 'dev-workflow'].filter((n) => !others[n].includes('§畫面檔判斷'));
+// 兩張清單宣稱「取自 request-review §副檔名分流 的純文件與程式碼副檔名，去掉第 1 層已有的」——各自逐值比
+const rrSplit = section(rrMd, /^## §副檔名分流[^\n]*\n/m);
+// 只取表格第一欄：「為什麼」欄會提到 plugin-contract.mjs 這類檔名，抓進來會多出 .mjs
+const rrRow = (re) => (((rrSplit.match(re) || [''])[0].split('|')[1] || '').match(/\.[a-z0-9]+\b/g) || []);
+/** 副檔名陣列去重、扣掉第 1 層已有的、排序後以空白串成一行（拿來跟腳本的清單逐值比）。 */
+const minusL1 = (list) => [...new Set(list)].filter((e) => !SFD.LAYER1.includes(e)).sort().join(' ');
+const rrCode = minusL1(rrRow(/^\| 含任一程式碼副檔名.*$/m)), rrDoc = minusL1(rrRow(/^\| 只有純文件.*$/m));
+const sortJoin = (list) => [...list].sort().join(' ');
+// 呼叫端要指名腳本（改檔名而沒改呼叫端，brainstorm / design-language 就跑不到判定器）
+const SCRIPT = 'screen-file-detect.mjs';
+const callers = { 'brainstorm 0b′': bs0b, 'execute-plan §前端檔處理': section(rd('skills/execute-plan/SKILL.md'), /^## §前端檔處理[^\n]*\n/m), 'design-language §畫面檔判斷': dlSec, 'design-language §失效檢查': dlStale, 'rules.md §設計語言對齊': rulesDL, 'verify-done': vdMiss };
+const callerBad = Object.entries(callers).filter(([, t]) => !t.includes(SCRIPT)).map(([k]) => k);
+// 判斷文字不得再抄一份機械規則：pattern 原字串、程式碼 / 樣式樣板語言清單整串（抄了就又是兩套規則，會漂）
+const copies = [SFD.CLASS_TAG.source, SFD.CODE.join(' '), SFD.NAMED.join(' '), SFD.TPL_INNER.join(' ')];
+const copyBad = Object.entries({ 'brainstorm 0b′': bs0b, 'design-language §畫面檔判斷': dlSec })
+  .filter(([, t]) => copies.some((c) => t.includes(c))).map(([k]) => k);
+// §首次偵測 第 2 步的 vendor / 產物目錄表 = 腳本 VENDOR_DIRS（首次偵測找 token 檔與判定腳本用同一張；只取反引號裡以 / 結尾的目錄名）
+const vendorLine = (dlMd.match(/^2\. \*\*排除 vendor 與產物\*\*.*$/m) || [''])[0];
+const vendorDoc = [...vendorLine.matchAll(/`([^`]+)\/`/g)].map((m) => m[1]).sort().join(' ');
+const sft = SFD.selftest();
+const p11 = {
+  layer1: L1 !== '' && exts(rulesDL) === L1 && othersBad.length === 0,
+  anchors: anchorBad.length === 0 && rulesDL.includes('§畫面檔判斷') && bs0b.includes('§畫面檔判斷'),
+  callers: callerBad.length === 0 && exists(`scripts/${SCRIPT}`),
+  noCopy: copyBad.length === 0,
+  lists: sortJoin(SFD.CODE) === rrCode && sortJoin(SFD.DOC) === rrDoc,
+  vendor: vendorDoc !== '' && vendorDoc === sortJoin(SFD.VENDOR_DIRS),
+  selftest: sft.ok,
+  bsAnchors: /^## §Phase 0c/m.test(bsMd) && /^## §Phase 0d/m.test(bsMd),
+};
+check('P11 畫面檔判定腳本 scripts/screen-file-detect.mjs：fixture 全過（類型定義 / 分類 / pattern 正反樣本 / 門檻邊界 / 兩層與排除 / 新檔看同類 / 失效檢查第 1、2 條）；' +
+    '第 1 層 LAYER1 與 rules.md、觸發用 frontend-test / verify-done / dev-workflow / DesignQ 逐值相等、觸發用指回 §畫面檔判斷；DOC / CODE = request-review 各列 − 第 1 層；' +
+    'brainstorm 0b′ / design-language / rules.md / verify-done / execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 不重抄 pattern 與清單；§首次偵測 第 2 步 vendor / 產物目錄 = 腳本 VENDOR_DIRS；brainstorm §Phase 0c / 0d 錨點存在',
+  Object.values(p11).every(Boolean),
+  `${Object.entries(p11).filter(([, v]) => !v).map(([k]) => k).join(', ')} 不過；腳本 LAYER1=[${L1}] rules.md=[${exts(rulesDL)}] 觸發用不符=[${othersBad.join(' ')}] 沒指回 §畫面檔判斷=[${anchorBad.join(' ')}] ` +
+    `沒指名腳本=[${callerBad.join(' ')}] 重抄規則=[${copyBad.join(' ')}] 程式碼=[${sortJoin(SFD.CODE)}] request-review 推得=[${rrCode}] 文件=[${sortJoin(SFD.DOC)}] request-review 推得=[${rrDoc}] VENDOR_DIRS=[${sortJoin(SFD.VENDOR_DIRS)}] §首次偵測第 2 步=[${vendorDoc}] ` +
+    `fixture 失敗=[${sft.lines.filter((l) => l.startsWith('FAIL')).join(' | ')}]` +
+    `（改法：規則改 scripts/screen-file-detect.mjs 並補 tests/fixtures/screen-file-detect/cases.json；第 1 層改了要同步 rules.md 與四處觸發用引用；後果：brainstorm 與 design-language 判法不同、畫面改動漏掉設計對齊，或一般程式碼被誤判成畫面檔）`);
 
 // ── P12 security-audit 純文件 T3 跳（2026-09-07，lane 改變）──────────────────
 // 判定沿用 request-review 產出的 code_review_applicable：只守 hand-off 欄位兩端（產、讀）與 security-audit 的 state 欄位；

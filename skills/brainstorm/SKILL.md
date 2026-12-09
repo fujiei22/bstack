@@ -72,12 +72,19 @@ headless 時 → B 類 `brainstorm/route-sketch`：路線是高成本決定，�
 
 ## §Phase 0b′ — UI 面判定
 
-**目的**：判斷本次改動有沒有碰前端、屬於哪一套設計語言、是小改還是大改。**必跑**——包含看起來純後端的 task；比對是零成本，不命中就不載 `design-language`（17 KB），這是它延遲載入的唯一入口。
+**目的**：判斷本次改動有沒有碰畫面、屬於哪一套設計語言、是小改還是大改。**必跑**——包含看起來純後端的 task；判斷在 brainstorm 自己做、成本低，不命中就不載 `design-language`（SKILL.md 約 32 KB，2026-12-07 以 `wc -c` 量檔案位元組數），這是它延遲載入的唯一入口。
 
-1. **自己做副檔名比對**（不載 design-language）：對 0b 的 `codebase_impact.files` **先剔除路徑含 `skills/<name>/SKILL.md` 的 skill 定義目錄底下的檔**（plugin 快取、專案 `.claude/skills/` 或 `.agents/skills/`、repo `skills/` 都算；**不得用裸 `skills/` 比對**——某些專案有叫 `skills/` 的產品目錄，裸比對會把真實介面靜默排除；與 design-language §使用契約 第 1 步同一條規則），再比對前端副檔名 `.css` `.scss` `.tsx` `.jsx` `.vue` `.svelte` `.html`（唯一真相在 design-language §前端副檔名，契約 P11 守本處 / 該節 / rules.md §設計語言對齊 三處一致）。
+1. **自己判畫面檔**（不載 design-language）：對 0b 的 `codebase_impact.files` 在專案根目錄跑判定腳本（plugin 根 = 本 skill 的 Base directory 往上兩層；唯一真相在 design-language §畫面檔判斷，規則只住在腳本裡、本處不重列）：
+
+   ```bash
+   node <plugin 根>/scripts/screen-file-detect.mjs <改動檔>...
+   ```
+
+   每檔一行 `SCREEN` / `NOT` / `EXCLUDED`，最後一行 `involved=true|false`。腳本會先剔除 skill 定義目錄（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`；**不用裸 `skills/` 比對**——某些專案有叫 `skills/` 的產品目錄）與 vendor / 建置產物（`dist/` 這類），再逐檔過兩層：第 1 層內建副檔名、第 2 層依類型分流（樣板與樣式語言看名稱、程式碼與其他類型數帶 class / style 的標籤）。腳本跑不起來 → 照 design-language §畫面檔判斷 的「跑不起來」處理，不要自己另寫一套。
+   > 為什麼不只比對副檔名：清單認不得 `.blade.php`、Pug、Twig 這類專案自己的樣板，那些畫面改動會靜默漏掉設計對齊（實測一個 Laravel 專案有 757 個 `.blade.php`）。為什麼交給腳本：兩層有十幾張清單與兩個門檻，照文字手動跑容易出錯，兩處各抄一份也會漂。成本只有跑一次腳本（對程式碼與其他類型的改動檔數行），仍不載 design-language。
 2. **不命中** → hand-off state 寫 `design: {involved: false, scope: null, scope_evidence: null, size: null, precedent: false, map_status: unknown}`，**不載 design-language**，直接進 0c。
 3. **命中才載**：載入 `design-language`，**照它的使用契約從第 1 步跑**（第 1 步會重算 `involved`，結果必為 true，多一層自我校驗），取回六欄寫進 `design:` 區塊。
-4. **`involved=true`** → 判定結果進 §Phase 0c/0d 合併確認 的第 3 題一起問。
+4. **`involved=true`** → 判定結果進 §Phase 0c/0d 合併確認 的第 3 題一起問；題目描述附上**哪個檔、第幾層命中**（抄腳本輸出的依據欄，例「`resources/views/a.blade.php` 第 2 層② 樣板複合類型 .blade.php」），user 才看得出為什麼判成畫面改動。
 
 **本階段只判不做、不寫任何檔（硬規則）**。Phase 0 仍在 `main`，`hooks/guard.mjs`（branch-safety 段）會 `exit 2` 擋掉 repo 內的寫入：`design-map.md` 延到 branch 建立後落檔；`size=大改` 的三方向流程在 branch 建立且 spec 落檔之後才跑（見 §spec 文件結構與落檔），**不得在 Phase 0 期間載入 `design-direction`**。判定結果只進 hand-off state 與 `spec.md` 的「設計方向」段落。
 
@@ -271,6 +278,7 @@ state:
 | 「user 看起來知道要做什麼，跳 0a；memory 太雜不用讀」 | 0a 就是要把「知道」結構化；memory 必讀，user 偏好若漏會走錯路 |
 | 「我猜 tier 算了不問」 | tier 必經 `AskUserQuestion`；headless 例外見 `headless-mode` |
 | 「spec 短到不用落檔 / 設計這麼簡單還要 spec」 | T1+ 都要落 docs/work/；spec 短也要、user approval 不可省（headless 時 spec gate 是 A 類，靠進度留言讓人喊停，見 `headless-mode`） |
-| 「純後端 task，0b′ 跳過」 | 0b′ 必跑；brainstorm 自己做零成本副檔名比對，不命中就不載 design-language |
+| 「純後端 task，0b′ 跳過」 | 0b′ 必跑；brainstorm 自己跑畫面檔判定腳本（不載 design-language），不命中就不載 |
+| 「副檔名不在清單，不是前端」 | 清單只是第 1 層；判定腳本第 2 層還會看樣板 / 樣式語言的名稱，其他類型看內容有沒有帶 class / style 的標籤 |
 | 「T1 這麼小，不用問 UI 判定」 | 禁止用 Tier 推導 size；兩根尺各自判 |
 | 「T2 也寫個 plan.md 比較保險」 | rules.md §Tier 表：T2 的計畫就是施工清單，寫 plan.md 是走回舊 lane |

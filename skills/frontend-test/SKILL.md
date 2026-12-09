@@ -2,7 +2,7 @@
 name: frontend-test
 description: |
   前端自動化驗證（繁中）：測試矩陣、spawn frontend-e2e-runner 跑 Playwright、處置結果。
-  載入：verify-done 偵測前端檔改動（T3 必載、T2 可選）；亦可顯式呼叫。
+  載入：verify-done 偵測畫面檔改動（T3 必載、T2 可選）；亦可顯式呼叫。
 ---
 
 # frontend-test
@@ -16,7 +16,7 @@ verify-done 的「UI / browser e2e」子流程，**Mode A 架構**：規劃 / us
 | 觸發 | 是否載入 |
 |---|---|
 | T3 + UI / 前端檔改動 | **必載**；例外：diff 只動文字節點 / `data-*`（verify-done §UI / browser e2e 用 `scripts/text-only-diff.mjs` 判 TEXT-ONLY）→ 不載、verify-done 主 agent 做 smoke |
-| T2 + 前端檔改動（`.tsx / .jsx / .vue / .svelte / .html / .css / .scss`）| **可載**（牽動 user flow 建議載）|
+| T2 + 畫面檔改動（內建 `.tsx / .jsx / .vue / .svelte / .html / .css / .scss` ∪ 第 2 層命中，判定見 `design-language` §畫面檔判斷；只有數行判到的程式碼要指得出頁面才載）| **可載**（牽動 user flow 建議載）|
 | T1 + 前端改動 | 預設不載；user 明說再載 |
 | user 明說「跑 e2e」「跑 playwright」「測一下前端」 | **必載** |
 | 純後端 / 純 lib / 無 DOM 改動 | **禁載** |
