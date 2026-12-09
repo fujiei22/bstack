@@ -39,7 +39,8 @@ description: |
 
 1. `Glob` / `Grep` 列出可能改動的檔（檔名 + 模組 + 大概行數）。
 2. **若 prompt / 0a 敘述含 DB 關鍵詞**（DB / SQL / mysql / mariadb / postgres / postgresql / sqlite / sql server / mssql / oracle / schema / table / 表 / 欄位 / migration / SELECT / INSERT / UPDATE / DELETE / DDL）→ **載入 `db-access` skill**、依其指示查 schema。
-3. 注意既有 pattern / 命名慣例（後續實作對齊）、既有 lint / test / build script（後續 verify 要跑什麼）；既有問題只在**直接影響本 task** 時列入 spec，無關 refactor 不主動納入。
+3. 注意既有 pattern / 命名慣例（後續實作對齊）、既有 lint / test / build script（後續 verify 要跑什麼）；既有問題只在**直接影響本 task** 時列入 spec，無關 refactor 不主動納入（重用既有 function 不算無關 refactor，見 rules.md §重用優先）。
+3a. **既有可用**（T1+）：把要做的事拆成子功能，每個用**用途關鍵字**（不只函式名，例「日期格式化」搜 `format.*date|toLocale|strftime`）grep，找已經解決或部分解決的 function / 模組，寫進 spec `## 既有可用`。找不到也要寫查過什麼——空著的欄位 review 時分不出「查過沒有」還是「沒查」。
 4. **Track 預判為 Bug 時額外收集**：症狀原文、錯誤訊息 / stack trace、重現步驟、最近一次正常的時間點或 commit，寫進 `state.bug_context` 交給 `debug-systematic` 的 Triage——不在這裡收，Triage 第一步就得回頭再問一次。
 5. **T3 視角判定**：依 rules.md §Tier 機制「視角依改動面向」，從 `codebase_impact` 判命中哪些面向——機械可驗（regex / 資料檔 / 契約 / 測試）→ Eng（下限）；有人要讀（規則 / prompt / 文案 / README）→ DX；跨模組兩端契約或對外介面（UI / API / 流程圖 / hand-off state）→ Design。命中幾個派幾個，寫 `state.review_perspectives`。以 0d 定案為準；定案不是 T3、或 Track=Bug → 清掉這欄。
 
@@ -177,6 +178,11 @@ T0 / T1 / T2 / T3。Heuristic：
 | 檔 / 模組 | 改動類型 | 風險 |
 |---|---|---|
 | ... | new/edit/delete | ... |
+
+## 既有可用
+<!-- 0b 第 3a 點；每個子功能一列。沒找到寫「查過：<關鍵字>，無」 -->
+| 子功能 | 既有 function / 模組（file:line） | 處置（重用 / 擴充 / 不用＋理由） |
+|---|---|---|
 
 ## 設計方向（`design.involved=true` 時必填）
 - 區塊（`scope`）：　依據（`scope_evidence`）：
