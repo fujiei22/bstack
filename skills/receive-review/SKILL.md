@@ -25,6 +25,7 @@ description: |
 | typo / 註解錯字、import 排序 / 未用 import、純 formatting / lint、加缺漏的 docstring / 註解 / type annotation、加新測試 | 不危險 | 全 tier 自動修 |
 | 變數命名、純 refactor | 不危險 | 不改 public API name、不改 behavior |
 | 邏輯重構（改 implementation 但 behavior 不變） | 依 tier | T1/T2 不危險、自動修；T3 仍給 user 看 diff |
+| 刪掉重寫的那份、改呼叫既有同用途函式（`request-review` §新增函式比對 的 finding） | 依行為 | 兩份行為完全相同 → 同上一列「邏輯重構」；有差異（參數、邊界、錯誤處理、回傳格式）→ 危險：問 user 要擴充既有的、改呼叫端、還是保留兩份並註明理由 |
 | 改既有測試 | 依內容 | 測試名 / 重整 → 不危險；改 assertion / 測試行為 → 危險 |
 | DB schema / migration、認證 / 授權邏輯、payment / 收費邏輯、檔案刪除 / batch operation、對 production data 的 side effect、dependency 升降 / 新增、infra config（Dockerfile / k8s / terraform / CI）、public API 介面變動（rename / 移除 / 改 signature）、error handling 策略改變、任何被 file-type-guard 警告的檔案改動 | 危險 | 必問 user |
 

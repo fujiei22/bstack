@@ -172,6 +172,9 @@ Task / verify / review fail → **不靜默重試**；評起因；`AskUserQuesti
 - **範圍** 新 code 全寫；改動區補齊；未動區不動；測試 docstring（測案 + 原因）
 - **豁免** trivial 一眼懂（純 getter、單行轉型）
 
+### 重用優先
+寫新 function 前先確認專案裡沒有同用途的；有就呼叫或擴充它。為本 task **呼叫、擴充或抽出**既有 function **不算**「改別處」「無關 refactor」——另寫一份同用途的才違規。規劃時列在 spec `## 既有可用`（`brainstorm` §Phase 0b），review 時逐個比對新增函式（`request-review` §新增函式比對）。
+
 ## 版本控管
 
 ### Branch 命名

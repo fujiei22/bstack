@@ -103,6 +103,7 @@ Task 3: 新建 Order model（引用 User + Product）  parallel-group: 2
 3. **型別一致**：function / property / return type 跨 task 不變（task 3 `clearLayers()` 但 task 7 `clearFullLayers()` = bug）。
 4. **並行性檢查**：同 group 的 task 真的無依賴。
 5. **scope 檢查**：超出 spec 範圍的刪。
+6. **重用檢查**：plan 要新建的每個 function 對過 spec `## 既有可用`；那裡標「重用 / 擴充」的，task 的 files 要寫出呼叫或修改哪個既有 function，不得另建同用途的。
 
 ## §落檔 + 交棒
 **hand-off state**（plan.md 已依使用契約第 7 步 commit）：

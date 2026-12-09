@@ -102,6 +102,7 @@ async function retryOperation<T>(fn: () => Promise<T>): Promise<T> {
 剛好夠。多塞 maxRetries / backoff / onRetry 這類還沒人要的 options = YAGNI 違反。
 
 **禁**：加 feature / 改別處 code / 「順便 improve」。
+**不算改別處**：呼叫、擴充或抽出本 task 要用的既有 function（rules.md §重用優先）。要新建 function 前先看 spec `## 既有可用`，沒列到的也用用途關鍵字 grep 一次——另寫一份同用途的才違規。
 
 ## §Verify GREEN — 跑、看它過
 

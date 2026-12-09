@@ -48,6 +48,8 @@ description: |
 2. 每份擁有**不同的檔 / 目錄**；會撞同一批檔的不同時派
 3. 每份量體 **T1+**；T0 小改主 session 自己做比起 session 便宜
 
+**共用件先做**（三條全中後、派工前）：照 `brainstorm` §Phase 0b 第 3a 點對**整件工作**列既有可用。兩份以上工作都要、專案又還沒有的函式，先做成一個「共用件」PR（T1，主 session 自己做或派一個 worker），user 決定 merge 後才派用到它的工作。worker 各在自己的 worktree、看不到彼此沒 merge 的 code，不先做就會各寫一份。
+
 只有一個 PR、只是 PR 內 task 可平行 → `dispatch-parallel`。
 
 ## §起 worker（實測：Windows 11、Claude Code 2.1.291、Git Bash）
@@ -70,7 +72,7 @@ env -u CLAUDE_CODE_CHILD_SESSION wt.exe -w <主名>-team new-tab -d "<repo 絕�
 | 每個 worker 的成本 | 各自起一套 MCP server（本機實測是 mysql + playwright 各一）、各自載入全套 CLAUDE.md + skill | 實測（程序樹） |
 | 版本 | 原生 Windows 的 cross-session 訊息要 v2.1.234+；`notify_when_idle` 雙方都要 v2.1.236+ | 官方 cross-session-messaging |
 | 等它出現 | 起完約 10～20 秒：先在 `git worktree list` 看到 `<slug>`，再在 `ListAgents` 看到 `<主名>-<slug>`。沒看到隔 10 秒再查，**最多 3 次**（「禁迴圈輪詢」只對這一步例外）；3 次都沒有 → 請 user 切到該分頁看 | 實測（2026-10-15） |
-| 在別的 repo 起 | `-d` 指到該 repo 的絕對路徑即可，`-w` 的 worktree 建在那個 repo 底下；那個 repo 要先被信任過。開發 Claude Code plugin 本身時加 `--plugin-dir .` 載入 repo 內的 plugin | 實測（2026-10-15，從 PMIS 主 session 起 bstack worker） |
+| 在別的 repo 起 | `-d` 指到該 repo 的絕對路徑即可，`-w` 的 worktree 建在那個 repo 底下；那個 repo 要先被信任過。開發 Claude Code plugin 本身時加 `--plugin-dir .` 載入 repo 內的 plugin | 實測（2026-10-15，從另一個專案的主 session 起 bstack worker） |
 
 **permission mode 要同一類**：`default` / `auto` / `acceptEdits` / `dontAsk` 都算 **prompting** 類，`bypassPermissions` 是 **bypass** 類。接收端是 prompting → 只有發送端是 bypass 才扣住；接收端是 bypass → 只有發送端也是 bypass 才送達。扣住的訊息在互動終端跳核准框、5 分鐘沒人理就丟（官方 cross-session-messaging）。標頭 `from-mode="prompting"` 就是發送端自報的類別（屬性名官方查無、對應關係為推斷；實測 auto 模式送出的是 `prompting`）。**worker 禁開 `bypassPermissions`。**
 
@@ -94,6 +96,8 @@ worker 沒有你的對話歷史，訊息要能單獨看懂；第一行要是一�
 
 要做的事：<一段話>
 負責範圍：<擁有的檔 / 目錄；範圍外的檔禁動>
+既有可用：<整件工作的既有可用清單裡、這份會用到的列（file:line + 用途）；含已 merge 的共用件>
+共用函式：<其他 worker 正在寫、可能用得到的函式與負責人>。需要清單外、別份工作也可能用到的函式 → 先傳 [問題] 給 <主名>，不要自己寫一份
 資料夾：<.claude/worktrees/<slug> 絕對路徑>；branch 用 <type>/<short-desc>，從目前的 worktree branch 切（第二件以上：先 git fetch origin，從 origin/main 切）
 只在這個資料夾做事：禁另開 worktree。另開會被困住（「worktree-isolated session's commands must run inside its own worktree」），萬一被困住，用切換 worktree 的工具切回上面的資料夾
 什麼時候停：開好 PR 就停，回報 [完成]；禁 merge
@@ -133,7 +137,7 @@ merge 授權：只有 user 能授權，由 <主名> 問 user 後執行
 | 收到 | 動作 |
 |---|---|
 | `[問題]` | 照 rules.md §決策點選單 用 `AskUserQuestion` 問 user（header 帶 worker 名，選項照抄、推薦放第一）；用 §答覆格式 傳回去；**重訂** `notify_when_idle` |
-| `[完成]` | 記下 PR；`AskUserQuestion` 問 user 要不要 merge，user 選了才由你執行 `gh pr merge`（照 finish-branch）；**同時**跑 §持續派工，不等 merge |
+| `[完成]` | 記下 PR；`AskUserQuestion` 問 user 要不要 merge，user 選了才由你執行 `gh pr merge`（照 finish-branch）；merge 後傳給其他還在做的 worker：「main 合進了 <PR>，交件前 rebase origin/main，再跑一次 request-review §新增函式比對」——PR 依序 merge，後交件的那份會在這裡對上先 merge 那份新增的函式；**同時**跑 §持續派工，不等 merge |
 | `[卡住]` | 權限提示 → 告訴 user「切到 Windows Terminal 的 `<主名>-<slug>` 分頁按」；其他 → 照 rules.md §Fail handling 問 user |
 | `[資源]` | 照 §資源與共用額度 排隊，輪到時回「[資源] 可以跑：<項目>」 |
 | 停下通知但沒有回報 | worker 偶爾會忘記回報。傳一則「你停下了，但沒有回報，請用 [問題] / [完成] / [卡住] 其中一種格式回」並重訂通知（實測有效）；沒回應 → 請 user 切到該分頁看 |

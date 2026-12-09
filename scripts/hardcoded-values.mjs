@@ -798,7 +798,7 @@ export function parseDiff(diffText) {
 const rebuild = (f, side = 'new') => { const m = side === 'old' ? f.oldLines : f.lines; const max = Math.max(0, ...m.keys()); const arr = []; for (let i = 1; i <= max; i++) arr.push(m.get(i) ?? ''); return arr.join('\n'); };
 
 /** 執行 git（cwd = repo 根），回 stdout 字串；失敗丟錯。 */
-function gitIn(root) {
+export function gitIn(root) {
   return (...a) => execFileSync('git', ['-c', 'core.quotepath=off', ...a], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
@@ -933,7 +933,7 @@ export function parseArgs(argv) {
 }
 
 /** 讀檔（相對 cwd 或絕對）；不存在回 null。 */
-const readMaybe = (p) => { try { return statSync(p).isFile() ? readFileSync(p, 'utf8') : null; } catch { return null; } };
+export const readMaybe = (p) => { try { return statSync(p).isFile() ? readFileSync(p, 'utf8') : null; } catch { return null; } };
 
 /** .gitattributes 標成 linguist-vendored / linguist-generated 的路徑（GitHub linguist 慣例）；舊版 git 沒有 --stdin 時回空集合，寧可多報。 */
 function linguistVendored(root, paths) {
