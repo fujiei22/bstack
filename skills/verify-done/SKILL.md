@@ -104,10 +104,10 @@ frontend-test 跑完（沒豁免時）寫回 `state.verify_results.e2e` + `state
 **動作**：
 
 1. 載入 `design-language` 補判，取回 `design.*` 六欄，append 進 `state.design_rejudge`（`stage: verify-done`）。
-2. **跑 `design-language §對齊檢查清單` 四項對齊檢查**，結果記進 verify 結果。
+2. **跑 `design-language §對齊檢查清單` 五項對齊檢查**，結果記進 verify 結果。
 3. **補判結果是大改 → 標為 blocker**，走 §verify 失敗處置 的 design 專屬三選項。
 
-**界線（硬規則）**：**不在 verify-done 補做三方向。** 這時 code 已經寫完，叫三方向重來等於推翻已經寫好的實作——成本與收益不成比例。verify-done 的職責是**把漏網這件事變成看得見的**，不是把它就地補完。
+**界線（硬規則）**：**不在 verify-done 補出設計稿。** 這時 code 已經寫完，回頭要稿重做等於推翻已經寫好的實作——成本與收益不成比例。verify-done 的職責是**把漏網這件事變成看得見的**，不是把它就地補完。
 ## §hand-off state
 ```yaml
 state:

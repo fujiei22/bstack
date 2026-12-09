@@ -427,11 +427,11 @@ check('P9c request-review：§副檔名分流 錨點、Skill("code-review") medi
   `副檔名分流段=${/§副檔名分流/.test(rrMd)} Skill medium=${/Skill\("code-review", args="medium"\)/.test(rrMd)} high=${/Skill\("code-review", args="high"\)/.test(rrMd)} ` +
     `args 帶 --fix/--comment=${/args="[^"]*--(fix|comment)/.test(rrMd)} Tier 表 T2 review=「${tierCol(tierT2, 6).slice(0, 40)}」 T3 review=「${tierCol(tierT3, 6).slice(0, 40)}」 T3 security=「${tierCol(tierT3, 7).slice(0, 40)}」` +
     `（後果：帶 --fix 會直接改檔、繞過 receive-review；改處：request-review「§使用契約」「§副檔名分流」）`);
-const fbMd = rd('skills/finish-branch/SKILL.md'), ddMd = rd('skills/design-direction/SKILL.md');
+const fbMd = rd('skills/finish-branch/SKILL.md');
 // hand-off 路由：下一 phase 指向的 skill 要存在，路由句改掉流程就斷在這
-check('P9d hand-off 路由：finish-branch T3 → pr-explain、design-direction T2 → 回 brainstorm；指向的 skill 存在',
-  /下一 phase\*\*：T3 → `pr-explain`/.test(fbMd) && exists('skills/pr-explain/SKILL.md') && /T2 → 回 `brainstorm`/.test(ddMd),
-  `finish-branch→pr-explain=${/下一 phase\*\*：T3 → `pr-explain`/.test(fbMd)} design-direction→brainstorm=${/T2 → 回 `brainstorm`/.test(ddMd)}（後果：T3 開完 PR 不交 pr-explain、T2 定案後沒人回寫施工清單；改處：finish-branch「§hand-off state」下一 phase、design-direction 下游）`);
+check('P9d hand-off 路由：finish-branch T3 → pr-explain；指向的 skill 存在',
+  /下一 phase\*\*：T3 → `pr-explain`/.test(fbMd) && exists('skills/pr-explain/SKILL.md'),
+  `finish-branch→pr-explain=${/下一 phase\*\*：T3 → `pr-explain`/.test(fbMd)}（後果：T3 開完 PR 不交 pr-explain；改處：finish-branch「§hand-off state」下一 phase）`);
 
 // ── P10 verify-done 文字節點豁免（2026-09-04）────────────────────────────────
 // T3 前端改動只動文字節點 / data-* 時不派 frontend-e2e-runner，改主 agent smoke；判定器是 scripts/text-only-diff.mjs。
@@ -741,7 +741,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
     if (!tableIds.has(id) && !(m[1] === 'fallback')) badIds.push(`${s}:${id}`);
   }
   // 派工點：這些 skill 會 spawn subagent，prompt 範本必含約束句字面（無條件）
-  const DISPATCHERS = ['dispatch-parallel', 'review-plan', 'request-review', 'security-audit', 'incident-investigate', 'frontend-test', 'pr-explain', 'design-direction'];
+  const DISPATCHERS = ['dispatch-parallel', 'review-plan', 'request-review', 'security-audit', 'incident-investigate', 'frontend-test', 'pr-explain'];
   const missDispatch = DISPATCHERS.filter((s) => !/你不是 headless 主流程/.test(skillText[s] || ''));
   const dwf = skillText['dev-workflow'] || '';
   const gi = rdOr('.gitignore');

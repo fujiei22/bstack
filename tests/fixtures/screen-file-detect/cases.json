@@ -66,7 +66,7 @@
     { "path": "build/page.html", "verdict": "NOT", "why": "建置產物目錄 build/（新檔也一樣）" },
     { "path": "node_modules/widget/Button.vue", "verdict": "NOT", "why": "node_modules/ 底下的 .vue 不算" },
     { "path": "public/vendor/theme/app.css", "verdict": "NOT", "why": "vendor/ 在任一層目錄都算" },
-    { "path": "docs/work/feat-x/design-demos/a.html", "verdict": "NOT", "why": "design-demos/ 是三方向示範稿，不是專案介面" },
+    { "path": "docs/work/feat-x/design-demos/a.html", "verdict": "NOT", "why": "design-demos/ 是設計稿，不是專案介面" },
     { "path": "generated/report.html", "verdict": "NOT", "why": ".gitignore 命中的路徑（fixture 樹的 .gitignore 寫 generated/）" },
     { "path": "src/distribution/page.html", "verdict": "SCREEN", "how": "name", "why": "目錄名只是含 dist 字樣、不是 dist/ 這一段，照樣第 1 層" },
     { "path": "site/js/dialog.js", "verdict": "NOT", "why": "單獨判時 2 行低於門檻（沒有同批畫面檔引用它）" }

@@ -47,14 +47,13 @@ description: |
 | `brainstorm/0a-ambiguous` | 0a 複述不準 / 抓不到 success criteria | B | 留言列可能的解讀當選項 + 推薦；人要另寫做法就選 `0` |
 | `brainstorm/route-sketch` | §方案草圖 選路線 | B | 留言列路線表（做法 / 使用者要做什麼 / 維護成本 / 風險）+ 推薦；路線是高成本決定，不自己選 |
 | `brainstorm/0cd-confirm` | 0c/0d 合併確認（Track / Tier / UI） | A | 採推薦；每題一筆 `auto_decisions` |
-| `brainstorm/0cd-design-size` | 合併確認第 3 題 `size=大改` | B | 三方向 vs 一版是設計決策 |
+| `brainstorm/0cd-design-size` | 合併確認第 3 題 `size=大改` | B | 要不要給設計稿、用哪個設計工具是 user 的決定 |
 | `branch/name` | guard 擋在主分支（`main / master / production / prod / release`） | A | `<type>/<short-desc>`，type 依 Track（Bug→fix、Dev→feat） |
 | `brainstorm/spec-gate` | spec gate | A | 選「spec 正確」；spec §待釐清 寫「headless 自動採用」子清單；接著留一則 `<!-- bstack-progress -->` 進度留言（spec 摘要 + 清單），**不等回覆、不結束本輪**，每個 issue 只發一次 |
 | `review/route-level` | review-plan / receive-review 抓到路線級 finding（**優先於** `review-plan/gate`、`receive-review/safe-fix`、`receive-review/danger-fix`） | B | 留言列路線級 finding 與「退回 §方案草圖 重選」推薦；不自己決定繼續或改向 |
 | `review-plan/gate` | review-plan user gate | A / B | 無 critical → accept，留下的 major 數寫進 reason；有 critical → B；有路線級 finding 時改走 `review/route-level` |
 | `dispatch-parallel/mode` | 跑法 | A | 依判定實據選 subagent 平行或串行；**不列 Agent Teams** |
 | `design-language/confirm-map` | 首次偵測 / remapped 後的地圖確認 | A | 採 AI 判定的區塊與 exact values，記 `auto_decisions`；終止條件（重畫過仍落在所有區塊外）→ B |
-| `design-direction/pick` | 三方向讓 user 選 | B | 三版產出後留言列三方向 + 推薦；沒有人看過真實視覺就選是無效的 |
 | `receive-review/safe-fix` | 不危險類 auto-fix | A | 照舊自動修、一顆 commit；T3「先 diff 給 user 看」→ 不落 diff 檔，PR body 列 fix commit 的 sha |
 | `receive-review/danger-fix` | 危險類 / 多 reviewer 衝突 / reviewer fix 自己錯 | B | 留言 |
 | `execute-plan/fail` | task fail | B | 不 retry；留言列 retry / adjust+retry / rollback / 回上層 / escalate |
@@ -141,7 +140,7 @@ context-resume 在 headless 且 snapshot 有 `pending_question` 時：
 
 ## §子 agent 約束
 
-主流程派任何 subagent（review / audit / e2e / explain / 平行施工 / 設計三版 / db-reviewer / Codex reviewer）時，派工 prompt **必含**這一段，逐字、**不分互動或 headless**（互動模式下它是 no-op，省掉「現在要不要貼」的判斷）：
+主流程派任何 subagent（review / audit / e2e / explain / 平行施工 / db-reviewer / Codex reviewer）時，派工 prompt **必含**這一段，逐字、**不分互動或 headless**（互動模式下它是 no-op，省掉「現在要不要貼」的判斷）：
 
 ```
 你不是 headless 主流程：禁 gh issue comment / git push / 寫 snapshot / 印 [bstack headless] 行；要問 user 的問題回報給派工你的 agent，由它決定。

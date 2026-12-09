@@ -4,7 +4,7 @@
 /huashu-design
 
 # 設計 lane 的工作產物（不入版控）
-# design-demos：三方向 mockup 與截圖，選定後即可刪
+# design-demos：大改時的設計稿（user 給或設計工具產出），施工完即可刪
 **/design-demos/
 
 # Claude Code per-cwd 權限白名單（per-machine，不入 repo）

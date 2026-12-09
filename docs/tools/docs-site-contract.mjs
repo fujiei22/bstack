@@ -265,7 +265,7 @@ check(
 //
 // **為什麼不從 git 撈**：`git show main:docs/js/app.js` 在這個 branch merge 進 main 之後
 // 就撈不到了（那個檔已刪），契約會在合併當天變成永遠紅。基準線是歷史事實，寫死才對。
-// 只收「當時真的在 FLOW_DATA.nodes 上的節點」，ambient 側欄項不在此列。
+// 只收「當時真的在 FLOW_DATA.nodes 上的節點」，ambient 側欄項不在此列。2026-12-09 design-direction 移除，LoadDD 一併拿掉。
 const C6_BASELINE = {
   BS: 'references/skills/brainstorm/SKILL.md',
   DBAgent: 'references/agents/db-reviewer.md',
@@ -274,7 +274,6 @@ const C6_BASELINE = {
   HypAgent: 'references/agents/hypothesis-tester.md',
   LoadChk: 'references/skills/security-checklist/SKILL.md',
   LoadDB: 'references/skills/db-access/SKILL.md',
-  LoadDD: 'references/skills/design-direction/SKILL.md',
   LoadDebug: 'references/skills/debug-systematic/SKILL.md',
   LoadDevwork: 'references/skills/devwork/SKILL.md',
   LoadDispatch: 'references/skills/dispatch-parallel/SKILL.md',
@@ -366,7 +365,7 @@ const edgeCount = FD.edges.length;
 const phaseCount = FD.phases.length;
 const typeCount = new Set(Object.values(FD.nodes).map((n) => n.type || 'default')).size;
 // 2026-09-11 feat/headless-mode：+1 區段（headless）、+5 節點、+8 邊；型別不變
-const EXPECT = { nodes: 101, edges: 143, phases: 16, types: 8 };
+const EXPECT = { nodes: 98, edges: 137, phases: 16, types: 8 }; // 2026-12-09 拿掉 design-direction 三方向節點（101 → 98、143 → 137）
 check(
   `C8a 圖的規模 ${EXPECT.nodes} 節點 / ${EXPECT.edges} 邊 / ${EXPECT.phases} phase / ${EXPECT.types} 型別`,
   nodeCount === EXPECT.nodes && edgeCount === EXPECT.edges &&

@@ -1,6 +1,6 @@
 # bstack
 
-bstack 是一套給 coding agent 的開發流程：30 個 skill、6 個 agent、1 支 hook 與一份規則書，裝成 plugin，Claude Code 與 Codex 共用同一份。繁中台灣用語。
+bstack 是一套給 coding agent 的開發流程：29 個 skill、6 個 agent、1 支 hook 與一份規則書，裝成 plugin，Claude Code 與 Codex 共用同一份。繁中台灣用語。
 
 ## 目錄
 
@@ -9,7 +9,7 @@ bstack 是一套給 coding agent 的開發流程：30 個 skill、6 個 agent、
   - [Claude Code](#claude-code)
   - [Codex CLI](#codex-cli)
 - [九階段流程](#九階段流程)
-- [Skills（30）](#skills30)
+- [Skills（29）](#skills29)
 - [Agents（6）](#agents6)
 - [Hook](#hook)
 - [Claude Code 與 Codex 的差異](#claude-code-與-codex-的差異)
@@ -99,7 +99,7 @@ bstack 是一套給 coding agent 的開發流程：30 個 skill、6 個 agent、
 
 另有手動觸發的 **retro**：回顧一段期間的工作，把 user 偏好寫回 memory。
 
-## Skills（30）
+## Skills（29）
 
 **主流程**
 - **devwork** — 唯一入口，讀規則書後交給 dev-workflow
@@ -109,7 +109,7 @@ bstack 是一套給 coding agent 的開發流程：30 個 skill、6 個 agent、
 **跨流程 / 觸發式**
 - **debug-systematic** — 修 bug 的固定步驟：重現 → 最小重現 → 修 → 防回歸
 - **incident-investigate** — 線上 incident 找根因，多假設平行驗
-- **design-language** / **design-direction** — 動前端前先抄該區既有設計語言；新頁或改版先出三個方向讓你選
+- **design-language** — 動前端前先抄該區既有設計語言；新頁或改版照你給的設計稿施工（設計工具由你在 prompt 指定）
 - **frontend-test** — Playwright e2e
 - **db-access** — DB 只查不寫、多方言、量限、PII 要 mask
 - **cmd-guard** / **safety-guard** / **lock-files** — 危險指令二次確認、輸出前掃 PII / 密鑰、標檔禁改
@@ -168,3 +168,5 @@ node scripts/gen-codex-agents.mjs --check        # 改了 agents/*.md 就不帶 
 ## License
 
 [MIT License](LICENSE) © 2026 Tommy Sian
+
+部分設計規則改寫自其他開源專案，出處與授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

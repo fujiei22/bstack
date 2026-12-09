@@ -51,11 +51,12 @@ Track / Tier 預判表與「命中 File-type 硬規則自動升至少 T2」見 `
 ```
 1. brainstorm（Phase 0 內建，含 0b′ UI 面判定；0b 同時判 T3 review 視角 → state.review_perspectives）
    ↓
-   design.size=大改 ＋ 路徑選「出三版」→ branch 建立、spec 落檔後載 design-direction 出三版
-                                          → user 選定 → 回寫 spec.md
-                                            → T3：write-plan 依方向拆 task
-                                            → T2：brainstorm 3.5 依方向回寫 §施工清單、再確認一次 → execute-plan
-   design.size=大改 ＋ 路徑選「跳過三方向」→ 理由記入 spec.md → 同上依 Tier 分流
+   design.size=大改 ＋ 路徑選「照設計稿」→ branch 建立、spec 落檔後取得稿（user 給，或 user 指定的設計工具產出）
+                                          → 稿的位置回寫 spec.md 的 design_source
+                                            → T3：write-plan 依稿拆 task
+                                            → T2：brainstorm 3.5 依稿回寫 §施工清單、再確認一次 → execute-plan
+                                            → 施工照 design-language §照設計稿施工
+   design.size=大改 ＋ 路徑選「沿用既有設計語言」→ user 原話記入 spec.md → 同上依 Tier 分流
    design.size=小改 → execute-plan 動前端檔的 task 前後載 design-language 跑對齊檢查
    ↓
    T1 / T2 → 3. execute-plan（plan_path null；T2 的 task 來源 = spec §施工清單）
@@ -129,8 +130,8 @@ state:
     size: <小改|大改|null>
     precedent: <bool>
     map_status: <ok|remapped|absent|unknown|pending>
-    direction_decided: <定案方向文字|null>   # size=大改 且走過三方向才有
-    user_choice_quote: <user 選擇原話|null>  # 同上
+    design_source: <稿的位置|沿用既有設計語言|null>   # size=大改 才有
+    user_choice_quote: <user 選擇原話|null>             # 同上
   memory_loaded: <bool>       # 0a 是否讀過 memory
   plan_path: <docs/work/<branch-name>/plan.md | null>  # T3 write-plan 完寫入；T1 / T2 為 null
   parallel_groups: [...]      # T3 來自 plan、T2 來自 spec 施工清單 group 欄
@@ -195,8 +196,7 @@ state:
 | Skill | 觸發 |
 |---|---|
 | `db-access` | **固定載入點**：brainstorm 0b 偵測到 DB 關鍵詞。其餘（write-plan 涉 schema、execute-plan 動 DB、review 涉 SQL）是**規則適用範圍**，那些 skill 本身沒有載入它的步驟 |
-| `design-language` | brainstorm 0b′ 判出畫面檔才載（brainstorm 自己跑 `scripts/screen-file-detect.mjs` 判，不命中不載）／ `design.involved=true` 且 `size=小改` 時，execute-plan **動到前端檔的 task 前後**／ execute-plan §前端檔處理 的中途轉進補判／ verify-done §漏網複查 的補判／ user 顯式問設計語言 |
-| `design-direction` | brainstorm 0c/0d 合併確認第 3 題選「出三版」，且 **branch 已建立、`spec.md` 已落檔**／ user 顯式要求出方向、評審設計。**選「跳過三方向」不載入** |
+| `design-language` | brainstorm 0b′ 判出畫面檔才載（brainstorm 自己跑 `scripts/screen-file-detect.mjs` 判，不命中不載）／ `design.involved=true` 時，execute-plan **動到前端檔的 task 前後**（有稿時照 §照設計稿施工）／ execute-plan §前端檔處理 的中途轉進補判／ verify-done §漏網複查 的補判／ user 顯式問設計語言 |
 | `lock-files` | user 顯式要鎖某些檔（動 prod / 敏感模組）|
 | `cmd-guard` | AI 將執行 rm -rf / drop / force push / sudo / dd 等危險指令 |
 | `safety-guard` | 寫入 / commit 前掃 PII / 密鑰 / token 殘留 |

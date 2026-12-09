@@ -10,7 +10,7 @@ description: |
 ## 使用契約（強制）
 1. **讀 spec**：從 brainstorm hand-off state 取 `spec_path`、Read 全文。
 2. **檢查 scope**：spec 跨多獨立子系統、範圍仍過大 → 停下、提示 user 拆 sub-spec（每 sub-spec 各自走 brainstorm → write-plan）。
-2.5 **`design.size=大改` 且 `direction_decided` 有值時**：先讀 `spec.md` 的「設計方向」段落，**依定案方向拆 task**。**不得推翻已定案的方向**——那是 user 看過三版真實視覺後選的（原話記在 `user_choice_quote`），覺得有問題 → 回報，不要自己換。選了「跳過三方向」時 `direction_decided` 為空，照一般流程拆。
+2.5 **`design.size=大改` 且 `design_source` 是一份稿時**：先讀 `spec.md` 的「設計方向」段落與稿，**依稿拆 task**，動畫面檔的 task 寫明「照 `design-language` §照設計稿施工」。**不得自己改稿**——稿是 user 給或 user 指定工具產出的（原話記在 `user_choice_quote`），覺得有問題 → 回報，不要自己換。`design_source` 是「沿用既有設計語言」時照一般流程拆。
 3. **規劃檔案結構**：先列要建 / 改的檔案、每個的職責、邊界、interface。
 4. **拆 task**：每 task 5 個 bite-sized step（紅 → 跑紅 → 綠 → 跑綠 → commit）。
 5. **並行性分析**：標 `parallel-group: <N>`（同 N 可並行）。
