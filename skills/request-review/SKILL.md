@@ -14,6 +14,7 @@ description: |
    - T2 → 程式碼：`Skill("code-review", args="medium")`（Codex：§Codex reviewer prompt 的 reviewer 一個）+ §spec coverage 自檢；純文件：只做 §spec coverage 自檢
    - T3 → 程式碼：`Skill("code-review", args="high")`（Codex：同上 reviewer 一個）+ §T3 對齊 subagent；純文件：只派 §T3 對齊 subagent
    - T2 / T3 且 `ui_review_applicable=true` → 另外**並行**派 §畫面審查 的 subagent 一個（不論 `code_review_applicable`）；T1 不派
+   - T1+ 且 `code_review_applicable=true` → §新增函式比對（T1 / T2 主 agent 自己做；T3 把清單交給對齊 subagent）
 4. **收集 finding** → §結果整合 → 交棒 receive-review。
 
 **不帶的旗標（硬規則）**：
@@ -30,8 +31,14 @@ description: |
 | 純文件 + **產出器重產的檔**（例本 repo 由 `build-references.ps1` 產生的 `docs/js/references-data.js`） | `false` | 那是 markdown 的鏡像不是邏輯；判 `true` 會讓 finder 吃 200 KB 字串 churn |
 
 **邊界**：`.html` / `.css` 歸純文件（沒有可執行邏輯；樣式歸 design-language、畫面歸 frontend-test），含 `<script>` 的 `.html` 判 `true`。判不出來就當 `true`（多跑一次的代價是 token，漏跑的代價是 bug）。混合 diff 裡純文件佔大宗時可給 path target 只送程式碼檔：`Skill("code-review", args="medium scripts/")`。**stacked branch**（base 不是 main）給 PR 號當 target：`Skill("code-review", args="medium <PR 號>")`，否則預設的 `main...HEAD` 會把上游 branch 的 diff 一起餵給 finder。跳過時 `code_review_skipped_reason` 寫「純文件 diff：<副檔名列表>」，進 hand-off state。
+## §新增函式比對
+內建 code-review 與 Codex reviewer 找的是「會不會壞」，「是不是把現成的又寫了一次」沒人負責（rules.md §重用優先）。AI 很少逐字複製、多半換寫法重寫，所以不靠文字比對，逐個看用途：
+1. 在專案根跑 `node <plugin 根>/scripts/new-functions.mjs <base>`（plugin 根 = 本 skill 的 Base directory 往上兩層；`<base>` 同 §副檔名分流 的 diff base）。它列出這次新定義的每個函式，附名稱相近的既有函式（含這次新增的其他函式——平行施工各寫一份會在這裡對上）。exit 2 = 沒跑成，照實記下原因、改用 diff 手動列新函式。
+2. **每個**新函式都要判，不只有候選的：讀它做什麼，對照候選與 spec `## 既有可用`；名稱不像的同用途函式靠用途關鍵字 grep 找。
+3. 判定寫成一行一個：`<file:line 名稱> — 新的 | 重寫了 <既有 file:line>（差在哪）`。**重寫既有同用途函式 → Major**：兩份會各自被改、行為慢慢分岔（superpowers 的 reviewer 也把整段邏輯重複列為擋 merge 的等級）。
+4. 新函式太多（>30 個）時先看有候選的與公開 / 匯出的，其餘抽看，並在結果寫明抽看比例。
 ## §T1 self review
-主 agent 自己跑，不另開 subagent、不叫 code-review：看完整 `git diff <base>...HEAD`、對 spec 看 coverage、對 rules.md「§程式註解」看註解完整、列「值得 user 注意」清單。`ui_review_applicable=true` 時另照 `references/screen-review.md` §7 代答畫面審查。回報範本見 §結果整合 的 T1 段。
+主 agent 自己跑，不另開 subagent、不叫 code-review：看完整 `git diff <base>...HEAD`、對 spec 看 coverage、對 rules.md「§程式註解」看註解完整、程式碼 diff 跑 §新增函式比對、列「值得 user 注意」清單。`ui_review_applicable=true` 時另照 `references/screen-review.md` §7 代答畫面審查。回報範本見 §結果整合 的 T1 段。
 ## §T2：內建 code-review + spec 自檢
 **Claude Code**：呼叫 `Skill("code-review", args="medium")`。**Codex**（hosts.md §程式碼審查）：`spawn_agent` 內建的唯讀 `explorer`（沒有叫 `reviewer` 的內建 agent）帶 §Codex reviewer prompt，`wait_agent` 收。
 
@@ -43,7 +50,8 @@ code-review 只看 diff 本身會不會壞，**不知道 spec 要什麼**。等�
 1. 讀 `spec_path` 的 `## 施工清單`，逐列對 diff：這列做了嗎？有沒有做了清單外的事？
 2. 每列改動有對應測試（或「怎麼驗」那欄的可跑 check）嗎？測的是這列的行為、不是只讓 suite 綠？
 3. 對 rules.md「§程式註解」：新 function / class 有 docstring？對「§PII 安全底線」「§File-type 硬規則」：diff 有沒有碰到？
-4. 產出：
+4. 程式碼 diff → §新增函式比對。
+5. 產出：
 ```markdown
 ## Spec coverage 自檢（T2）
 
@@ -54,6 +62,7 @@ code-review 只看 diff 本身會不會壞，**不知道 spec 要什麼**。等�
 清單外改動：<列點或「無」>
 註解：<yes/no>
 PII / File-type：<無命中 / 命中什麼>
+新增函式：<N 個，重寫 M 個（逐個列判定）| 純文件跳過>
 ```
 自檢結果**算進 finding**（分級見 §結果整合），不是附錄。純文件 diff 時只有這一段，沒有 code-review 輸出。
 ## §T3：內建 code-review + 對齊 subagent
@@ -67,7 +76,8 @@ PII / File-type：<無命中 / 命中什麼>
 - plan: <plan.md 內容>
 {語言提示}
 
-先答兩題：實作範圍與 spec / plan 一致嗎？有遺漏 / 過量嗎？每個 task 的改動有對應測試嗎？{code-review 有跑時附：「bug 另有內建 code-review 在看，這兩題只有你看」}
+先答兩題：實作範圍與 spec / plan 一致嗎？有遺漏 / 過量嗎？每個 task 的改動有對應測試嗎？
+{程式碼 diff 時附：「新增函式清單（new-functions.mjs 輸出）：<貼上>。照 §新增函式比對 第 2、3 步逐個判，重寫既有同用途函式列 Major。」}{code-review 有跑時附：「bug 另有內建 code-review 在看，這兩題只有你看」}
 
 只看「架構是否合理」：
 
@@ -134,11 +144,11 @@ code-review 的輸出**格式不歸我們管**（升版可能改），不 parse 
 
 | code-review 輸出 | 轉成 |
 |---|---|
-| JSON 陣列每筆（`summary` + `failure_scenario`） | 有具體觸發情境且會壞 → **Critical / Major**（看爆炸半徑）；重複 / 可簡化 / 效率 / 慣例類 → **Minor**；已 merge 或前置既有、本 PR 只是暴露 → **Minor 附註「pre-existing」** |
+| JSON 陣列每筆（`summary` + `failure_scenario`） | 有具體觸發情境且會壞 → **Critical / Major**（看爆炸半徑）；重寫了專案已有的同用途函式 → **Major**；其他重複 / 可簡化 / 效率 / 慣例類 → **Minor**；已 merge 或前置既有、本 PR 只是暴露 → **Minor 附註「pre-existing」** |
 | 純文字 `path:line — 問題` 行 | 同上 |
 | `[]` / `(none)` | code-review 側 0 finding；**自檢 / 對齊 subagent 的 finding 仍算**，全部為零才讓 receive-review 短路 |
 | §畫面審查 的結果 | 照 `references/screen-review.md` §5 轉分級 |
-| §spec coverage 自檢 / 對齊 subagent 的結果 | 清單外改動、PII 命中、File-type 硬規則命中 → **Critical**；施工清單某列「做了=no」或「有測=no」、範圍與 spec 不一致 → **Major**；註解缺 → **Minor**。一律計入 `critical_count` / `major_count` |
+| §spec coverage 自檢 / 對齊 subagent 的結果 | 清單外改動、PII 命中、File-type 硬規則命中 → **Critical**；施工清單某列「做了=no」或「有測=no」、範圍與 spec 不一致、§新增函式比對 判「重寫了」→ **Major**；註解缺 → **Minor**。一律計入 `critical_count` / `major_count` |
 
 主 agent 整合（T1 用最後那四行、header 的 Reviewers 填 self）：
 ```markdown
@@ -158,6 +168,7 @@ code-review 的輸出**格式不歸我們管**（升版可能改），不 parse 
 ## T1 Self review
 Spec coverage: <yes/no, 細節>
 註解完整: <yes/no>
+新增函式: <N 個，重寫 M 個 | 純文件跳過>
 Verify 全綠: <yes/no>
 值得 user 注意: <列點>
 ```

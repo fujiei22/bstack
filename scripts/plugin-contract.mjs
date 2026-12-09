@@ -17,6 +17,7 @@
  *   P24 設計規則文件：對齊清單項數多處一致、細則檔存在、借用來源與 THIRD_PARTY_NOTICES、畫面證據欄三端一致
  *   P25 瀏覽器檢查（只守結構）：page-audit 檢查項 id 清單四處一致、注入腳本形狀、功能清單比對 fixture 與小案例、base 檔名三處一致、page-audit 既有問題基準（比對案例、位置、禁止自改、hand-off）
  *   P26 寫死值掃描（只守結構）：掃描器 selftest、三處接線與 hardcoded_values hand-off（含 unreadable_screen / no_token_source / record_only）、§照設計稿施工 錨點
+ *   P27 重用優先（只守結構）：新增函式清單 selftest、spec「既有可用」段與 request-review「新增函式比對」節兩端接線
  *   P20 多資料庫結構   P21 方案草圖結構   P22 路線級退回結構（皆 2026-11-09 瘦身為只守結構）   P23 docs 站樣板包 <template>
  *
  * **只守結構**（2026-11-09 user 定）：壞了會機械性出錯、可確定性判斷的才放進來——manifest / 版本 / 檔案存在 / 名稱與計數一致、
@@ -25,7 +26,7 @@
  * 要原樣貼進 prompt 的模板固定句、安全不變式（禁止 AI 做危險動作的清單：禁用的 DB CLI、算寫的語句、merge 永不自動、不帶 --fix；
  * 用逐值清單比對，不只守標題）。測法：「改名或刪掉它，有沒有另一個檔的機械步驟會讀不到或對不上？」有 → 結構，留；
  * 只是 AI 讀到的意思變了 → 語意，不放（同字在別處會假綠、改寫措辭會誤報），交給審查：程式碼 diff 由 code-review 看；純文件（skill / 規則文本）依 request-review §副檔名分流 不跑 code-review，只靠 T2 主 agent 自檢、T3 對齊 subagent 與 review-plan——沒有機械語意檢查，是 user 2026-11-09 接受的取捨。
- * code 內段落順序是 P1 P2 P3 P7 P4 P5 P6 P8 P9 P10 P11 P12 P18 P13-P17 P19 P20 P21 P22 P23 P24 P25 P26：P7 先算是因為 P4 要用 agentFiles 掃描；
+ * code 內段落順序是 P1 P2 P3 P7 P4 P5 P6 P8 P9 P10 P11 P12 P18 P13-P17 P19 P20 P21 P22 P23 P24 P25 P26 P27：P7 先算是因為 P4 要用 agentFiles 掃描；
  *
  * 跑法（**必須用 Bash，不要用 PowerShell**——$? 在 PowerShell 是布林、grep 不存在；
  * 在 pwsh 看 exit code 用 $LASTEXITCODE）：
@@ -1341,6 +1342,40 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 
   check(`P26 寫死值掃描（只守結構）：掃描器 selftest 通過、三處接線與 hardcoded_values hand-off 兩端一致、§照設計稿施工 錨點、掃描器參考來源 ${cited3} 處與聲明一致`,
     bad.length === 0, bad.join('；') + '（後果：掃描器判錯沒人發現、某一關不跑掃描、PR 漏寫留下的寫死值、授權聲明漏列；改處：scripts/hardcoded-values.mjs 與 scripts/test-fixtures/hardcoded-values/、design-language §對齊檢查清單 / §照設計稿施工、execute-plan、verify-done、finish-branch、THIRD_PARTY_NOTICES.md）');
+}
+
+// P27：重用優先（2026-12-09）。只守結構：
+// P27a 新增函式清單腳本：spawn scripts/new-functions-selftest.mjs（純 node ＋ git、暫存 repo），要 ALL PASS。
+// P27b 規劃端：rules.md 有 §重用優先；brainstorm 的 spec 範本有 `## 既有可用` 段、0b 有填它的步驟；write-plan、tdd-cycle、request-review 都指得到這段標題。
+// P27c 審查端：request-review 有 §新增函式比對 且寫得出腳本名；T1 self review、spec coverage 自檢、使用契約都指向它；receive-review 的處置列指向它。
+//      改名或刪掉任一端，另一端的步驟就讀不到（spec 段名是 brainstorm 寫、其他 skill 讀；比對節名是 request-review 定義、receive-review 讀）。
+{
+  const bad = [];
+  if (!exists('scripts/new-functions.mjs') || !exists('scripts/new-functions-selftest.mjs')) bad.push('缺 scripts/new-functions.mjs 或其 selftest');
+  else {
+    const st = spawnSync(process.execPath, [join(REPO, 'scripts/new-functions-selftest.mjs')], { encoding: 'utf8', cwd: REPO, timeout: 120000 });
+    if (st.status !== 0 || !/ALL PASS/.test(st.stdout || '')) {
+      const fails = (st.stdout || '').split(/\r?\n/).filter((l) => l.startsWith('FAIL')).slice(0, 3).join(' / ');
+      bad.push(`new-functions-selftest 沒過（exit ${st.status}）：${fails || String(st.stderr || '').split(/\r?\n/)[0]}`);
+    }
+  }
+  const SPEC_SEC = '## 既有可用', CMP_SEC = '## §新增函式比對';
+  if (!/^### 重用優先$/m.test(rd('skills/devwork/rules.md'))) bad.push('rules.md 少了「### 重用優先」');
+  const bs = rd('skills/brainstorm/SKILL.md');
+  if (!new RegExp(`^${SPEC_SEC}$`, 'm').test(bs)) bad.push(`brainstorm 的 spec 範本少了「${SPEC_SEC}」段`);
+  if (!/^3a\. \*\*既有可用\*\*/m.test(bs)) bad.push('brainstorm 0b 少了第 3a 點（填既有可用的步驟）');
+  for (const f of ['skills/write-plan/SKILL.md', 'skills/tdd-cycle/SKILL.md', 'skills/request-review/SKILL.md']) if (!rd(f).includes(`\`${SPEC_SEC}\``)) bad.push(`${f} 沒指向 spec \`${SPEC_SEC}\``);
+  const rr = rd('skills/request-review/SKILL.md').replace(/\r\n/g, '\n');
+  const cmp = (rr.match(/^## §新增函式比對\n([\s\S]*?)(?=^## )/m) || [])[1] || '';
+  if (!cmp) bad.push(`request-review 少了「${CMP_SEC}」這節`);
+  else if (!cmp.includes('scripts/new-functions.mjs')) bad.push('request-review §新增函式比對 沒寫 scripts/new-functions.mjs（接線斷了）');
+  const t1 = (rr.match(/^## §T1 self review\n([\s\S]*?)(?=^## )/m) || [])[1] || '';
+  const sc = (rr.match(/^### §spec coverage 自檢\n([\s\S]*?)(?=^## §T3)/m) || [])[1] || '';
+  const contract = (rr.match(/^## 使用契約（強制）\n([\s\S]*?)(?=^\*\*不帶的旗標)/m) || [])[1] || '';
+  for (const [k, t] of Object.entries({ '§T1 self review': t1, '§spec coverage 自檢': sc, '使用契約': contract })) if (!t.includes('§新增函式比對')) bad.push(`request-review ${k} 沒指向 §新增函式比對`);
+  if (!rd('skills/receive-review/SKILL.md').includes('§新增函式比對')) bad.push('receive-review 沒有處置 §新增函式比對 finding 的那一列');
+  check('P27 重用優先（只守結構）：新增函式清單 selftest 通過、spec「既有可用」段與「新增函式比對」節兩端接線一致',
+    bad.length === 0, bad.join('；') + '（後果：重寫既有函式沒人比對、規劃列的既有可用施工與審查讀不到；改處：scripts/new-functions*.mjs、rules.md §重用優先、brainstorm、write-plan、tdd-cycle、request-review、receive-review）');
 }
 
 
