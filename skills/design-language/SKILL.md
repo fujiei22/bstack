@@ -1,8 +1,8 @@
 ---
 name: design-language
 description: |
-  既有設計語言辨識與對齊（繁中）：前端副檔名唯一真相、區塊偵測、exact values、design-map.md、四項對齊檢查。
-  載入：brainstorm 0b′ 比對命中前端副檔名才載；execute-plan 動前端檔的 task 前後必載。新設計決策交 design-direction。
+  既有設計語言辨識與對齊（繁中）：畫面檔兩層判斷唯一真相、區塊偵測、exact values、design-map.md、四項對齊檢查。
+  載入：brainstorm 0b′ 判出畫面檔才載；execute-plan 動畫面檔的 task 前後必載。新設計決策交 design-direction。
 ---
 
 # design-language
@@ -11,8 +11,8 @@ description: |
 
 ## 使用契約（強制）
 
-1. **先算 `involved`（零成本，必為第一步）**：拿呼叫端給的改動檔清單，**先剔除 skill 定義目錄底下的檔**（路徑含 `skills/<name>/SKILL.md` 的目錄——plugin 快取、專案 `.claude/skills/`（Claude Code）與 `.agents/skills/`（Codex）、repo `skills/` 都算；那是**工具範本**，不是這個專案的介面），再比對 §前端副檔名。
-   **剩下的全部不命中 → 立即回傳且不讀地圖**：`{involved:false, scope:null, scope_evidence:null, size:null, precedent:false, map_status:unknown}`，結束。
+1. **先算 `involved`（低成本，必為第一步）**：拿呼叫端給的改動檔清單跑 §畫面檔判斷 的判定腳本。腳本會**先剔除 skill 定義目錄底下的檔**（路徑含 `skills/<name>/` 且該目錄有 `SKILL.md`——plugin 快取、專案 `.claude/skills/`（Claude Code）與 `.agents/skills/`（Codex）、repo `skills/` 都算；那是**工具範本**，不是這個專案的介面，輸出標 `EXCLUDED`），剩下的逐檔照兩層判。
+   **沒有任何 `SCREEN` → 立即回傳**（不讀地圖、不跑失效檢查）：`{involved:false, scope:null, scope_evidence:null, size:null, precedent:false, map_status:unknown}`，結束。
    > 為什麼這步必須在最前面：本 skill 隨 plugin 在每個啟用它的專案生效；不做會讓每個專案的每個 task（含純後端）都付一次偵測成本。
    > 為什麼錨定「含 `*/SKILL.md`」而非裸 `skills/`：有些專案有叫 `skills/` 的產品目錄；不做會把真實介面靜默排除。
 2. **判 `size`**：依 §兩根尺 的判準表判小改／大改。**不看 Tier**。
@@ -26,11 +26,75 @@ description: |
 
 **落檔時機（硬規則）**：**不在 brainstorm Phase 0 當下寫任何檔**——此時仍在 `main`，`hooks/guard.mjs`（branch-safety 段）會 `exit 2` 擋掉 repo 內寫入；`design-map.md` 延到 **branch 建立後**落檔。
 
-## §前端副檔名（唯一真相）
+## §畫面檔判斷（唯一真相）
 
+一個改動檔算不算**畫面檔**（改了會影響使用者看到的樣子、要對齊設計語言），依序過兩層，**任一層命中就算，後面不用看**。兩層的清單、pattern 與門檻**只住在** `scripts/screen-file-detect.mjs`（plugin 根底下；plugin 根 = 本 skill 的 Base directory 往上兩層）；本節只說明怎麼跑、怎麼讀、為什麼這樣判。
+
+> 為什麼不只是一張副檔名清單：清單認不得專案自己的樣板（Laravel `.blade.php`、Pug、Twig、ERB、Razor…），清單外的畫面改動會靜默漏掉設計對齊；把每種樣板都加進清單又永遠加不完。所以清單只當快速通過，其餘看類型名稱與檔案內容判斷。
+> 為什麼做成腳本（2026-12-07）：規則有十幾張清單與兩個門檻，原本寫成文字、brainstorm 與本 skill 各抄一份由 AI 照著跑 `Grep`；條件一多，照做出錯的機會變大，兩份也會漂。腳本由契約 P11 跑 fixture 守著。
+
+**怎麼跑**（在被施工的專案根目錄；Codex 同）：
+
+```bash
+node <plugin 根>/scripts/screen-file-detect.mjs <改動檔>...
 ```
-.css  .scss  .tsx  .jsx  .vue  .svelte  .html
-```
+
+每個檔印一行 `判定<tab>命中方式<tab>路徑<tab>依據`，最後一行 `involved=true|false`：
+
+| 判定 | 意思 |
+|---|---|
+| `SCREEN` | 畫面檔；依據欄寫第幾層哪一條命中（給 brainstorm 確認題的「哪個檔、第幾層命中」直接抄這欄） |
+| `NOT` | 不是畫面檔；依據欄寫被哪一條排除，或數到幾行、門檻幾行 |
+| `EXCLUDED` | skill 定義目錄底下的工具範本，不參與判定 |
+
+**輸入要注意**：
+
+- 相對路徑以**目前目錄**為準（跟 shell 一樣）；加 `--root <專案根>` 只換專案根、不換參數的基準
+- **刪除的檔不要傳**：腳本把不存在的檔當新檔、看同目錄同類型，刪掉的畫面檔會判成 `SCREEN`。從 git 取清單用 `git diff --name-only --diff-filter=d`（小寫 `d` 排除刪除）。腳本不把「不存在」當刪除，因為 brainstorm 判的正是還沒建立的計畫檔
+- 測試目錄（路徑有 `__tests__/`、`tests/`、`e2e/` 這一段）底下的檔一律 `NOT`，排在第 1 層之前：測試與 fixture 裡的 `.vue`、`.html` 是比對樣本，不是專案介面
+- vendor 與建置產物一律 `NOT`，也排在第 1 層之前：路徑任一段是腳本常數 `VENDOR_DIRS` 的目錄名（就是 §首次偵測 第 2 步那張），或被 `.gitignore` 命中（用 `git check-ignore`，已進版控的檔不受影響；不是 git repo 就跳過這條）。不排除的話 `dist/index.html` 會被第 1 層判成畫面檔，§失效檢查 第 2 條還會因為它不在任何區塊而要求重畫
+
+腳本跑不起來（沒有 node、路徑解析不到）→ 讀腳本開頭的常數與 `judge()` 手動照判，並在回報與確認題註明「判定腳本未執行」。不要憑印象另寫一套規則。
+
+### 第 1 層：內建副檔名（不讀任何檔）
+
+腳本常數 `LAYER1`（rules.md §設計語言對齊 與四處觸發用引用重列這張，契約守逐值相等）。檔名以其中任一結尾就命中（`.module.css`、`.component.html` 也算）。
+
+### 第 2 層：依類型分流（只看第 1 層沒命中的改動檔）
+
+**類型**＝檔名有兩個以上的點、且倒數第二段以英文字母開頭時取最後兩段（`index.blade.php` → `.blade.php`、`show.html.erb` → `.html.erb`），否則取最後一段（`_base.pug` → `.pug`、`jquery-3.2.1.js` → `.js`）；腳本的 `typeOf()`。
+
+依序判，**先中的那一條決定結果**（輸出依據欄的 ①–⑥ 就是這裡的條號）：
+
+1. **不看、不算**：二進位檔與圖片（含 `.svg`）、建置產物 `.map`、沒有副檔名的檔、rules.md §File-type 硬規則 表列的類型、鎖檔、測試檔（`.test.` `.spec.`、`__tests__/` `tests/` `e2e/` 底下）。
+2. **樣板複合類型 → 算**，不讀檔：類型兩段、最後一段是程式碼、內層段是標記語言或樣板引擎名稱（`index.blade.php`、`list.tpl.php`；清單 `TPL_INNER`）。
+3. **樣式 / 樣板語言 → 算**，不讀檔（`.sass` `.less` `.pug` `.twig`…；清單 `NAMED`）。
+4. **文件 / 資料類型 → 不算**，不讀檔（清單 `DOC`）。
+5. **程式碼類型 → 數行**（清單 `CODE`）：數「同一行有帶 class / className / style 屬性的標籤」（`CLASS_TAG`），達 `CODE_MIN`（3）行才算。
+6. **其他類型 → 數同一個 pattern**，達 `OTHER_MIN`（1）行就算。
+
+第 5、6 條遇到新檔或空檔，看同目錄、同類型的既有檔最多 3 個，任一達標就算；同目錄沒有同類型的檔 → 不算。`DOC` 與 `CODE` 兩張清單取自 `request-review` §副檔名分流 的純文件與程式碼副檔名，去掉第 1 層已有的（契約守兩邊相等）。
+
+> 為什麼其他類型改成「看內容」而不是「判不出來就算」（2026-12-04 驗證前提後改）：原前提「沒見過的類型判不出來，當畫面檔」實測不成立——對 16 個實際專案（Laravel、Vue、Pug＋Sass、Python 工具等）的全部版控檔，落進這一條的 1,700 個檔只有 724 個（`.pug` `.sass` `.less`）真的是畫面，另外 976 個是 `.svg` 圖、`.map` 產物、`.ini` `.env.example` `.lock` 這類設定，誤判比命中多。改成現在的規則後：`.svg` `.map` 鎖檔由第 1 條排除；724 個畫面檔全由第 3 條涵蓋；剩下 33 個設定類檔跑第 6 條全部命中 0 行、判為不是。
+> 為什麼第 3 條要列名稱，不全靠嗅探：Pug（`div.card`）、Sass、Less 沒有尖括號，標籤 pattern 看不到（實測 116 個 `.sass`、75 個 `.less` 命中 0 個）；改用樣式 / 縮排 pattern 嗅探，會漏 4 個 `.sass`、13 個 `.less`，又會把 Gradle 的 `android.defaultConfig {`、Scala 的 `logger.info(...)` 當成 Pug。
+> 剩下的風險：清單外、又沒有尖括號的樣板語言會判成不是畫面檔。brainstorm 確認題會列出判定結果，user 可以當場改判；發現新的樣板語言時加進腳本的 `NAMED`。
+> 為什麼不從專案引用關係學類型（2026-12-09 拿掉）：原本首次偵測會順著引用圖學出專案自己的樣板類型、記進地圖，但常見樣板（`.blade.php`、`.pug`、`.twig`…）第 2 層第 2、3 條看名稱就判到，學類型只多補「清單外又沒有尖括號」的少數樣板，代價是地圖多一段要維護、失效檢查多兩條、首次偵測多一輪確認，判斷不划算（推論，未另外實測）。
+> 為什麼程式碼要數行、門檻 3（2026-12-07 由 5 改 3）：程式裡的 `{{`、`<link`、`class="` 常常只是字串、註解或測試樣本，只看「有沒有」會把它們判成畫面；真的在產生畫面的檔會有一段。門檻 5 漏掉標籤跨行寫的小型 helper（一個 Laravel 專案輸出前台文章 HTML 的兩支 helper 各 3 行）與一支示範頁 JS（3 行）。改看「程式有沒有把 HTML 寫進頁面」（`innerHTML`、jQuery `.html()` / `.append()`、PHP `echo` 帶標籤…，命中一次就算）實測過，沒有比門檻 3 好：漏判 3 個（門檻 3 漏 2 個），還多出註解行、除錯用 `echo '…<br>'`、倒數計時 `.html(分:秒)` 這類誤判，兩者並用也一樣多出這些誤判，所以不採用。其他類型門檻 1：它們不是程式語言，出現帶 class 的標籤就是在寫標記（例 `.mdx`）。
+> **已知限制**（記下、不另加規則補）：HTML 存在變數裡再 `append`、整支檔只有 1–2 行帶 class 的標籤（一個前台專案的載入遮罩與換頁轉場 JS）、又沒有和同批畫面檔互相引用時判不到；引用寫成打包工具的別名（`@/x`）、或網址路徑和檔案路徑對不上（`/js/x.js` 實際在 `public/js/x.js`）時看不到引用；第三方函式庫放在 `VENDOR_DIRS` 以外的目錄（例 `public/plugins/`）時，被同批頁面載入的未壓縮版本仍會補判成畫面檔；bstack 自己的 `scripts/plugin-contract.mjs` 有 3 行 HTML 測試樣本，改它會被判成畫面檔、多載一次本 skill。測試目錄排除只看路徑段名，真的把畫面放在叫 `tests/` 的目錄底下的專案會漏判。
+> 為什麼樣板複合類型不讀檔：實測一個 Laravel 專案有 118 個 `.blade.php` 只呼叫 `{{Helper::render([...])}}` 這類 helper、一個標籤都沒有，數行判不出來；內層段 `blade` 已經說明它是樣板。
+> 為什麼文件不嗅探：文件的範例常含 HTML（bstack 自己的 design-map.md 就是），但改文件不會改到畫面。
+> 為什麼測試檔不算：測試裡的 HTML 是拿來比對輸出的樣本，畫面本身在被測的檔；實測一個 Laravel 專案有 15 行 class 標籤的測試、一個 Vue 專案有 11 行的 spec。
+> 為什麼新檔沒有同類就不算：新的 `app/Services/Billing/Invoice.php` 或新的 Python 套件不該只因為沒有前例就被當畫面；新的樣板與樣式檔由第 1 層與第 2 層第 2、3 條看副檔名就判到。
+
+**同批互相引用**（只在一批改動檔一起判時）：程式碼類型只有 1–2 行帶 class 的標籤（未達門檻、但不是 0）、而且與同一批裡已判成 `SCREEN` 的檔互相引用 → 也算（`count`，依據欄寫「與同批畫面檔 … 互相引用」）。引用＝引號裡的路徑解析後就是那個檔：`<script src="js/x.js">`、`import … from './x.js'`（import 行可省略副檔名）、`/js/x.js` 相對專案根；方向不拘。只補一輪（補判到的不再帶出別的檔），壓縮檔（檔名含 `.min.`）不補。所以**整批改動檔要一次傳給腳本**，拆成一檔一檔判就看不到引用。
+
+> 為什麼（2026-12-08）：試跑時對話框程式拆成另一支 JS，標記在頁面、這支只剩 2 行帶 class 的標籤，單檔看判成不是畫面檔，結果對齊檢查與畫面審查都沒看它。只降門檻會把字串裡帶一兩個標籤的邏輯檔都算進來；要求「同批有畫面檔引用它（或它引用畫面檔）」才算，0 行的純邏輯檔與沒有引用關係的檔都不受影響。實測 19 個專案（約 1.2 萬個版控檔，新舊腳本對照）：整個 repo 當一批（最壞情況）多判 11 檔、最近 1,093 個 commit 各自當一批多判 8 檔；其中純邏輯檔 0 個，頁面腳本或介面程式 6 個（該算），放在 `VENDOR_DIRS` 以外目錄的第三方函式庫 5 個（見下方已知限制）。`.min.` 不補：不排除時最壞情況多判 31 檔，多出來的都是頁面載入的壓縮函式庫。
+
+**命中方式**（輸出第二欄，給 verify-done 決定 e2e 用）：`name`＝看名稱判到（第 1 層、第 2 層第 2、3 條）；`count`＝數行判到（第 2 層第 5、6 條）。兩種都要做設計對齊與漏網複查；e2e 只對看名稱判到的照常觸發，數行判到的要指得出用到它的頁面才跑（見 `verify-done` §UI / browser e2e）。
+
+> 為什麼分開：設計對齊看輸出的 class 跟既有設計語言一不一致，讀程式碼就能做；e2e 要開得起一個頁面。後台 controller 或 helper 拼的 HTML 要登入、要特定資料才出現，硬載 frontend-test 只會卡在找不到頁。
+
+**成本**：brainstorm 0b′ 原本說「零成本」，指的是不讀任何檔、不載本 skill。兩層判斷**仍然不載本 skill**，多出來的只有跑一次腳本：對第 1 層沒命中的程式碼與其他類型改動檔數行（新檔或空檔多看同目錄最多 3 個同類檔）；批次裡有 1–2 行的程式碼檔時，多讀同批的畫面檔找引用；問一次 `git check-ignore`。輸出只有每檔一行。
 
 ## §對外契約
 
@@ -46,9 +110,9 @@ design:
 
 | 情境 | involved | scope | scope_evidence | size | precedent | map_status |
 |---|---|---|---|---|---|---|
-| 不含前端檔 | `false` | null | null | null | `false` | `unknown` |
-| 含前端檔、專案無設計語言 | `true` | null | null | 小改/大改 | `false` | `absent` |
-| 含前端檔、命中地圖 | `true` | 區塊名 | token 檔路徑 | 小改/大改 | `true` | `ok` |
+| 不含畫面檔 | `false` | null | null | null | `false` | `unknown` |
+| 含畫面檔、專案無設計語言 | `true` | null | null | 小改/大改 | `false` | `absent` |
+| 含畫面檔、命中地圖 | `true` | 區塊名 | token 檔路徑 | 小改/大改 | `true` | `ok` |
 | 地圖過期並重畫 | `true` | 區塊名 | token 檔路徑 | 小改/大改 | `true` | `remapped` |
 | 重畫後仍歸不了區 | `true` | null | null | 小改/大改 | `false` | `remapped` |
 | **首次偵測完成、尚未落檔** | `true` | 區塊名 | token 檔路徑 | 小改/大改 | `true` | **`pending`** |
@@ -75,12 +139,25 @@ design:
 
 只在 `involved=true` 且地圖 absent 時才跑。
 
-1. **找 token 來源檔**：先 `Glob` 具名檔 `**/tokens*.css` `**/theme.{ts,js}` `**/colors.{ts,js}` `**/_variables.{scss,sass}` `**/globals.css` `**/styles.css` `**/tailwind.config.*`，**再用 `**/*.{css,scss}` 兜底**，以「檔內含 `--` custom property 或 `$` / `@` 變數宣告」篩選。
-   > 為什麼要兜底：具名檔清單會漏掉 style 進入點叫 `app.css` / `main.css` / `index.css` 的專案；不做會**不報錯、直接說這專案沒有設計語言**——比報錯更糟。
-2. **排除 vendor 與產物**：`node_modules/`、`dist/`、`build/`、`vendor/`、`.gitignore` 命中的路徑、`**/design-demos/`。
-3. **追 import 圖**：`Grep` 誰 import 每個 token 來源檔（`@import` / `import` / `<link rel="stylesheet">`），得到用該套 token 的檔案集合。
-4. **合併成區塊**：共用同一組 token 來源的集合 = 一個區塊，最大公因目錄當「檔案範圍」。
-5. **`AskUserQuestion` 給 user 確認或修正**（必經，不得自行定案；headless 時 → A 類 `design-language/confirm-map`，採你的判定並記 `auto_decisions`，見 `headless-mode`）。選項：
+1. **找 token 來源檔**：先 `Glob` 具名檔 `**/tokens*.css` `**/theme.{ts,js}` `**/colors.{ts,js}` `**/_variables.{scss,sass}` `**/globals.css` `**/styles.css` `**/tailwind.config.*`，**再用 `**/*.{css,scss,sass,less}` 兜底**，以「檔內含 `--` custom property 或 `$` / `@` 變數宣告」篩選。
+   > 為什麼要兜底：具名檔清單會漏掉 style 進入點叫 `app.css` / `main.css` / `index.css` 的專案；不做會**不報錯、直接說這專案沒有設計語言**——比報錯更糟。兜底含 `.sass` `.less`：Sass 縮排語法與 Less 專案的變數檔不是 `.scss`（實測一個 Pug＋Sass 專案的 token 在 `_variable.sass`，只掃 `.css` `.scss` 會判成沒有設計語言）。
+2. **排除 vendor 與產物**：`node_modules/`、`dist/`、`build/`、`vendor/`、`design-demos/`（任一層目錄）、`.gitignore` 命中的路徑。判定腳本用同一張（常數 `VENDOR_DIRS`，契約守兩邊逐值相等），所以判定輸出已經不含這些檔。
+3. **追引用圖**：用 `Grep` 找誰引用每個 token 來源檔，得到用該套 token 的檔案集合（第 4 步用這些**直接引用端**劃區塊）。**引用**＝檔案內容字面出現 token 來源檔的路徑或檔名，不看語法、不分框架：
+   - 比對**帶副檔名的檔名**（去掉查詢字串 `?v=20240101`）；需要編譯的 `.scss` `.sass` `.less` 另外用同名 `.css` 比對（頁面引用的是打包後的名字：`pages.scss` → `pages.css`）
+   - token 來源是 JS / TS 模組（`.ts` `.js` `.mjs` `.cjs`，例 `theme.ts` `colors.js`）時，`import` / `require` / `from` 那一行裡**不帶副檔名的路徑**也算：路徑最後一段等於檔名去掉副檔名（`from '../theme'` 指 `theme.ts`），或檔名是 `index` 時等於所在目錄名（`from './tokens'` 指 `tokens/index.ts`）——JS / TS 慣例省略副檔名，不收這條 React / TS 專案會找不到任何引用端
+   - Sass / Less 省略開頭 `_` 與副檔名的寫法（`@import "var"` 指 `_var.scss`）**只在 `@import` / `@use` / `@forward` 那一行算**——不帶副檔名的 `var` `theme` `navbar` 在一般程式與樣板裡到處都是（實測一個 Laravel 專案不加這條限制會誤學到約 60 種類型，例如 jQuery 外掛的 `.spectrum-ar.js`）
+   - 好幾個檔同名（例如多個 `style.css`）時，以路徑後綴對得最長的那個為準
+   - 常見寫法舉例，**不是清單**，沒列到的照樣算：`<link rel="stylesheet" href>`、`@import` / `@use`、`import`、Laravel `asset()` / `@vite()` / `mix()`、Django / Jinja `{% static %}`、Rails `stylesheet_link_tag`、ASP.NET `~/css/…`、Pug `link(href=…)`
+   > 為什麼寫成「字面出現」而不是列引用語法：每個樣板引擎的資產 helper 都不一樣，列語法就會變成另一張永遠補不完的清單。
+
+   **3a. 追到樣板**（給第 4 步的檔案範圍用）：順著同一張引用圖往外追——被引用的是樣式檔，就再找誰引用它，**最多追 3 層**（`_var.scss` ← `pages.scss` ← 引用 `pages.css` 的版型檔）。追到的引用端整批丟給判定腳本，判成 `SCREEN` 的才算（例版型 `.blade.php`）；Vite 的 `main.ts`、提到 token 檔路徑的 README、測試與建置設定都不是畫面，腳本會判 `NOT`。
+4. **合併成區塊**：共用同一組 token 來源的集合 = 一個區塊。「檔案範圍」要涵蓋兩群檔，各取最大公因目錄、可以寫成多個 glob：
+   1. 第 3 步的直接引用端（多半是樣式檔）
+   2. 第 3a 步順著引用圖追到、判定腳本判成 `SCREEN` 的引用端（例版型 `.blade.php`）
+   例：token 在 `public/site/scss/_variables.scss`、版型在 `resources/views/site/layout.blade.php` → 檔案範圍寫 `` `public/site/**`、`resources/views/site/**` ``。
+   > 為什麼要納入樣板（2026-12-07）：Laravel 這類專案的樣式在 `public/` 底下、樣板在 `resources/views/`，只取直接引用端時檔案範圍只有樣式目錄，之後每次改樣板都會觸發 §失效檢查 第 2 條、走一次重畫。兩群各取公因目錄而不是合起來取：合起來的公因目錄常常是專案根目錄，等於沒有範圍。
+   > 舊地圖（範圍只有樣式目錄）不用另外遷移：下次改樣板時第 2 條會響、重跑本節，照這一步重畫就補上。
+5. **`AskUserQuestion` 給 user 確認或修正**（必經，不得自行定案；headless 時 → A 類 `design-language/confirm-map`，採你的判定並記 `auto_decisions`，見 `headless-mode`）。區塊表列給 user 看。選項：
    1. 表正確，寫入（推薦）
    2. 區塊切錯，我來指認邊界
    3. 此專案先不建地圖（回 `map_status: absent`）
@@ -104,14 +181,17 @@ design:
 | 前台 | `src/pages/**` | — | `tokens/public.css` | `prefers-color-scheme` | React | CSS Modules |
 | 後台 | `src/admin/**` | — | `tokens/admin.css` | 無 | React | CSS Modules |
 | 文件站 | `docs/**` | — | `docs/css/styles.css` | `[data-theme]` | 無 | 外部 stylesheet |
+| 官網 | `public/site/**`、`resources/views/site/**` | — | `public/site/scss/_variables.scss` | 無 | Laravel Blade | 外部 stylesheet |
 ```
+
+> 舊地圖若有 `## 本專案畫面檔類型` 段（2026-12-09 前的格式），留著無害，判定與失效檢查都不讀它。
 
 | 欄 | 內容 | 為什麼要 |
 |---|---|---|
 | 區塊 | 人看得懂的名字 | `scope` 的值 |
-| 檔案範圍 | glob | 由改動檔反查區塊；**§失效檢查 只吃這一欄** |
+| 檔案範圍 | glob，可以多個（每個用反引號包起來，`、` 分隔） | 由改動檔反查區塊；**§失效檢查 第 2 條只吃這一欄** |
 | 選擇器範圍 | class prefix，無則填 `—` | 同檔多區時用；不參與路徑比對 |
-| token 來源 | 實際檔案路徑 | 抽 exact values 的入口；`scope_evidence` 的值；失效檢查的錨點 |
+| token 來源 | 實際檔案路徑 | 抽 exact values 的入口；`scope_evidence` 的值；**§失效檢查 第 1 條只吃這一欄** |
 | dark 機制 | `prefers-color-scheme` / `[data-theme]` / `.dark` / 無 | 抽取端知道去哪找第二套值 |
 | 框架 | React / Vue / Svelte / 無 | 小改要照該區寫法改 |
 | CSS 方案 | CSS Modules / styled-components / Tailwind / 外部 stylesheet / inline | 同上 |
@@ -128,14 +208,21 @@ design:
 
 > 為什麼要第 3 條：新區塊長在舊區塊的 glob 底下（`前台 = src/pages/**` 之後長出 `src/pages/admin/**`）時前兩條都不響、`precedent=true`；不做會把前台 token 餵給後台，**比沒有地圖更糟**——沒地圖時 `precedent=false` 至少會停下來。
 
-**驗證指令範例**（跑在被施工的專案）：
+**怎麼檢查**（跑在被施工的專案，同一支判定腳本）：
 
 ```bash
-grep -oE '`[^`]+\.(css|scss|sass|ts|js|mjs|cjs)`' docs/reference/design-map.md \
-  | tr -d '`' | while read f; do
-      [ -e "$f" ] || echo "STALE: token 來源不存在 -> $f"
-    done
+node <plugin 根>/scripts/screen-file-detect.mjs --check-map <改動檔>...
 ```
+
+命中的條件各印一行 `STALE <條號><tab>說明`，最後一行 `map=ok|stale|absent`。離開碼：`stale` 回 1；`ok` 與 `absent`（沒有地圖，改走 §首次偵測）回 0——看離開碼或最後一行都可以，兩者一致。腳本機械檢查第 1、2 條：
+
+- 第 1 條只看區塊表「token 來源」欄的路徑；表格外的備註、其他欄提到的檔名**不算**——備註常寫「原本的 token 來源 `xxx.css` 已刪除」，把它當路徑會每次誤報（實測 bstack 自己的地圖用舊版 grep 會誤報 2 筆）
+- 第 2 條只檢查判為畫面檔（`SCREEN`）的改動檔，判法與 §畫面檔判斷 同一套（vendor / 產物排除、同批引用都一樣）；一起改的 controller、設定檔、`dist/` 產物不是畫面，不該因為不在任何區塊就要求重畫。「檔案範圍」一格可以有多個 glob，落在任一個就算在區塊內
+- 第 1 條只拿看起來像路徑的內容（含 `/` 或以副檔名結尾）去查；同一格寫的 `:root` 這類選擇器不是檔案
+- 「檔案範圍」的 glob 支援 `**`、`*`、`?`、`{a,b}`（可巢狀）；`[abc]` 不支援、照字面比
+- 區塊表的表頭要有「檔案範圍」與「token 來源」兩欄（照 §`design-map.md` 格式 的欄名）；認不出來時印 `STALE 表頭`、`map=stale`，第 1、2 條不跑——欄名被改掉時，第 1 條會沒東西可查而靜默通過、第 2 條會把每個畫面檔都報成區外，兩種都是錯的結論。改回範本欄名就好
+
+第 3 條要讀改動檔實際 import 到哪個 token 檔，腳本不做，照上面的定義自己比對。
 
 **終止條件（不許無限重跑）**：同一次 task 內已重畫過一次、改動檔仍落在所有區塊之外 → 停止重跑，回 `scope: null` / `map_status: remapped`，走 `AskUserQuestion`（headless 時 → B 類 `design-language/confirm-map`）：
 
@@ -194,10 +281,10 @@ grep -oE '`[^`]+\.(css|scss|sass|ts|js|mjs|cjs)`' docs/reference/design-map.md \
 
 | 呼叫端 | 何時 | 期待輸出 |
 |---|---|---|
-| `brainstorm` §Phase 0b′ | Phase 0，0b 之後、0c 之前。brainstorm 自己先做副檔名比對，**命中才載本 skill**、載入後照 §使用契約 從第 1 步跑（重算 involved 必為 true） | 六個欄位進 hand-off state；**不落檔** |
+| `brainstorm` §Phase 0b′ | Phase 0，0b 之後、0c 之前。brainstorm 自己先跑 §畫面檔判斷 的判定腳本（不載本 skill），**命中才載本 skill**、載入後照 §使用契約 從第 1 步跑（重算 involved 必為 true） | 六個欄位進 hand-off state；**不落檔** |
 | `execute-plan` | `design.involved=true` 且 `size=小改`，動到前端檔的 task 前後 | 前：§設計語言抽取 輸出；後：§對齊檢查清單 逐項結果 |
 | `design-direction` | 大改出三方向前，鎖定該區設計語言 | §設計語言抽取 輸出 |
-| `verify-done` | 實際改動檔含前端副檔名但 `design.involved=false`（或 `scope` 對不上）時的漏網複查 | 重跑判定 ＋ §對齊檢查清單 |
+| `verify-done` | 實際改動檔含畫面檔（§畫面檔判斷）但 `design.involved=false`（或 `scope` 對不上）時的漏網複查 | 重跑判定 ＋ §對齊檢查清單 |
 
 ## §Red Flags
 
@@ -208,3 +295,9 @@ grep -oE '`[^`]+\.(css|scss|sass|ts|js|mjs|cjs)`' docs/reference/design-map.md \
 | 「地圖看起來還能用，跳過失效檢查」「純後端 task，這個 skill 跳過」 | 失效檢查是機械的、很便宜；被載入就代表 brainstorm 0b′ 已命中，別在這裡重判 |
 | 「抽不到 token，先拿隔壁區的值頂著」「這區沒有 dark mode，我順手加一套」 | 頂替就是「把前台樣式套到後台」；補一套 dark mode 超出本次 scope，是獨立決策 |
 | 「先寫個 design-map 再說」 | Phase 0 還在 main，寫檔會被 branch-safety 擋；落檔延到 branch 建立後 |
+| 「`.blade.php` / `.pug` 不在副檔名清單，不算畫面檔」 | 清單只是第 1 層；第 2 層還會看樣板類型名稱與內容，兩層都沒命中才不算 |
+| 「這支 controller 在拼 HTML 字串，但它是後端檔」 | 帶 class / style 的標籤數到 3 行以上就算（判定腳本會數）——它輸出的就是畫面，class 一樣要對齊 |
+| 「新的 Service 沒有前例可看，判不出來就當畫面檔」 | 新檔沒有同類就不算；樣板與樣式檔看副檔名就判得到，不需要前例 |
+| 「嗅探要讀檔，太貴，跳過第 2 層」「腳本太麻煩，我自己看副檔名判」 | 跑一次判定腳本就兩層全判完，只回每檔一行；跳過或自己判就回到認不得樣板、兩套規則漂移的老問題 |
+| 「這個副檔名沒看過，判不出來就當畫面」 | 沒看過的類型照第 2 層第 6 條看內容，有帶 class / style 的標籤才算；實測「判不出來就算」誤判比命中多 |
+| 「這個檔是數行判到的，所以一定要跑 e2e」 | 數行判到的只保證要做設計對齊；e2e 要指得出用到它的頁面才跑，見下方「命中方式」 |

@@ -7,13 +7,19 @@
 > 八個節標題與每節第一欄是契約鍵（plugin-contract.mjs P14 / P16），改名要同步。
 > 工具名在 skill 內文的三種待遇（P14 守）：**列在本表第一欄的**可直接當抽象動詞寫（`AskUserQuestion`、`Agent`…）；**只有一個 host 有的**（`NotebookEdit`、`SendMessage`）要同行寫出另一個 host 的對應（例「Claude Code 用 `SendMessage`；Codex 靠 `wait_agent` 收」）；**都不是的**新工具名先加進本表對應節再用。
 
-## skills/design-language/SKILL.md 原 L37
+## skills/design-language/SKILL.md §畫面檔判斷（原 §前端副檔名，2026-12-04 改三層，2026-12-07 規則搬進腳本，2026-12-09 改兩層）
 
-> **現況分歧（待收斂）**：`.sass` 目前只出現在 `frontend-test` 的 description 觸發詞，`verify-done` §UI / browser e2e 兩處與 `dev-workflow` §跨流程觸發表都沒有。本清單暫不收 `.sass`，與多數處對齊；要收的話需同時補回那兩個檔。
+**唯一真相**是 `scripts/screen-file-detect.mjs`：第 1 層內建副檔名（`LAYER1`）、第 2 層依類型分流（`TPL_INNER` `NAMED` `DOC` `CODE` 四張清單、`CLASS_TAG` pattern、`CODE_MIN` / `OTHER_MIN` 兩個門檻）。design-language §畫面檔判斷 只寫怎麼跑、怎麼讀輸出、為什麼這樣判；其他檔案引用畫面檔判斷一律**指向該節**。判定前的 vendor / 建置產物排除用常數 `VENDOR_DIRS`（再加 .gitignore 命中）；一批一起判時 `judgeBatch` 另補「1–2 行的程式碼檔與同批畫面檔互相引用」。同一支腳本的 `--check-map` 做 §失效檢查 第 1、2 條，失效時離開碼 1。
 
-## skills/design-language/SKILL.md 原 L35
+**例外（重列）**：
+- rules.md §設計語言對齊 重列第 1 層清單並指名腳本。
+- design-language §首次偵測 第 2 步重列 `VENDOR_DIRS`（首次偵測找 token 檔時要用），契約 P11 守逐值相等。
+- 4 處觸發用引用（dev-workflow §跨流程 skill 載入 frontend-test 列、verify-done §UI / browser e2e、frontend-test §載入時機、流程圖 DesignQ label）寫「內建清單 ∪ 第 2 層命中」；前三處要含 `§畫面檔判斷` 字樣。
+- brainstorm §Phase 0b′ **不再重列**清單與 pattern，只寫跑腳本的指令。
 
-其他檔案引用「前端副檔名」一律**指向本節**。**例外**：`brainstorm` §Phase 0b′ 與 rules.md §設計語言對齊 重列（它們**不載入本 skill**也要判得出來）；另 4 處觸發用引用列同一份（dev-workflow §跨流程 skill 載入 frontend-test 列、verify-done §UI / browser e2e、frontend-test §載入時機、流程圖 DesignQ label）。契約 P11 守七處一致，改這裡要同步那六處。
+**契約 P11 守**：腳本 fixture（`tests/fixtures/screen-file-detect/`）全過；`LAYER1` 與 rules.md、四處觸發用引用逐值相等（文件端只在「內建」到第一個「∪」之間、或流程圖 label 換行之後抓副檔名，用通用 `\.[a-z0-9]+`，腳本多一個副檔名文件沒跟上也抓得到）；`DOC` / `CODE` 等於 request-review §副檔名分流 的純文件列與程式碼列各去掉第 1 層；brainstorm 0b′、design-language、rules.md、verify-done、execute-plan §前端檔處理 指名腳本且腳本存在；brainstorm 0b′ 與 §畫面檔判斷 沒有重抄 pattern 與清單。改規則 = 改腳本＋補 `cases.json`；第 1 層改了還要同步 rules.md 與四處觸發用引用。
+
+`.sass` 不進第 1 層：由第 2 層的樣式 / 樣板語言清單判到。原本另有一層「從專案引用關係學類型、記進地圖」，2026-12-09 拿掉（常見樣板看名稱就判到，多一層要多維護地圖一段與兩條失效檢查）。第 2 層「其他類型」原本「判不出來就算畫面檔」，2026-12-04 驗證前提不成立（16 個 repo 實測誤判多於命中）後改成看內容。程式碼門檻 2026-12-07 由 5 改 3：另一個判法「看程式有沒有把 HTML 寫進頁面」實測漏判更多、誤判也更多，沒有採用。另 `scripts/text-only-diff.mjs` 的 diff 檔名改成允許清單（只有 HTML 與 `.md` / `.txt`），由 P10a 守。
 
 ## skills/request-review/SKILL.md 原 L39 前半
 
