@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- 後台 app shell：頁面高度剛好是視窗（100dvh），清單在內容區自己捲（overflow: auto），寬表格在橫捲容器裡。
+     視窗本身捲不動，只捲 window 的量法永遠看不到內容區下半部與表格右側。
+     期望：第 36 列的淺灰字、寬表格最右欄的淺灰字都量到（contrast-text FAIL）；第 36 列的小按鈕在觸控寬度照報 target-size；
+     跑完內容區與橫捲容器都捲回原位。 -->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>內部捲動</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; font: 16px/1.5 system-ui, sans-serif; color: #222; background: #fff; }
+  header { flex: none; height: 56px; padding: 14px 16px; background: #102a43; color: #fff; }
+  .content { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+  .hscroll { overflow-x: auto; margin-bottom: 16px; }
+  .hscroll table { width: 2400px; border-collapse: collapse; }
+  td { padding: 8px; border-bottom: 1px solid #767676; }
+  .low { color: #aaaaaa; }
+  .mini { width: 16px; height: 16px; padding: 0; border: 0; background: #102a43; color: #fff; font-size: 12px; line-height: 1; }
+</style>
+</head>
+<body>
+<header>庫存清單</header>
+<div class="content" id="content">
+  <h1>內部捲動頁</h1>
+  <div class="hscroll" id="hscroll" tabindex="0" role="region" aria-label="寬表格">
+    <table><tr><td>欄一</td><td>欄二</td><td>欄三</td><td>欄四</td><td>欄五</td><td>欄六</td><td>欄七</td><td class="low" id="far-right">最右欄淺灰字</td></tr></table>
+  </div>
+  <table id="rows"></table>
+</div>
+<script>
+  // 40 列清單，第 36 列放淺灰字與 16px 的小按鈕
+  const t = document.getElementById('rows');
+  for (let i = 1; i <= 40; i++) {
+    const tr = t.insertRow();
+    tr.insertCell().textContent = `第 ${i} 列`;
+    const c = tr.insertCell();
+    if (i === 36) {
+      c.innerHTML = '<span class="low" id="deep-low">第 36 列淺灰字</span> <button class="mini" id="deep-mini" type="button" aria-label="更多">+</button>';
+    } else c.textContent = '一般內容';
+  }
+</script>
+</body>
+</html>

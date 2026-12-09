@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!-- 後台卡片列表的常見寫法，原本會被誤報的四種，各配一個仍要抓到的反面案例：
+     1. 整張卡可點：按鈕用 ::after { inset: 0 } 撐滿卡片（透明、不畫東西）。卡片裡其他文字不算被蓋住；點擊區以實際打得到的範圍算。
+        反面：.no-stretch 那張沒有 ::after，按鈕本身偏小，觸控寬度下照報 target-size；.stamp 的 ::after 有底色、真的蓋到字，照報 text-overlap。
+     2. 焦點框畫在外層卡片（.card:has(.row-btn:focus-visible)），按鈕本身沒有 outline：不算沒有焦點樣式。
+        反面：.no-ring 那張外層也不畫，照報 focus-visible FAIL。
+     3. 停用的按鈕（disabled、aria-disabled="true"）文字淺：WCAG 1.4.3 對停用元件不要求對比，不報。
+        反面：同樣淺的字放在可用的按鈕上，照報 contrast-text FAIL。
+     4. 焦點框用負的 outline-offset 畫在按鈕裡面：對比要對按鈕所在的淺底量，不是上方的深色條。
+        反面：正 offset 的淺色焦點框在白底、負 offset 的淺色焦點框在淺灰底，照報 WARN。 -->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>卡片列表</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #222; background: #fff; }
+  button { font: inherit; cursor: pointer; }
+  button:focus { outline: none; }
+  .band { height: 40px; background: #3b2a1a; color: #fff; padding: 8px 16px; }
+  .notice { display: flex; align-items: flex-start; justify-content: space-between; background: #e9d8c4; color: #6d4528; }
+  .notice p { margin: 10px 16px; }
+  .notice-close { min-width: 44px; min-height: 44px; border: 0; background: none; color: #6d4528; font-size: 20px; line-height: 1; }
+  .notice-close:focus-visible { outline: 2px solid #6d4528; outline-offset: -4px; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .cards { list-style: none; margin: 0; padding: 0; }
+  .card { position: relative; margin: 0 0 12px; padding: 12px 16px; border: 1px solid #767676; border-radius: 8px; }
+  .card:not(.no-ring):has(.row-btn:focus-visible) { outline: 2px solid #1a4fd6; outline-offset: 2px; }
+  .card-main { display: flex; gap: 12px; align-items: baseline; }
+  .row-btn { padding: 0; border: 0; background: none; color: #1a4fd6; font-weight: 700; }
+  .row-btn::after { content: ""; position: absolute; inset: 0; }
+  .no-stretch .row-btn::after { content: none; }
+  .meta { color: #444; }
+  .stamp-wrap { position: relative; margin: 16px 0; }
+  .stamp { display: inline-block; min-width: 44px; min-height: 44px; padding: 10px 0; }
+  .stamp:focus-visible, .pg:focus-visible { outline: 2px solid #1a4fd6; outline-offset: 2px; }
+  .stamp::after { content: ""; position: absolute; left: 0; top: 0; width: 120px; height: 24px; background: #c0392b; }
+  .stamp-wrap p { margin: 0; }
+  .pager { display: flex; gap: 8px; margin: 16px 0; }
+  .pg { min-width: 44px; min-height: 44px; padding: 0 16px; border: 1px solid #767676; border-radius: 6px; background: #fff; color: #a1a5a9; }
+  .focus-cases { display: flex; gap: 16px; margin: 16px 0; }
+  .focus-cases button { min-width: 44px; min-height: 44px; padding: 0 16px; border: 1px solid #767676; border-radius: 6px; color: #222; }
+  .ghost-ring { background: #fff; }
+  .ghost-ring:focus-visible { outline: 2px solid #dddddd; outline-offset: 3px; }
+  .inset-low { background: #e9e9e9; }
+  .inset-low:focus-visible { outline: 2px solid #e0e0e0; outline-offset: -4px; }
+</style>
+</head>
+<body>
+<div class="band">頂端深色條</div>
+<div class="notice"><p>公告：本週六系統維護。</p><button class="notice-close" type="button" aria-label="關閉公告">&times;</button></div>
+<main>
+  <h1>卡片列表</h1>
+  <ul class="cards">
+    <li class="card"><div class="card-main"><button class="row-btn" type="button">品項一</button><span class="meta">庫位 A-01</span></div><p class="meta">數量 12，上次盤點 3 天前</p></li>
+    <li class="card"><div class="card-main"><button class="row-btn" type="button">品項二</button><span class="meta">庫位 A-02</span></div><p class="meta">數量 40，上次盤點 1 天前</p></li>
+    <li class="card no-ring"><div class="card-main"><button class="row-btn" id="no-ring-btn" type="button">品項三</button><span class="meta">庫位 B-07</span></div><p class="meta">數量 8，上次盤點 9 天前</p></li>
+    <li class="card no-stretch"><div class="card-main"><button class="row-btn" id="small-btn" type="button">品項四</button><span class="meta">庫位 C-03</span></div><p class="meta">數量 5，上次盤點 2 天前</p></li>
+  </ul>
+  <div class="stamp-wrap"><p id="stamped-text">這行字的開頭被標記的色塊蓋住。</p><a class="stamp" href="#top-note">標記</a></div>
+  <p id="top-note">說明</p>
+  <div class="pager">
+    <button class="pg" id="pg-prev" type="button" disabled>上一頁</button>
+    <button class="pg" id="pg-aria" type="button" aria-disabled="true">第一頁</button>
+    <button class="pg" id="pg-next" type="button">下一頁</button>
+  </div>
+  <div class="focus-cases">
+    <button class="ghost-ring" type="button">淺色外框</button>
+    <button class="inset-low" type="button">內縮淺框</button>
+  </div>
+</main>
+</body>
+</html>

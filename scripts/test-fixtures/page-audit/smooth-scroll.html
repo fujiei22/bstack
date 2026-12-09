@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- 平滑捲動頁（html { scroll-behavior: smooth }）：腳本的 scrollTo 會變成動畫，捲動指令下完、量的時候頁面還沒到位。
+     下面四段淺灰字分散在整頁，跳過連結的焦點框和底色同色（對比 1.00:1）；頁尾的哨兵進入視窗才補上一個連結（延遲載入）。
+     期望：四段淺灰字都量到（contrast-text FAIL）、跳過連結報焦點框對比 WARN、skipped 不出現「一直不在視窗內」、
+     跑完頁面真的停在頂端、html 的 style 還原；page-inventory 捲到底有觸發延遲載入、結束也停在頂端。 -->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>平滑捲動</title>
+<style>
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; color: #222; background: #fff; }
+  .skip { position: absolute; left: 8px; top: -60px; padding: 12px 16px; background: #fff; color: #1a4fd6; }
+  .skip:focus { top: 8px; }
+  .skip:focus-visible { outline: 2px solid #fff; outline-offset: 0; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px; }
+  section { min-height: 900px; }
+  .low { color: #aaaaaa; }
+  a { color: #1a4fd6; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要內容</a>
+<main id="main">
+  <h1>平滑捲動頁</h1>
+  <section><p>第一段正常的內文。</p><p class="low" id="low-1">第一段淺灰字</p></section>
+  <section><p>第二段正常的內文。</p><p class="low" id="low-2">第二段淺灰字</p></section>
+  <section><p>第三段正常的內文。</p><p class="low" id="low-3">第三段淺灰字</p></section>
+  <section><p>第四段正常的內文。</p><p class="low" id="low-4">第四段淺灰字</p></section>
+  <p id="lazy-slot"></p>
+  <div id="sentinel" style="height: 1px"></div>
+</main>
+<script>
+  // 哨兵進入視窗才補上連結：模擬延遲載入，捲不到底就不會出現
+  new IntersectionObserver((es, ob) => {
+    if (!es.some((e) => e.isIntersecting)) return;
+    ob.disconnect();
+    const a = document.createElement('a'); a.href = '#main'; a.id = 'lazy-link'; a.textContent = '回到頂端（延遲載入）';
+    document.getElementById('lazy-slot').append(a);
+  }).observe(document.getElementById('sentinel'));
+</script>
+</body>
+</html>

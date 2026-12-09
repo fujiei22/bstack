@@ -32,7 +32,11 @@ description: |
 
 ## §前端檔處理
 
-**常規**：task 要動的前端檔**在** `codebase_impact.files` 裡 → §Task 推進規則 第 3 步之前載 `design-language`、寫完跑 `design-language §對齊檢查清單` 五項（元件與資料區塊狀態 / 斷點 / 表單 / dark mode / 互動與無障礙底線）。見 `dev-workflow` §跨流程 skill 載入。
+**動第一個畫面檔之前先記 base**（本 branch 只做一次）：會改到既有頁面時，在還沒動任何畫面檔的此刻起 preview，對每個會動到的頁、每個預定的 viewport 記功能清單與同條件截圖，存 `docs/work/<branch-name>/inventory/base/<頁名>-<WxH>.json`（截圖同名 `.png`；頁名的取法見下面那節，runner 用同一個名字找 base）。同一刻對同一批頁 × viewport 跑 `page-audit.js`（量法同 runner：先 `browser_resize` 到該 viewport，設 `maxPerCheck: 100000`），`docs/reference/page-audit-baseline/<頁名>-<WxH>.json` **不存在才存成既有問題基準**、已存在的不准覆寫（更新只能由人明確要求）；新建的記進 `baseline_created`，`measured_at` 填當下的 HEAD。做法、錯過時機怎麼辦（不補量，那幾頁這次不比功能清單、page-audit 照沒有基準處理）、沒有可開的頁面時怎麼記，照 `frontend-test` §頁面量測與功能比對。全新頁面沒有 base 也沒有基準，跳過。
+
+> 為什麼在這裡記：改完才想比對，原本的頁面已經不在 working tree 裡；這時記只要開一次 preview。
+
+**常規**：task 要動的前端檔**在** `codebase_impact.files` 裡 → §Task 推進規則 第 3 步之前載 `design-language`、寫完跑 `design-language §對齊檢查清單` 五項（元件與資料區塊狀態 / 斷點 / 表單 / dark mode / 互動與無障礙底線）；五項之前先跑清單開頭的寫死值掃描（`scripts/hardcoded-values.mjs`），每筆命中改成 token，或照 `frontend-test` §證據分級 的豁免格式留下——命中不一定錯，但不能沒交代；exit 1 時也看有沒有「N 個畫面檔讀不到、沒掃」，讀不到的檔名寫進施工紀錄；exit 3（沒有 token 來源、只記錄）照 `design-language` `references/no-token-source.md` 處理，不擋這個 task；「可以建立 token 檔」的提醒每次執行都會印，但整個 branch 只轉告 user 一次——施工紀錄還沒有「已轉告：可以建立 token 檔」這行才轉告、並寫下這行。見 `dev-workflow` §跨流程 skill 載入。
 
 **照稿施工**：spec 的 `design_source` 是一份稿（不是「沿用既有設計語言」），或 user 給了設計稿（Figma / 圖片 / HTML）→ 這個 task 照 `design-language` §照設計稿施工 做：設計值對到既有 token、偏差超過 2px 或色階不同就停下來問、只做稿上畫的狀態、每個寬度一張「設計值 / 實作值 / 狀態」比對表寫進施工紀錄、同視口並排截圖比骨架。
 

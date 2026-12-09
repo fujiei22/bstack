@@ -235,6 +235,8 @@ node <plugin 根>/scripts/screen-file-detect.mjs --check-map <改動檔>...
 
 ## §設計語言抽取
 
+> 本節最早改寫自上游，來源：alchaincyf/huashu-design @a790f70（簡中轉繁中並刪改）；授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
 拿到 `scope` 後，只讀**那一區**、不跨區，讀四樣：
 
 1. **token 來源檔**（地圖已記）
@@ -268,11 +270,25 @@ node <plugin 根>/scripts/screen-file-detect.mjs --check-map <改動檔>...
 
 改完 production code、commit 之前逐項對；**每項只問一個能當場回答的問題**。
 
+> 第 1 項的資料區塊四態，來源：Leonxlnx/taste-skill @952435f（tag v2.1.5 的資料畫面規則）、Nutlope/hallmark @04977e1（繁中改寫）；授權見 repo 根目錄 `THIRD_PARTY_NOTICES.md`。
+
+**先跑寫死值掃描**（不算一項、不能 N/A）：在被施工的專案根目錄跑
+
+```bash
+node <plugin 根>/scripts/hardcoded-values.mjs <base>   # <base> = 本 branch 起點（verify-done §漏網複查 的取法）；含還沒 commit 的改動與未追蹤檔
+```
+
+掃什麼、怎麼判 token 檔看腳本檔頭；輸出怎麼處置：
+
+- **一般命中**：每筆改成 token，或照 `frontend-test` §證據分級 的豁免格式留下（例：第三方元件要求的固定色、該區刻意且一致的慣例——判斷方法同 `references/interaction-floor.md` §7 的校準）。建議欄標「色階不同要先問」「沒有接近的 token」→ 問 user，不准為了湊數字新增 token。第 4 項（dark mode）的「新增的色彩」以這份清單為準
+- **exit 1 且第一行有「另有 N 個畫面檔讀不到、沒掃」**：那些檔五項要人工看過，施工紀錄寫下檔名
+- **專案沒有 token 來源**（exit 3、第一行標「沒有 token 來源、只記錄」，或命中標「・只記錄」「・沿用 N 次」「・新色碼」）→ 讀 `references/no-token-source.md` 照處置；其中「可以建立 token 檔」提醒**整個 branch 只轉告 user 一次**，去重記號是施工紀錄裡的「已轉告：可以建立 token 檔」
+
 - [ ] **元件與資料區塊狀態**：新增或改動的互動元件，`default / hover / focus / disabled / loading / empty / error` 七態有漏嗎？對照該區既有同類元件；缺哪態補哪態，該區本來就沒有的態不強加。會去拿資料再顯示的區塊（列表、表格、圖表、統計數字）要有**載入中 / 空 / 錯誤**三態，樣式照該區既有的同類區塊：載入中保持區塊尺寸不跳動；空要說為什麼空、給下一步；錯誤說發生什麼、能怎麼辦，只影響這一塊。該區沒有同類可照 → 列「缺狀態」交 user，不自己設計。
 - [ ] **斷點**：沿用該區現有斷點了嗎？不得自行發明新斷點值；該區若用 container queries 就跟著用，不要混進 media query。
 - [ ] **表單**：必填標示、錯誤訊息的位置與樣式、錯誤與欄位的關聯做法，跟該區既有表單一致嗎？
 - [ ] **dark mode**：該區有第二套值嗎（依 §設計語言抽取 的三機制判定）？有 → 新增的色彩必須同時補第二套；沒有 → 不要單獨為這次改動引入一套。
-- [ ] **互動與無障礙底線**：這次新增或改動的可點元素、dialog、表單、自訂 Enter 送出、長字串容器、動畫，過了 `references/interaction-floor.md` 對應段（§1–§5）嗎？再對這次 diff 的新增行跑該檔 §7 的 grep（**本項是否 N/A 都要跑**），命中的逐條說明是「該區刻意且一致的慣例」還是要修。這是底線不是一致性：該區本來沒做也要過；既有畫面原本就沒做的，列為發現交 user，不順手改。
+- [ ] **互動與無障礙底線**：這次新增或改動的可點元素、dialog、表單、自訂 Enter 送出、長字串容器、動畫，過了 `references/interaction-floor.md` 對應段（§1–§5）嗎？再對這次 diff 的新增行跑該檔 §7 的 grep（**本項是否 N/A 都要跑**），命中的逐條說明是「該區刻意且一致的慣例」還是要修。這是底線不是一致性：該區本來沒做也要過；既有畫面原本就沒做的，列為發現交 user，不順手改。**這次有跑頁面量測時**（`frontend-test` 的 `audit` 步驟），點擊區、焦點看不看得見、對比、橫捲、圖片替代文字、按鈕名稱、無限動畫交給量測結果，本項只人工看量不到的：dialog 焦點流程、表單送出失敗後的焦點與保留值、中文輸入法 Enter、拖曳替代、不擋貼上、減少動態與可暫停；**沒跑量測就照完整清單看**。
 
 **N/A 出口（五項通用）**：該區客觀上沒有這個維度時**標 N/A 並寫明依據**（檔名＋grep 結果），不算沒讀夠，例：`斷點：N/A（依據：docs/css/styles.css 全檔 @media 與 @container 皆零命中）`。
 
