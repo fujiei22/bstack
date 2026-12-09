@@ -1348,6 +1348,7 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
 // P27a 新增函式清單腳本：spawn scripts/new-functions-selftest.mjs（純 node ＋ git、暫存 repo），要 ALL PASS。
 // P27b 規劃端：rules.md 有 §重用優先；brainstorm 的 spec 範本有 `## 既有可用` 段、0b 有填它的步驟；write-plan、tdd-cycle、request-review 都指得到這段標題。
 // P27c 審查端：request-review 有 §新增函式比對 且寫得出腳本名；T1 self review、spec coverage 自檢、使用契約都指向它；receive-review 的處置列指向它。
+// P27d 多 session：session-team「共用件先做」指向 brainstorm 0b 第 3a 點；§派工訊息 有「既有可用：」「共用函式：」兩行；merge 後要其他 worker 重跑 §新增函式比對。
 //      改名或刪掉任一端，另一端的步驟就讀不到（spec 段名是 brainstorm 寫、其他 skill 讀；比對節名是 request-review 定義、receive-review 讀）。
 {
   const bad = [];
@@ -1374,8 +1375,14 @@ check('P16 hosts.md 八節標題行首錨定 + 四欄表頭固定、§Codex revi
   const contract = (rr.match(/^## 使用契約（強制）\n([\s\S]*?)(?=^\*\*不帶的旗標)/m) || [])[1] || '';
   for (const [k, t] of Object.entries({ '§T1 self review': t1, '§spec coverage 自檢': sc, '使用契約': contract })) if (!t.includes('§新增函式比對')) bad.push(`request-review ${k} 沒指向 §新增函式比對`);
   if (!rd('skills/receive-review/SKILL.md').includes('§新增函式比對')) bad.push('receive-review 沒有處置 §新增函式比對 finding 的那一列');
-  check('P27 重用優先（只守結構）：新增函式清單 selftest 通過、spec「既有可用」段與「新增函式比對」節兩端接線一致',
-    bad.length === 0, bad.join('；') + '（後果：重寫既有函式沒人比對、規劃列的既有可用施工與審查讀不到；改處：scripts/new-functions*.mjs、rules.md §重用優先、brainstorm、write-plan、tdd-cycle、request-review、receive-review）');
+  // P27d 多 session：session-team 的共用件盤點指向 brainstorm 3a、派工訊息帶既有可用、merge 後要其他 worker 重跑比對
+  const stm = rd('skills/session-team/SKILL.md').replace(/\r\n/g, '\n');
+  const dispatchMsg = (stm.match(/^## §派工訊息[^\n]*\n([\s\S]*?)(?=^## )/m) || [])[1] || '';
+  if (!/\*\*共用件先做\*\*[^\n]*第 3a 點/.test(stm)) bad.push('session-team 少了「共用件先做」或沒指向 brainstorm 0b 第 3a 點');
+  if (!/^既有可用：/m.test(dispatchMsg) || !/^共用函式：/m.test(dispatchMsg)) bad.push('session-team §派工訊息 少了「既有可用：」「共用函式：」兩行');
+  if (!stm.includes('§新增函式比對')) bad.push('session-team merge 後沒要其他 worker 重跑 §新增函式比對');
+  check('P27 重用優先（只守結構）：新增函式清單 selftest 通過、spec「既有可用」段與「新增函式比對」節兩端接線一致、session-team 共用件與派工接線',
+    bad.length === 0, bad.join('；') + '（後果：重寫既有函式沒人比對、規劃列的既有可用施工與審查讀不到、多個 worker 各寫一份；改處：scripts/new-functions*.mjs、rules.md §重用優先、brainstorm、write-plan、tdd-cycle、request-review、receive-review、session-team）');
 }
 
 
