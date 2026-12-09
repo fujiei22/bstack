@@ -132,18 +132,19 @@ function skillDefDir(rel, root, fs) {
 /**
  * 判一個改動檔。回 { path, verdict: SCREEN|NOT|EXCLUDED, how: name|count|null, reason }。
  * how：name = 看名稱判到（第 1 層、第 2 層第 2、3 條）；count = 數行判到（第 2 層第 5、6 條），verify-done 依此決定 e2e。
- * ctx：{ root, fs, ignored（.gitignore 命中的相對路徑 Set，可省略） }。
+ * ctx：{ root, fs, ignored（.gitignore 命中的相對路徑 Set，可省略）,
+ *        keepVendor（true = 不做 VENDOR_DIRS / .gitignore 排除，呼叫端自己排；寫死值掃描器要掃明列的設計稿） }。
  * 程式碼類型數到 1 行以上、未達門檻時另帶 near: true——judgeBatch 拿它看同批引用（單檔判定不受影響）。
  */
 export function judge(path, ctx) {
-  const { root, fs = realFs, ignored = null } = ctx;
+  const { root, fs = realFs, ignored = null, keepVendor = false } = ctx;
   const rel = relOf(path, root), name = baseName(rel), low = name.toLowerCase();
   const out = (verdict, how, reason) => ({ path: rel, verdict, how, reason });
   const skillMd = skillDefDir(rel, root, fs);
   if (skillMd) return out('EXCLUDED', null, `skill 定義目錄（${skillMd}）`);
-  const vendor = rel.match(VENDOR_RE);
+  const vendor = !keepVendor && rel.match(VENDOR_RE);
   if (vendor) return out('NOT', null, `vendor / 建置產物目錄（${vendor[2]}/）`);
-  if (ignored && ignored.has(rel)) return out('NOT', null, 'vendor / 建置產物（.gitignore 命中）');
+  if (!keepVendor && ignored && ignored.has(rel)) return out('NOT', null, 'vendor / 建置產物（.gitignore 命中）');
   // 測試目錄排在第 1 層之前：測試與 fixture 裡的 .vue / .html / .scss 是比對樣本，不是專案介面（bstack 自己的 fixture 樹就在 tests/ 底下）。
   // 檔名帶 .test. / .spec. 的仍留在第 2 層第 1 條，第 1 層副檔名照舊先判。
   if (TEST_DIR.test(rel)) return out('NOT', null, '測試目錄（__tests__/ tests/ e2e/ 底下）');

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- 基準比對的選擇器位移：本頁是 base，shift-after.html 在頁首下多插一條 <div class="notice">。
+     舊站全是 <div>，每一層有 class 且在同層裡唯一時，選擇器不該帶 nth-of-type——否則插一個 div 就把後面的舊問題全變成「新 FAIL」。
+     同層好幾個同 tag、沒有 class 可分的（下面清單的 li）仍要帶序號，選擇器才唯一。 -->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>選擇器位移（base）</title>
+<style>
+  body { margin: 0; font: 16px/1.6 system-ui, sans-serif; color: #222; background: #fff; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .top { background: #102a43; color: #fff; }
+  .top a { color: #fff; }
+  .note { color: #aaaaaa; }
+  .foot { background: #333333; color: #eeeeee; }
+  .foot .small { color: #666666; }
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><a class="logo" href="#main-title">站名</a></div></div>
+<div class="main">
+  <div class="wrap">
+    <h1 id="main-title">商品列表</h1>
+    <p class="note">淺灰的說明文字</p>
+    <ul><li>第一項</li><li style="color: #aaaaaa">第二項是淺灰字</li><li>第三項</li></ul>
+  </div>
+</div>
+<div class="foot"><div class="wrap"><p>頁尾一般文字</p><p class="small">頁尾深灰小字</p></div></div>
+</body>
+</html>

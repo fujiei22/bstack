@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- page-inventory 的改版後 fixture：相對 inventory-before.html 少 /pricing 連結與 phone 欄位、/about 改名、多 /blog。 -->
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>功能清單比對：改版後</title>
+<style>body { font: 16px/1.6 system-ui, sans-serif; margin: 24px; } nav { display: flex; gap: 16px; }</style>
+</head>
+<body>
+<header>
+  <nav aria-label="主選單">
+    <a href="/">首頁</a>
+    <a href="/about">公司介紹</a>
+    <a href="/contact">聯絡</a>
+    <a href="/blog">部落格</a>
+  </nav>
+</header>
+<main>
+  <h1>產品介紹</h1>
+  <h2>三種方案</h2>
+  <p>基本方案每月 NT$ 1,200，已有 3,450 家企業使用。</p>
+  <form action="/signup" aria-label="申請表">
+    <label for="name">姓名</label> <input id="name" name="name" type="text">
+    <label for="email">Email</label> <input id="email" name="email" type="email">
+    <input type="hidden" name="csrf" value="x">
+    <button type="submit" data-testid="signup-submit">送出申請</button>
+  </form>
+</main>
+<footer><a href="/privacy">隱私權政策</a></footer>
+</body>
+</html>
