@@ -17,9 +17,9 @@ description: |
 1. 進 Phase 0 子步驟（0a → 0b → §方案草圖 → 0b′ → 0c → 0d），不跳過；方案草圖依其條件可記理由後略過。
 2. 0b′／0c／0d 的判定**合併成一個 `AskUserQuestion` 一次確認**（見 §Phase 0c/0d 合併確認）；**禁文字 token NLP 判斷**。
 3. 完成後 spec 落檔 `docs/work/<branch-name>/spec.md`、commit。
-3.5 **`design.size=大改` 且第 3 題選了「出三版」** → 此時 branch 已建立、spec 已落檔，**載入 `design-direction`** 走三方向流程；選定後**回寫本檔的「設計方向」段落**（`direction_decided` / `user_choice_quote` / 資產清單），再進第 4 步交棒。
-   第 3 題選了「跳過三方向」→ 不載入 `design-direction`，把**理由**寫進「設計方向」段落，直接進第 4 步。
-   **T2 且走過三方向** → 依 `direction_decided` 回寫 `## 施工清單`，只對這張表再 `AskUserQuestion` 確認一次（不重問 spec），再進第 4 步。
+3.5 **`design.size=大改` 且第 3 題選了「照設計稿」** → 此時 branch 已建立、spec 已落檔，取得稿：user 給的檔案或連結，或用 user 在 prompt 指定的設計工具產出（**bstack 不指定、不推薦設計工具**；user 沒指定也沒給稿就停下來問）。稿的位置**回寫本檔「設計方向」段落的 `design_source`**，再進第 4 步交棒。
+   第 3 題選了「沿用既有設計語言」→ `design_source` 寫「沿用既有設計語言」、附 user 原話，直接進第 4 步。
+   **T2 且有稿** → 依稿回寫 `## 施工清單`，只對這張表再 `AskUserQuestion` 確認一次（不重問 spec），再進第 4 步。
 4. T0 → user 點頭後直接交實作；T1 → 交棒 execute-plan（無 plan）；**T2 → spec 末尾附 `## 施工清單` 後交棒 execute-plan**（不進 write-plan / review-plan）；T3 → 交棒 write-plan。Bug track 一律 debug-systematic。
 
 **硬規定**：任何實作動作（寫 code / 改檔 / 跑 build / 安裝套件）一律等 spec 與 tier 敲完。**包括看起來「一行就好」的 task**——由 Tier 判定，不是你決定。
@@ -72,7 +72,7 @@ headless 時 → B 類 `brainstorm/route-sketch`：路線是高成本決定，�
 
 ## §Phase 0b′ — UI 面判定
 
-**目的**：判斷本次改動有沒有碰畫面、屬於哪一套設計語言、是小改還是大改。**必跑**——包含看起來純後端的 task；判斷在 brainstorm 自己做、成本低，不命中就不載 `design-language`（SKILL.md 約 32 KB，2026-12-07 以 `wc -c` 量檔案位元組數），這是它延遲載入的唯一入口。
+**目的**：判斷本次改動有沒有碰畫面、屬於哪一套設計語言、是小改還是大改。**必跑**——包含看起來純後端的 task；判斷在 brainstorm 自己做、成本低，不命中就不載 `design-language`（SKILL.md 約 39 KB，2026-12-09 以 `wc -c` 量檔案位元組數），這是它延遲載入的唯一入口。
 
 1. **自己判畫面檔**（不載 design-language）：對 0b 的 `codebase_impact.files` 在專案根目錄跑判定腳本（plugin 根 = 本 skill 的 Base directory 往上兩層；唯一真相在 design-language §畫面檔判斷，規則只住在腳本裡、本處不重列）：
 
@@ -86,7 +86,7 @@ headless 時 → B 類 `brainstorm/route-sketch`：路線是高成本決定，�
 3. **命中才載**：載入 `design-language`，**照它的使用契約從第 1 步跑**（第 1 步會重算 `involved`，結果必為 true，多一層自我校驗），取回六欄寫進 `design:` 區塊。
 4. **`involved=true`** → 判定結果進 §Phase 0c/0d 合併確認 的第 3 題一起問；題目描述附上**哪個檔、第幾層命中**（抄腳本輸出的依據欄，例「`resources/views/a.blade.php` 第 2 層② 樣板複合類型 .blade.php」），user 才看得出為什麼判成畫面改動。
 
-**本階段只判不做、不寫任何檔（硬規則）**。Phase 0 仍在 `main`，`hooks/guard.mjs`（branch-safety 段）會 `exit 2` 擋掉 repo 內的寫入：`design-map.md` 延到 branch 建立後落檔；`size=大改` 的三方向流程在 branch 建立且 spec 落檔之後才跑（見 §spec 文件結構與落檔），**不得在 Phase 0 期間載入 `design-direction`**。判定結果只進 hand-off state 與 `spec.md` 的「設計方向」段落。
+**本階段只判不做、不寫任何檔（硬規則）**。Phase 0 仍在 `main`，`hooks/guard.mjs`（branch-safety 段）會 `exit 2` 擋掉 repo 內的寫入：`design-map.md` 延到 branch 建立後落檔；`size=大改` 的取稿在 branch 建立且 spec 落檔之後才做（見 §spec 文件結構與落檔），**不得在 Phase 0 期間叫設計工具出稿**。判定結果只進 hand-off state 與 `spec.md` 的「設計方向」段落。
 
 **禁止用 Tier 推導 `size`**（0d 還沒判，也不准先看量體猜；細則見 `design-language` §兩根尺）。**判不出來時**：`map_status: absent`（專案尚無設計語言）照樣繼續、`precedent=false`，不要卡住流程。
 
@@ -137,22 +137,22 @@ T0 / T1 / T2 / T3。Heuristic：
 
 **`size=大改` 時第 3 題 4 個選項**（設計路徑攤平進來，仍是同一次呼叫、仍是 3 題）：
 
-1. `<區塊名>` ＋ 大改，**判定正確，出三版**（推薦）
-2. `<區塊名>` ＋ 大改，**判定正確，跳過三方向、直接做一版**——**理由記入 `spec.md`**
+1. `<區塊名>` ＋ 大改，**判定正確，照設計稿做**（稿由我提供，或用我指定的設計工具產出）
+2. `<區塊名>` ＋ 大改，**判定正確，沿用該區既有設計語言直接做**——**user 原話記入 `spec.md`**
 3. 區塊判錯，我來指認
 4. `size` 判錯
 
+推薦：user 的 prompt 已附稿或已指定設計工具 → 選項 1；`precedent=false`（沒有可沿用的設計）→ 選項 1，題目描述寫明「這區沒有既有設計可沿用，請給稿或參考（網站、截圖），或指定設計工具」；其餘 → 選項 2。
+
 > 為什麼攤平而不是加第 4 題：`options` 是平行陣列、沒有巢狀，做不到「選了選項 1 之後再追問」。攤平後路徑仍是可機械讀取的選項（§決策點選單 禁文字 token NLP），不做會多一次呼叫、破壞「一次確認」不變式（2026-08-31 #42 設計時定）
 >
-> 為什麼只有兩條路徑：`design-direction` 沒有非三版的執行路徑（產出自檢硬性要求 `design-demos/` 下有 3 個 `.html`），選項 2 根本不載入它。不做會讓折衷版數卡在自檢——要開放得先給 `design-direction` 一條非三版路徑（2026-08-31 #42 設計時定）
->
-> **只前移「設計路徑」這一項**。`design-direction` §使用契約 第 2 步的四項對齊（受眾 / 核心訊息 / **輸出尺寸** / 內容來源）**留在 design-direction**——那四項在 Phase 0 根本問不出來。
+> 為什麼不幫 user 選設計工具（2026-12-09）：出設計的工具很多、各有取捨，user 自己會挑；bstack 只負責「有稿就照稿、沒稿就照既有樣式」，不在流程裡寫死要叫哪個工具。
 
 **`size=小改` 不問設計路徑**（沒有新視覺決策，問了是雜訊）。三者並列同一個選單，是讓 `Tier` 與 `design.size` 的錯位當場可見——「T1 ＋ 大改」或「T3 ＋ 小改」都是合法組合。
 
 ## §spec 文件結構與落檔
 
-**順序（硬規則）**：合併確認 → `git checkout -b <branch>` → 寫 `spec.md` → **（`size=大改` 且選了出三版時）載入 `design-direction`** → 回寫「設計方向」段落 → 交棒。三方向的產出全落在 `docs/work/<branch-name>/design-demos/`，**branch 不存在就跑不了**。
+**順序（硬規則）**：合併確認 → `git checkout -b <branch>` → 寫 `spec.md` → **（`size=大改` 且選了照設計稿時）取得稿** → 回寫「設計方向」段落 → 交棒。稿是檔案時放 `docs/work/<branch-name>/design-demos/`（不進版控），**branch 不存在就不能寫**。
 
 **T0** 不寫 spec。其餘按下面結構寫至 `docs/work/<branch-name>/spec.md`：
 
@@ -183,12 +183,10 @@ T0 / T1 / T2 / T3。Heuristic：
 - 地圖狀態（`map_status`）：
 - `size`：小改 / 大改
 - 設計語言摘要：<六類值的重點；N/A 的類別要寫依據>
-- **以下 `size=大改` 走過三方向時才填**（小改留空並註明「小改，未走三方向」）：
-  - `direction_decided`：<定案方向的文字描述>
+- **以下 `size=大改` 才填**（小改留空並註明「小改，沒有稿」）：
+  - `design_source`：<稿的位置（檔案路徑 / Figma 連結 / 設計工具產出的路徑）＋一句說明；或「沿用既有設計語言」>
   - `user_choice_quote`：<user 選擇原話>
-  - 資產清單：<若設計裡出現具名第三方品牌，依 `design-direction` `references/brand-asset-protocol.md` §Step 5 把資產與**來源網址**列在這裡>
-  > **跳過三方向時，這裡改記「跳過的理由」**（第 3 題選項 2 的 user 原話），三個欄位留空。
-  > 三方向的 HTML 與截圖落在 `docs/work/<branch-name>/design-demos/`（不進版控、驗完即刪），**不得以截圖路徑作為事後追溯依據**。
+  > 稿放在 `docs/work/<branch-name>/design-demos/` 時不進版控，**不得以它作為事後追溯依據**；要留存就把關鍵畫面的說明寫進這一段。
 
 ## DB 影響（如有）
 - schema 改動 / migration / mask 規則
@@ -206,7 +204,7 @@ T0 / T1 / T2 / T3。Heuristic：
 | 1 | 1 | `exact/path` | <一句> | <可跑的 check，或可對照的引文 / 截圖> |
 
 ## 施工紀錄
-<!-- execute-plan 施工中追加：四項對齊檢查（N/A 附依據）、執行偏差、實際產出 -->
+<!-- execute-plan 施工中追加：五項對齊檢查（N/A 附依據）、照稿比對表（有稿時）、執行偏差、實際產出 -->
 ```
 
 **施工清單規則（T2）**：標題行**恰為** `## 施工清單`（裸、無括號，execute-plan 精確比對這一行）；列數上限依 rules.md §Tier 表，超過回 0d 升 T3；`group` 預設每列不同號，同號只在真的獨立且各自可驗時用（同號會觸發 dispatch-parallel 的協作模式問句）；「怎麼驗」不寫「確認正常」。這張表跟 spec 同一個 gate 確認；確認後 execute-plan 逐列當 task。
@@ -258,8 +256,8 @@ state:
     size: <小改|大改|null>
     precedent: <bool>
     map_status: <ok|remapped|absent|unknown|pending>
-    direction_decided: <定案方向文字|null>   # size=大改 且走過三方向才有
-    user_choice_quote: <user 選擇原話|null>  # 同上
+    design_source: <稿的位置|沿用既有設計語言|null>   # size=大改 才有
+    user_choice_quote: <user 選擇原話|null>             # 同上
   memory_loaded: true
   current_phase: brainstorm-done
 ```

@@ -37,7 +37,7 @@ var FLOW_DATA = {
     { id: 'phase0',       label: 'Phase 1：brainstorm + Phase 0 分流',  order: 0  },
     { id: 'phase_split',  label: 'Track / Tier 分流',                   order: 1  },
     { id: 'phase_t0',     label: 'T0 直送',                             order: 1.5 },
-    { id: 'phase_design',  label: 'Phase 1.5：design-direction（大改路徑）', order: 1.8 },
+    { id: 'phase_design',  label: 'Phase 1.5：取得設計稿（大改路徑）', order: 1.8 },
     { id: 'phase_plan',   label: 'Phase 2：write-plan + review-plan（T3）',   order: 2  },
     { id: 'phase_bug',    label: 'Phase 3 (Bug)：debug-systematic',     order: 3  },
     { id: 'phase_exec',   label: 'Phase 3 (Dev)：execute-plan + TDD',   order: 3.5 },
@@ -97,12 +97,9 @@ var FLOW_DATA = {
     // ───────── T0 直送 ─────────
     T0Impl:       { phase: 'phase_t0', type: 'impl', shape: 'rect', label: 'T0 直接實作\n跳 plan / TDD / review / security' },
 
-    // ───────── Phase 1.5：design-direction（僅 involved=true 且 size=大改）─────────
-    LoadDD:       { phase: 'phase_design', type: 'skill',  shape: 'rect',    label: '載入 skill：design-direction\n§使用契約 3.5：branch + spec 建立後才載' },
-    ThreeWay:     { phase: 'phase_design', type: 'agent',  shape: 'rect',    label: '3 個 subagent 各出一版\n真實內容 + 三版共用同一輸出尺寸' },
-    DemoIgnore:   { phase: 'phase_design', type: 'policy', shape: 'rect',    label: 'design-demos/ 不進版控\n.gitignore 的 **/design-demos/' },
-    UGDesign:     { phase: 'phase_design', type: 'gate',   shape: 'diamond', label: 'USER GATE：選定方向\n回寫 spec.md 的 direction_decided' },
-    RerunCap:     { phase: 'phase_design', type: 'gate',   shape: 'diamond', label: '重跑上限 1 次\n第 2 次仍全否 → AskUserQuestion：\nuser 描述方向做一版 / 退回 brainstorm / 暫停' },
+    // ───────── Phase 1.5：取得設計稿（僅 involved=true 且 size=大改）─────────
+    GetDraft:     { phase: 'phase_design', type: 'gate',   shape: 'diamond', label: '取得設計稿\nuser 給，或用 user 在 prompt 指定的設計工具產出\n（bstack 不指定工具）' },
+    DemoIgnore:   { phase: 'phase_design', type: 'policy', shape: 'rect',    label: 'design-demos/ 不進版控\n稿是檔案時放這裡' },
 
     // ───────── Phase 2：write-plan + review-plan（Dev only）─────────
     LoadWP:       { phase: 'phase_plan', type: 'skill',   shape: 'rect',    label: '載入 skill：write-plan' },
@@ -127,8 +124,8 @@ var FLOW_DATA = {
     CollabGate:   { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§協作模式判定：三判準全中才提議\nAskUserQuestion：Agent Teams / subagent 平行 / 串行\n唯讀 fan-out 一律 subagent、不開隊友也不問' },
     TDDLoop:      { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: '紅綠循環：RED → GREEN → REFACTOR\n逐 task commit' },
     MidPivotQ:    { phase: 'phase_exec', type: 'default', shape: 'diamond', label: '§Task 推進規則 第 2 步：要動的檔\n都在 codebase_impact.files 內？' },
-    AlignQ:       { phase: 'phase_exec', type: 'default', shape: 'diamond', label: '本 task 動到前端檔？\ndesign.involved=true 且 size=小改' },
-    AlignChk:     { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: 'task 前後載 design-language\n四項對齊：元件狀態 / 斷點 / 表單 / dark mode\n該區客觀上無此維度 → 標 N/A 並附依據' },
+    AlignQ:       { phase: 'phase_exec', type: 'default', shape: 'diamond', label: '本 task 動到前端檔？\ndesign.involved=true' },
+    AlignChk:     { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: 'task 前後載 design-language\n五項對齊：元件與資料狀態 / 斷點 / 表單 / dark mode / 互動底線\n有稿時另做照稿比對表\n該區客觀上無此維度 → 標 N/A 並附依據' },
     MidPivot:     { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§前端檔處理（中途轉進）\n暫停 → 補判 → 六選項 → 記 design_rejudge' },
     TaskFail:     { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§Task fail 處置（4 選項）\nretry / adjust+retry / rollback 該 task\n/ 退 write-plan（T3）或 brainstorm 補施工清單（T2）/ escalate' },
     Blocker:      { phase: 'phase_exec', type: 'stop',    shape: 'rect',    label: '§Blocker：立即停下提 user\n缺 dependency / plan 與 codebase 牴觸 /\ntask 指令不清 / verify 反覆失敗 >2 次' },
@@ -140,7 +137,7 @@ var FLOW_DATA = {
     LoadFE:       { phase: 'phase_verify', type: 'skill',   shape: 'rect',    label: '載入 skill：frontend-test' },
     FEAgent:      { phase: 'phase_verify', type: 'agent',   shape: 'rect',    label: '派 agent：frontend-e2e-runner\n（Playwright 隔離 context）' },
     LeakQ:        { phase: 'phase_verify', type: 'default', shape: 'diamond', label: '§使用契約 2.5 漏網複查（全 Tier）\n實改含前端檔但 involved=false / scope 對不上？' },
-    LeakRecheck:  { phase: 'phase_verify', type: 'impl',    shape: 'rect',    label: '重跑 design-language 判定 + 四項對齊檢查\n已在 design_rejudge 的檔不重複觸發' },
+    LeakRecheck:  { phase: 'phase_verify', type: 'impl',    shape: 'rect',    label: '重跑 design-language 判定 + 五項對齊檢查\n已在 design_rejudge 的檔不重複觸發' },
     VerifyFail:   { phase: 'phase_verify', type: 'gate',    shape: 'diamond', label: '§Verify fail 處置（9 選項）\nretry / adjust+retry / rollback / 退 execute-plan\n/ 退 write-plan（T3）或補施工清單（T2）/ 退 brainstorm 重判設計\n/ 補做 / 接受並記技術債 / escalate' },
 
     // ───────── Phase 5：request-review + receive-review ─────────
@@ -296,22 +293,16 @@ var FLOW_DATA = {
     ['DesignQ',      'DesignMap',    'yes',                         'solid'],
     ['DesignMap',    'P0c',          '六欄位進 hand-off state',      'solid'],
 
-    // 設計 lane：三方向（Dev + 大改；小改與豁免走原路）
-    ['TrackSplit',   'LoadDD',       'Dev + 大改\n第 3 題選「出三版」',        'solid'],
-    ['TrackSplit',   'LoadWP',       'Dev + T3 + 大改\n第 3 題選「跳過三方向」\n理由記入 spec.md', 'solid'],
-    ['LoadDD',       'ThreeWay',     '',                            'solid'],
-    ['ThreeWay',     'DemoIgnore',   '產出落 design-demos/',         'dashed'],
-    ['ThreeWay',     'UGDesign',     '',                            'solid'],
-    ['UGDesign',     'ThreeWay',     '都不要：重出三版\n（上限 1 次）',  'solid'],
-    ['UGDesign',     'RerunCap',     '第 2 次仍全否',                'solid'],
-    ['RerunCap',     'LoadWP',       'T3：user 描述方向 → 做一版',       'solid'],
-    ['RerunCap',     'BS',           'T2：回 brainstorm 3.5 回寫清單 /\n退回 brainstorm 重釐清',       'dashed'],
-    ['UGDesign',     'LoadWP',       'T3 選定：write-plan 2.5 讀定案',  'solid'],
-    ['UGDesign',     'LoadExec',     'T2：回寫施工清單、再確認 → execute-plan', 'solid'],
+    // 設計 lane：照設計稿（Dev + 大改；小改與豁免走原路）
+    ['TrackSplit',   'GetDraft',     'Dev + 大改\n第 3 題選「照設計稿」',      'solid'],
+    ['TrackSplit',   'LoadWP',       'Dev + T3 + 大改\n第 3 題選「沿用既有設計語言」\nuser 原話記入 spec.md', 'solid'],
+    ['GetDraft',     'DemoIgnore',   '稿是檔案時',                   'dashed'],
+    ['GetDraft',     'LoadWP',       'T3：write-plan 2.5 依稿拆 task',  'solid'],
+    ['GetDraft',     'LoadExec',     'T2：依稿回寫施工清單、再確認 → execute-plan', 'solid'],
 
     // 設計 lane：execute-plan 中途轉進
     ['MidPivotQ',    'MidPivot',     '有前端檔不在清單',              'solid'],
-    ['MidPivot',     'LoadDD',       '轉進三方向',                   'solid'],
+    ['MidPivot',     'GetDraft',     '停下來等稿',                   'solid'],
     ['MidPivot',     'TDDLoop',      '縮回小改 / 撤掉 / 記技術債\n接回第 3 步，不重跑紅綠', 'solid'],
 
     // 設計 lane：verify-done 漏網複查
