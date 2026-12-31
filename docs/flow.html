@@ -16,14 +16,14 @@
 <meta property="og:url" content="https://fujiei22.github.io/bstack/flow.html" />
 <meta property="og:title" content="bstack / flow — dev-workflow" />
 <meta property="og:description" content="bstack 九階段開發流程的互動流程圖：skill、agent、hook 與決策點的節點與連線，點節點就能讀該份文件。" />
-<meta property="og:image" content="https://fujiei22.github.io/bstack/og.png?v=2" />
+<meta property="og:image" content="https://fujiei22.github.io/bstack/og.png?v=3" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="bstack 標記與「Claude Code 開發流程包」字樣" />
+<meta property="og:image:alt" content="bstack 標記與「Claude Code 與 Codex 開發流程包」字樣" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="bstack / flow — dev-workflow" />
 <meta name="twitter:description" content="bstack 九階段開發流程的互動流程圖：skill、agent、hook 與決策點的節點與連線，點節點就能讀該份文件。" />
-<meta name="twitter:image" content="https://fujiei22.github.io/bstack/og.png?v=2" />
+<meta name="twitter:image" content="https://fujiei22.github.io/bstack/og.png?v=3" />
 <link rel="icon" href="./brand/favicon.svg" type="image/svg+xml" />
 <script>
   // React / ReactDOM 自帶，不打 unpkg.com。
@@ -484,6 +484,8 @@ const DRAWER_EXIT = 260;
  */
 const DOC_OVERRIDES = {
   RPT3: 'review-plan',
+  // 這四個是 skill 裡的一節，label 沒有寫 skill 名
+  RouteSketch: 'brainstorm', NewFn: 'request-review', UIRev: 'request-review', Lesson: 'finish-branch',
   // headless 旁線四個節點都講同一份 skill；label 沒有可撞的名字（HeadlessQ / HLA / HLB / HLResume）
   HeadlessQ: 'headless-mode', HLA: 'headless-mode', HLB: 'headless-mode', HLResume: 'headless-mode'
 };

@@ -55,13 +55,13 @@ var FLOW_DATA = {
    */
   nodes: {
     // ───────── prelude ─────────
-    Start:        { phase: 'prelude', type: 'default', shape: 'stadium', label: 'user 輸入 /devwork + 要做的事\n不下指令 = 普通 Claude Code' },
+    Start:        { phase: 'prelude', type: 'default', shape: 'stadium', label: 'user 輸入 /devwork + 要做的事\n（Codex：$bstack:devwork）\n不下指令 = 普通 Claude Code / Codex' },
     LoadDevwork:  { phase: 'prelude', type: 'skill',   shape: 'rect',    label: '載入 skill：devwork\n唯一入口，讀 rules.md' },
     ClaudeMd:     { phase: 'prelude', type: 'policy',  shape: 'rect',    label: 'rules.md 強制守則仲裁\n優先於任何 skill' },
     DevWfSkill:   { phase: 'prelude', type: 'skill',   shape: 'rect',    label: '載入 skill：dev-workflow\n（由 devwork 載入，不自動觸發）' },
 
     // ───────── hooks ─────────
-    HBranch:      { phase: 'hook', type: 'hook', shape: 'rect',    label: 'guard.mjs（branch-safety 段）\nPreToolUse: Write / Edit / NotebookEdit' },
+    HBranch:      { phase: 'hook', type: 'hook', shape: 'rect',    label: 'guard.mjs（branch-safety 段）\nPreToolUse: Write / Edit / NotebookEdit\n（Codex：apply_patch）' },
     HFile:        { phase: 'hook', type: 'hook', shape: 'rect',    label: 'guard.mjs（file-type 段）\n密鑰 / migration / lockfile / CI / infra' },
     StopBranch:   { phase: 'hook', type: 'stop', shape: 'rect',    label: 'STOP：命中 main / master / production\n→ AskUserQuestion 取 branch 名 → checkout' },
     StopFile:     { phase: 'hook', type: 'stop', shape: 'rect',    label: 'STOP：密鑰 / .env 禁 commit\n→ block；其他類型 → 二次確認' },
@@ -77,15 +77,16 @@ var FLOW_DATA = {
     BS:           { phase: 'phase0', type: 'skill',   shape: 'rect',    label: '載入 skill：brainstorm' },
     P0a:          { phase: 'phase0', type: 'default', shape: 'rect',    label: 'Phase 0a：對話釐清\nparaphrase 確認 / 反問補足' },
     MemRead:      { phase: 'phase0', type: 'policy',  shape: 'rect',    label: '§Memory hook（讀）\nuser 偏好 / 領域 / 過去決策' },
-    P0b:          { phase: 'phase0', type: 'default', shape: 'rect',    label: 'Phase 0b：看 codebase\nRead / Grep 影響檔 + 列 dep' },
+    P0b:          { phase: 'phase0', type: 'default', shape: 'rect',    label: 'Phase 0b：看 codebase\nRead / Grep 影響檔 + 列 dep\nT1+ 先列「既有可用」：現成的 function / 模組' },
     DBKW:         { phase: 'phase0', type: 'default', shape: 'diamond', label: '含 DB / SQL / schema /\nmigration 等關鍵詞？' },
-    LoadDB:       { phase: 'phase0', type: 'skill',   shape: 'rect',    label: '載入 skill：db-access\n（DB 存取規範）' },
+    LoadDB:       { phase: 'phase0', type: 'skill',   shape: 'rect',    label: '載入 skill：db-access\n（DB 存取規範，支援多種資料庫）' },
+    RouteSketch:  { phase: 'phase0', type: 'gate',    shape: 'diamond', label: '§方案草圖：做法 ≥2 條且成本差異明顯？\n是 → AskUserQuestion 選路線（必含一條最小做法）\n只有一條明顯做法 → 記理由略過' },
     P0c:          { phase: 'phase0', type: 'gate',    shape: 'diamond', label: 'Phase 0c：Track 判定\nAskUserQuestion: Bug / Dev' },
-    P0d:          { phase: 'phase0', type: 'gate',    shape: 'diamond', label: 'Phase 0d：Tier 判定\nAskUserQuestion: T0 / T1 / T2 / T3' },
-    LoadDLang:    { phase: 'phase0', type: 'skill',   shape: 'rect',    label: '載入 skill：design-language\n0b′ 判出畫面檔才載（判斷在 brainstorm）' },
-    DesignQ:      { phase: 'phase0', type: 'default', shape: 'diamond', label: '改動檔是畫面檔？（副檔名∪類型名稱∪嗅探）\n.css .scss .tsx .jsx .vue .svelte .html' },
+    P0d:          { phase: 'phase0', type: 'gate',    shape: 'diamond', label: 'Phase 0d：Tier 判定\nAskUserQuestion: T0 / T1 / T2 / T3\n可拆 ≥2 個獨立 PR → 多問一題「跑法」' },
+    LoadDLang:    { phase: 'phase0', type: 'skill',   shape: 'rect',    label: '載入 skill：design-language\n判出畫面檔才載\n只守既有設計，新視覺由 user 決定' },
+    DesignQ:      { phase: 'phase0', type: 'default', shape: 'diamond', label: 'Phase 0b′：改動檔是畫面檔？\n兩層：副檔名 ∪ 類型名稱與內容\n.css .scss .tsx .jsx .vue .svelte .html' },
     DesignMap:    { phase: 'phase0', type: 'default', shape: 'rect',    label: '查 design-map.md + 失效檢查\n得 scope / scope_evidence / size' },
-    P0Design:     { phase: 'phase0', type: 'gate',    shape: 'diamond', label: '合併確認第 3 題：設計路徑\n（involved=true 且 size=大改 才出現）' },
+    P0Design:     { phase: 'phase0', type: 'gate',    shape: 'diamond', label: '合併確認第 3 題：UI 判定\n（involved=true 才出現；size=大改 時一併選設計路徑）' },
     TierUp:       { phase: 'phase0', type: 'policy',  shape: 'rect',    label: 'Tier 自動升級（brainstorm §0d）\nFile-type 命中 migration / CI / lock / infra\n→ 自動升至少 T2' },
     BranchSpec:   { phase: 'phase0', type: 'impl',    shape: 'rect',    label: 'git checkout -b <branch>\n→ 寫 docs/work/<branch-name>/spec.md\n落檔順序硬規則：確認後才建 branch、才寫檔\n（T0 不寫 spec）' },
     SpecGate:     { phase: 'phase0', type: 'gate',    shape: 'diamond', label: 'spec 交 user 看（AskUserQuestion）\nT2：施工清單同一個 gate 確認，之後直接施工' },
@@ -124,18 +125,18 @@ var FLOW_DATA = {
     CollabGate:   { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§協作模式判定：三判準全中才提議\nAskUserQuestion：Agent Teams / subagent 平行 / 串行\n唯讀 fan-out 一律 subagent、不開隊友也不問' },
     TDDLoop:      { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: '紅綠循環：RED → GREEN → REFACTOR\n逐 task commit' },
     MidPivotQ:    { phase: 'phase_exec', type: 'default', shape: 'diamond', label: '§Task 推進規則 第 2 步：要動的檔\n都在 codebase_impact.files 內？' },
-    AlignQ:       { phase: 'phase_exec', type: 'default', shape: 'diamond', label: '本 task 動到前端檔？\ndesign.involved=true' },
-    AlignChk:     { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: 'task 前後載 design-language\n五項對齊：元件與資料狀態 / 斷點 / 表單 / dark mode / 互動底線\n有稿時另做照稿比對表\n該區客觀上無此維度 → 標 N/A 並附依據' },
+    AlignQ:       { phase: 'phase_exec', type: 'default', shape: 'diamond', label: '本 task 動到畫面檔？\ndesign.involved=true' },
+    AlignChk:     { phase: 'phase_exec', type: 'impl',    shape: 'rect',    label: 'task 前後載 design-language\n動第一個畫面檔前：先記既有頁面的功能清單與截圖\n寫完先掃寫死值，再做\n五項對齊：元件與資料狀態 / 斷點 / 表單 / dark mode / 互動底線\n有稿時另做照稿比對表\n該區客觀上無此維度 → 標 N/A 並附依據' },
     MidPivot:     { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§前端檔處理（中途轉進）\n暫停 → 補判 → 六選項 → 記 design_rejudge' },
-    TaskFail:     { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§Task fail 處置（4 選項）\nretry / adjust+retry / rollback 該 task\n/ 退 write-plan（T3）或 brainstorm 補施工清單（T2）/ escalate' },
+    TaskFail:     { phase: 'phase_exec', type: 'gate',    shape: 'diamond', label: '§Task fail 處置（6 選項）\nretry / adjust+retry / rollback 該 task\n/ 退 write-plan（T3）或 brainstorm 補施工清單（T2）\n/ 退 brainstorm 重釐清需求 / escalate' },
     Blocker:      { phase: 'phase_exec', type: 'stop',    shape: 'rect',    label: '§Blocker：立即停下提 user\n缺 dependency / plan 與 codebase 牴觸 /\ntask 指令不清 / verify 反覆失敗 >2 次' },
 
     // ───────── Phase 4：verify-done ─────────
     LoadVerify:   { phase: 'phase_verify', type: 'skill',   shape: 'rect',    label: '載入 skill：verify-done' },
-    VerifyRun:    { phase: 'phase_verify', type: 'impl',    shape: 'rect',    label: 'test / lint / build / type-check\nT2+ 多輪' },
+    VerifyRun:    { phase: 'phase_verify', type: 'impl',    shape: 'rect',    label: 'test / lint / build / type-check\n全 Tier：寫死值掃描（顏色 / 字型）\nT2+：多輪 + 寫安全依據（附證據等級）' },
     UIQ:          { phase: 'phase_verify', type: 'default', shape: 'diamond', label: 'T3 + UI 改動？\n只動文字節點 / data-*（text-only-diff.mjs 判）→ 主 agent smoke、不派 runner' },
     LoadFE:       { phase: 'phase_verify', type: 'skill',   shape: 'rect',    label: '載入 skill：frontend-test' },
-    FEAgent:      { phase: 'phase_verify', type: 'agent',   shape: 'rect',    label: '派 agent：frontend-e2e-runner\n（Playwright 隔離 context）' },
+    FEAgent:      { phase: 'phase_verify', type: 'agent',   shape: 'rect',    label: '派 agent：frontend-e2e-runner\n（Playwright 隔離 context）\n頁面量測 + 改版前後功能清單比對' },
     LeakQ:        { phase: 'phase_verify', type: 'default', shape: 'diamond', label: '§使用契約 2.5 漏網複查（全 Tier）\n實改含前端檔但 involved=false / scope 對不上？' },
     LeakRecheck:  { phase: 'phase_verify', type: 'impl',    shape: 'rect',    label: '重跑 design-language 判定 + 五項對齊檢查\n已在 design_rejudge 的檔不重複觸發' },
     VerifyFail:   { phase: 'phase_verify', type: 'gate',    shape: 'diamond', label: '§Verify fail 處置（9 選項）\nretry / adjust+retry / rollback / 退 execute-plan\n/ 退 write-plan（T3）或補施工清單（T2）/ 退 brainstorm 重判設計\n/ 補做 / 接受並記技術債 / escalate' },
@@ -146,10 +147,12 @@ var FLOW_DATA = {
     RevT1:        { phase: 'phase_review', type: 'impl',    shape: 'rect',    label: 'T1：self review' },
     RevT2:        { phase: 'phase_review', type: 'agent',   shape: 'rect',    label: 'T2：內建 /code-review medium\n（不帶 --fix）+ 主 agent 對 spec 自檢' },
     RevT3:        { phase: 'phase_review', type: 'agent',   shape: 'rect',    label: 'T3：內建 /code-review high\n+ 1 個 spec / 架構對齊 subagent（附語言 idiom）' },
+    NewFn:        { phase: 'phase_review', type: 'impl',    shape: 'rect',    label: '新增函式比對（程式碼 diff）\n列出每個新函式，逐個查有沒有重寫現成的' },
+    UIRev:        { phase: 'phase_review', type: 'agent',   shape: 'rect',    label: '畫面審查：派 1 個 UI 審查 subagent\n只看截圖與畫面檔 diff' },
     LoadRecv:     { phase: 'phase_review', type: 'skill',   shape: 'rect',    label: '載入 skill：receive-review' },
     AutoFixQ:     { phase: 'phase_review', type: 'default', shape: 'diamond', label: '危險類問題？\n（DB / 認證 / payment / infra）' },
     AutoFix:      { phase: 'phase_review', type: 'impl',    shape: 'rect',    label: '不危險：AI 自動修\n（typo / lint / 格式 / rename）' },
-    AskFix:       { phase: 'phase_review', type: 'gate',    shape: 'diamond', label: '危險：AskUserQuestion\n問該不該修 / 怎麼修' },
+    AskFix:       { phase: 'phase_review', type: 'gate',    shape: 'diamond', label: '危險 / 路線級：AskUserQuestion\n問該不該修 / 怎麼修 / 要不要換路線' },
 
     // ───────── Phase 6：security-audit + checklist + db-reviewer ─────────
     SecQ:         { phase: 'phase_sec', type: 'default', shape: 'diamond', label: '觸發 security？\nT2 涉認證 / 資料層；T3 程式碼 diff 必跑\n純文件 diff 且無 File-type 硬規則命中 → 跳' },
@@ -166,6 +169,7 @@ var FLOW_DATA = {
     ConflictGate: { phase: 'phase_finish', type: 'gate',  shape: 'diamond', label: '§Conflict 流程（3 選項）\nAI propose resolution 給 user 選 /\nuser 直接指定 / abort 退回 receive-review' },
     Commit:       { phase: 'phase_finish', type: 'impl',  shape: 'rect',    label: '寫 commit（繁中 type:subject 格式）\n受 §File-type 硬規則把關' },
     LoadSafety:   { phase: 'phase_finish', type: 'skill', shape: 'rect',    label: '載入 skill：safety-guard\n（commit 前掃 PII / 密鑰）' },
+    Lesson:       { phase: 'phase_finish', type: 'gate',  shape: 'diamond', label: '§教訓收集（T0 跳過）\n有 fail 或被 user 糾正過才問\n勾選的 → 開 issue 或寫 memory' },
     PushPR:       { phase: 'phase_finish', type: 'impl',  shape: 'rect',    label: 'push --force-with-lease\ngh pr create（繁中 PR body）' },
     MergeGate:    { phase: 'phase_finish', type: 'gate',  shape: 'diamond', label: 'User Gate：授權 auto-merge？\n預設交 user merge' },
     Squash:       { phase: 'phase_finish', type: 'impl',  shape: 'rect',    label: 'squash merge 回 main\nremote feature branch 自動刪' },
@@ -219,8 +223,8 @@ var FLOW_DATA = {
     ['P0a',          'P0b',          '',                            'solid'],
     ['P0b',          'DBKW',         '',                            'solid'],
     ['DBKW',         'LoadDB',       'yes',                         'solid'],
-    ['DBKW',         'LoadDLang',    'no',                          'solid'],
-    ['LoadDB',       'LoadDLang',    '',                            'solid'],
+    ['DBKW',         'RouteSketch',  'no',                          'solid'],
+    ['LoadDB',       'RouteSketch',  '',                            'solid'],
     ['P0c',          'P0d',          'Track 確認',                  'solid'],
     ['P0d',          'P0Design',     '同一個 AskUserQuestion',      'solid'],
     ['P0d',          'TierUp',       'File-type 命中 → 升 Tier',     'dashed'],
@@ -257,6 +261,7 @@ var FLOW_DATA = {
     ['LoadRP',       'RPT3',         '',                            'solid'],
     ['RPT3',         'UG1',          '',                            'solid'],
     ['UG1',          'FixPlan',      'reject',                      'solid'],
+    ['UG1',          'RouteSketch',  '路線級 finding：重選路線',    'dashed'],
     ['FixPlan',      'WritePlan',    '',                            'solid'],
     ['UG1',          'LoadExec',     'accept',                      'solid'],
     ['LoadExec',     'LoadTDD',      '',                            'solid'],
@@ -271,7 +276,7 @@ var FLOW_DATA = {
     ['TDDLoop',      'TaskFail',     'task verify 非綠',             'solid'],
     ['TaskFail',     'TDDLoop',      'retry / adjust+retry / rollback', 'solid'],
     ['TaskFail',     'LoadWP',       '退 write-plan（T3）',      'solid'],
-    ['TaskFail',     'BS',           'T2：交棒 brainstorm §補施工清單入口', 'dashed'],
+    ['TaskFail',     'BS',           'T2：交棒 brainstorm §補施工清單入口 /\n需求理解就錯：重釐清', 'dashed'],
     ['TaskFail',     'Blocker',      'escalate / verify 反覆失敗 >2 次', 'solid'],
 
     // verify
@@ -288,9 +293,10 @@ var FLOW_DATA = {
 
 
     // 設計 lane：Phase 0b′ 判定（純後端在 DesignQ 就結束）
-    ['LoadDLang',    'DesignQ',      '',                            'solid'],
+    ['RouteSketch',  'DesignQ',      '選定 / 略過',                 'solid'],
     ['DesignQ',      'P0c',          'no：involved=false，到此為止', 'solid'],
-    ['DesignQ',      'DesignMap',    'yes',                         'solid'],
+    ['DesignQ',      'LoadDLang',    'yes',                         'solid'],
+    ['LoadDLang',    'DesignMap',    '',                            'solid'],
     ['DesignMap',    'P0c',          '六欄位進 hand-off state',      'solid'],
 
     // 設計 lane：照設計稿（Dev + 大改；小改與豁免走原路）
@@ -319,16 +325,22 @@ var FLOW_DATA = {
     ['ReviewQ',      'RevT1',        'T1',                          'solid'],
     ['ReviewQ',      'RevT2',        'T2',                          'solid'],
     ['ReviewQ',      'RevT3',        'T3',                          'solid'],
+    ['ReviewQ',      'NewFn',        'T1+ 且有程式碼',              'solid'],
+    ['ReviewQ',      'UIRev',        'T2 / T3 且動到畫面檔',        'solid'],
+    ['NewFn',        'LoadRecv',     '',                            'solid'],
+    ['UIRev',        'LoadRecv',     '',                            'solid'],
     ['RevT2',        'LoadRecv',     '',                            'solid'],
     ['RevT3',        'LoadRecv',     '',                            'solid'],
     ['RevT1',        'LoadRecv',     '',                            'solid'],
     ['LoadRecv',     'AutoFixQ',     '',                            'solid'],
     ['LoadRecv',     'SecQ',         'review 全綠 0 finding：短路',   'solid'],
     ['AutoFixQ',     'AutoFix',      '不危險',                      'solid'],
-    ['AutoFixQ',     'AskFix',       '危險 / 多 reviewer 衝突 /\nreviewer 給的 fix 本身有問題', 'solid'],
+    ['AutoFixQ',     'AskFix',       '危險 / 路線級 / 多 reviewer 衝突 /\nreviewer 給的 fix 本身有問題', 'solid'],
     ['AutoFix',      'SecQ',         '',                            'solid'],
     ['AskFix',       'SecQ',         '採用 / 改用 user 方式 / 列 TODO', 'solid'],
     ['AskFix',       'LoadExec',     '退回 execute-plan 重做\n（含 triggered_rollback）', 'solid'],
+
+    ['AskFix',       'RouteSketch',  '路線級：退回重選路線',        'dashed'],
 
     // security
     ['SecQ',         'LoadSec',      '觸發',                        'solid'],
@@ -351,7 +363,8 @@ var FLOW_DATA = {
     ['ConflictGate', 'LoadRecv',     'abort：退回 receive-review 重評', 'dashed'],
     ['Rebase',       'Commit',       'clean',                       'solid'],
     ['Commit',       'LoadSafety',   'commit 前掃描',               'dashed'],
-    ['Commit',       'PushPR',       '',                            'solid'],
+    ['Commit',       'Lesson',       '',                            'solid'],
+    ['Lesson',       'PushPR',       '',                            'solid'],
     // pr-explain 接在「PR 開好」之後，不是接在 merge 之後：finish-branch 使用契約
     // 第 6 步是「印 PR URL + 交棒 pr-explain」，且明訂 merge 由 user 觸發、預設不自動
     // merge。掛在 Squash 後面會讓「交 user 自行 merge」這條預設路徑跳過整個 Phase 8。
@@ -397,22 +410,23 @@ var FLOW_DATA = {
         { name: '§File-type 硬規則', desc: '密鑰 / migration / lockfile / CI / infra' },
         { name: '§PII 安全底線',  desc: 'email / phone / 身分證 / 信用卡' },
         { name: '§DB 操作',       desc: '自裝 DB MCP 唯讀查 / 寫入交 user 跑' },
-        { name: '§設計語言對齊',  desc: '動前端檔前先讀該區既有設計語言、抄 exact values' },
+        { name: '§設計語言對齊',  desc: '動畫面檔前先讀該區既有設計語言、抄 exact values；新視覺由 user 決定' },
         { name: '§Docs 落檔',     desc: 'docs/work/<branch-name>/；按壽命分不按類型分' },
       ],
     },
     {
       id: 'devflow',
       title: '開發流程政策',
-      desc: 'rules.md「開發流程」章節；決定流程怎麼跑，本身不是流程步驟',
+      desc: 'rules.md「開發流程」與「程式碼規範」章節；決定流程怎麼跑，本身不是流程步驟',
       kind: 'policy',
       items: [
         { name: '§Tier 機制',     desc: 'T0-T3 決定 brainstorm / plan / TDD / review / security / pr-explain 深度' },
         { name: '§協作模式判定',  desc: 'Agent Teams gate：三判準全中才提議；唯讀 fan-out 一律 subagent' },
         { name: '§Trace 標籤',    desc: '每輪結尾 Phase / Tier / Track / Skill' },
         { name: '§Auto-fix',      desc: '不危險自動修 / 危險問 user' },
-        { name: '§Fail handling', desc: '不靜默重試 → AskUserQuestion 5 選' },
+        { name: '§Fail handling', desc: '不靜默重試 → AskUserQuestion 5 選；同前提連敗兩次先驗前提' },
         { name: '§Settings.json', desc: 'permissions.allow 僅限唯讀 / 查詢類' },
+        { name: '重用優先',       desc: '寫新 function 前先找現成的；規劃時列、review 時逐個比對' },
       ],
     },
     {

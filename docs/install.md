@@ -200,7 +200,7 @@ codex plugin add bstack@bstack
 $bstack:devwork 要做的事
 ```
 
-實測：28 個 skill 在模型看到的清單裡全叫 `bstack:<name>`，所以呼叫名帶 `bstack:` 前綴。
+實測：所有 skill 在模型看到的清單裡全叫 `bstack:<name>`，所以呼叫名帶 `bstack:` 前綴。
 
 ### MCP（mysql / playwright）
 
@@ -291,4 +291,4 @@ Codex 實測（2026-09-09，`codex exec --dangerously-bypass-hook-trust`）：Co
 | `/plugin uninstall bstack@bstack` | Claude Code：plugin 核心（skills / agents / hooks / 守則） | 你的 settings、extras 寫的東西 |
 | `pwsh -File scripts/extras.ps1 -Uninstall` | extras 加過的 key、舊版由它裝的 playwright MCP（依 manifest） | 你本來就有的同名設定 |
 | `pwsh -File scripts/extras.ps1 -Migrate` | 舊版 setup.ps1 留在 `~/.claude/` 的副本 | 你自己的 skill / hook / 被改過的 CLAUDE.md |
-| `pwsh -File scripts/install-codex.ps1 -Uninstall` | Codex：plugin、agents TOML、config 的 `[tools.update_plan]` 表 | 你的其他 Codex 設定、marketplace 條目 |
+| `pwsh -File scripts/install-codex.ps1 -Uninstall` | Codex：plugin、agents TOML、config 的 `[tools.update_plan]` 表 | 你的其他 Codex 設定、GitHub 來源的 marketplace 條目（本機精簡 clone 那條會一起拆） |

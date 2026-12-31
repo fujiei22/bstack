@@ -365,7 +365,9 @@ const edgeCount = FD.edges.length;
 const phaseCount = FD.phases.length;
 const typeCount = new Set(Object.values(FD.nodes).map((n) => n.type || 'default')).size;
 // 2026-09-11 feat/headless-mode：+1 區段（headless）、+5 節點、+8 邊；型別不變
-const EXPECT = { nodes: 98, edges: 137, phases: 16, types: 8 }; // 2026-12-09 拿掉 design-direction 三方向節點（101 → 98、143 → 137）
+// 2026-12-09 拿掉 design-direction 三方向節點（101 → 98、143 → 137）
+// 2026-12-31 補上方案草圖、新增函式比對、畫面審查、教訓收集四個節點（98 → 102、137 → 145）
+const EXPECT = { nodes: 102, edges: 145, phases: 16, types: 8 };
 check(
   `C8a 圖的規模 ${EXPECT.nodes} 節點 / ${EXPECT.edges} 邊 / ${EXPECT.phases} phase / ${EXPECT.types} 型別`,
   nodeCount === EXPECT.nodes && edgeCount === EXPECT.edges &&
@@ -468,6 +470,20 @@ check(
   flowCounts === 1,
   `期望 flow.html 的計數從 FLOW_DATA 算，實際命中 ${flowCounts} 處` +
     `（後果：改了 data.js 但標頭數字不跟，就是 C8g 擋的那種錯）`
+);
+
+// C8i 內文手填的兩處數字：2026-12-09 移除一個 skill 後，索引標題還停在舊數字（37，實際 36），C8g 只看 stat 列抓不到。
+const mapText = landing.match(/(\d+) 個節點、(\d+) 條邊/) || [];
+const indexTitle = Number((landing.match(/(\d+) 個功能/) || [])[1]);
+const indexRows = ['SKILLS', 'AGENTS', 'DOCS'].reduce((sum, name) => {
+  const block = (landing.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\n\\];`)) || [])[1] || '';
+  return sum + (block.match(/^\s*\['/gm) || []).length;
+}, 0);
+check(
+  'C8i landing 內文的節點 / 邊數與索引標題數字都對',
+  Number(mapText[1]) === nodeCount && Number(mapText[2]) === edgeCount && indexTitle === indexRows,
+  `期望 ${nodeCount} 節點 / ${edgeCount} 邊、索引 ${indexRows} 項，實際 ${mapText[1]} / ${mapText[2]}、標題寫 ${indexTitle}` +
+    `（後果：公開站報錯數字；改處：index.html 的「N 個節點、M 條邊」與「N 個功能」）`
 );
 
 // ── C9：文件抽屜的可觀察字串 ────────────────────────────────────────────────
