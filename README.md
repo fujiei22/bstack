@@ -87,14 +87,14 @@ bstack 是一套給 coding agent 的開發流程：29 個 skill、6 個 agent、
 
 ## 九階段流程
 
-1. **brainstorm** — 問清楚要做什麼、判 Track / Tier，切 branch、落 spec。T2 順手列施工清單。
+1. **brainstorm** — 問清楚要做什麼、判 Track / Tier；做法不只一條時先列路線給你選。切 branch、落 spec，順便列出專案裡現成可用的 function。T2 順手列施工清單。
 2. **write-plan** — T3 才寫：拆成一條條 task、並行性分析。
 3. **review-plan** — T3 才跑：依改動面向派 1–3 個視角 review 計畫。
 4. **execute-plan + tdd-cycle** — 照計畫做，每條 task 紅 → 綠 → commit；可平行的派 subagent。
-5. **verify-done** — test / lint / build / e2e 全跑一遍，不綠不進 review。
-6. **request-review → receive-review** — 內建 code review + 獨立 reviewer；小問題自動修、敏感的問你。
+5. **verify-done** — test / lint / build / e2e 全跑一遍，掃畫面檔裡寫死的顏色與字型，不綠不進 review。
+6. **request-review → receive-review** — 內建 code review + 獨立 reviewer，逐個比對新函式是不是重寫了現成的，畫面改動另派 UI 審查；小問題自動修、敏感的問你。
 7. **security-audit** — 涉認證 / 資料層 / hook 這類改動跑 OWASP / STRIDE / PII 稽核。
-8. **finish-branch** — rebase、push、開 PR；merge 由你按。
+8. **finish-branch** — rebase、push、開 PR，這次踩過的坑問你要不要記下來；merge 由你按。
 9. **pr-explain** — T3 PR 自動解釋：獨立 context 重讀 diff，寫成「為什麼這樣改」落檔並貼 PR。
 
 另有手動觸發的 **retro**：回顧一段期間的工作，把 user 偏好寫回 memory。
@@ -110,7 +110,7 @@ bstack 是一套給 coding agent 的開發流程：29 個 skill、6 個 agent、
 - **debug-systematic** — 修 bug 的固定步驟：重現 → 最小重現 → 修 → 防回歸
 - **incident-investigate** — 線上 incident 找根因，多假設平行驗
 - **design-language** — 動前端前先抄該區既有設計語言；新頁或改版照你給的設計稿施工（設計工具由你在 prompt 指定）
-- **frontend-test** — Playwright e2e
+- **frontend-test** — Playwright e2e、頁面量測、改版前後功能清單比對
 - **db-access** — DB 只查不寫、多方言、量限、PII 要 mask
 - **cmd-guard** / **safety-guard** / **lock-files** — 危險指令二次確認、輸出前掃 PII / 密鑰、標檔禁改
 - **context-snapshot** / **context-resume** / **headless-mode** — 換 session 時存 / 讀進度；無人環境（`claude -p` / `codex exec` 排程）的決策點分流：採推薦或留言到 issue 問人
